@@ -6,7 +6,8 @@ extend-exclude = ["CHANGELOG.md"]
 # which demonstrate edit-distance suggestions ("sav" -> "save",
 # "InfiniteScrol" -> "InfiniteScroll", "copyed" -> "copied", transposed
 # "svae" and "mroe"), and the bugs injected into tunez for the recall check
-# ("add-trak", "trackSrot").
+# ("add-trak", "trackSrot"), and the misspelled check name in the
+# invalid-suppression test ("UnhandledEvnt").
 sav = "sav"
 Scrol = "Scrol"
 svae = "svae"
@@ -14,3 +15,4 @@ mroe = "mroe"
 copyed = "copyed"
 trak = "trak"
 Srot = "Srot"
+Evnt = "Evnt"
