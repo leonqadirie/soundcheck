@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/leonqadirie/soundcheck/compare/v0.3.2...v0.4.0) (2026-12-02)
+
+
+### Features
+
+* follow `attach_hook/4` into project helper functions ([#36](https://github.com/leonqadirie/soundcheck/issues/36)) ([41e76a1](https://github.com/leonqadirie/soundcheck/commit/41e76a1440a07aacd275fb2307eee6fe06883392))
+
 ## [0.3.2](https://github.com/leonqadirie/soundcheck/compare/v0.3.1...v0.3.2) (2026-11-25)
 
 
