@@ -19,6 +19,10 @@ defmodule Bench.Corpus do
   # {live_views, component_modules, hooks, seed}
   @sizes [small: {20, 8, 5, 1}, medium: {100, 40, 25, 2}, large: {400, 150, 100, 3}]
   @sessions [:public, :app, :admin]
+  # Functions per context module; each calls the next in its module and the
+  # same function in the next module, so a LiveView reaches the rest of the
+  # chain from the module it enters.
+  @context_functions 6
   @violation_rate 0.05
   # The first LiveViews and component modules each carry one violation kind,
   # so every size exercises every kind on top of the random 5%.
@@ -91,6 +95,7 @@ defmodule Bench.Corpus do
 
     ns = "Bench.#{Macro.camelize(Atom.to_string(size))}"
     base = "#{size}/lib/#{size}"
+    context_count = max(2, div(live_count, 10))
 
     pages =
       for i <- 0..(live_count - 1) do
@@ -109,17 +114,26 @@ defmodule Bench.Corpus do
         {"#{base}/components/widgets#{j}.ex", component_module(ns, j)}
       end
 
-    lives = Enum.flat_map(pages, &live_files(&1, ns, base, pages, component_count, hook_count))
+    lives =
+      Enum.flat_map(
+        pages,
+        &live_files(&1, ns, base, pages, component_count, hook_count, context_count)
+      )
+
+    contexts =
+      for m <- 0..(context_count - 1),
+          do: {"#{base}/context/area#{m}.ex", context_module(ns, m, context_count)}
     hooks = for k <- 0..(hook_count - 1), do: {"#{size}/assets/js/hooks/hook#{k}.js", hook_js(k)}
 
     [
       {"#{base}/support.ex", support(ns)},
+      {"#{base}/hooks.ex", hooks_module(ns)},
       {"#{base}/router.ex", router(ns, pages)},
       {"#{base}/layouts.ex", layouts(ns)},
       {"#{base}/layouts/app.html.heex", layout_app()},
       {"#{base}/layouts/flash.html.heex", layout_flash()},
       {"#{size}/assets/js/app.js", app_js(hook_count)}
-    ] ++ components ++ lives ++ hooks
+    ] ++ components ++ contexts ++ lives ++ hooks
   end
 
   defp chance(p), do: :rand.uniform() < p
@@ -153,6 +167,49 @@ defmodule Bench.Corpus do
         do: {:cont, assign(socket, :current_user, %{id: 1, admin: true})}
     end
     """
+  end
+
+  # The shared helper that attaches hooks: `track_renders/1` is where the
+  # context chain ends, `attach_events/1` opens the `:handle_event` stage.
+  defp hooks_module(ns) do
+    """
+    defmodule #{ns}.Hooks do
+      @moduledoc false
+      import Phoenix.LiveView, only: [attach_hook: 4]
+
+      def attach_all(socket), do: socket |> track_renders() |> label()
+
+      def track_renders(socket),
+        do: attach_hook(socket, :render_tracker, :after_render, &keep/1)
+
+      def attach_events(socket),
+        do: attach_hook(socket, :event_log, :handle_event, &on_event/3)
+
+      defp label(socket), do: Enum.reduce([:bench], socket, fn _tag, acc -> acc end)
+      defp keep(socket), do: socket
+      defp on_event(_event, _params, socket), do: {:cont, socket}
+    end
+    """
+  end
+
+  defp context_module(ns, m, count) do
+    last = @context_functions - 1
+
+    functions =
+      for k <- 0..last do
+        steps =
+          [
+            "Enum.reduce([:area#{m}], socket, fn _tag, acc -> acc end)",
+            if(k < last, do: "f#{k + 1}()"),
+            if(m < count - 1, do: "#{ns}.Context.Area#{m + 1}.f#{k}()"),
+            if(m == count - 1 and k == last, do: "#{ns}.Hooks.track_renders()")
+          ]
+          |> Enum.reject(&is_nil/1)
+
+        "  def f#{k}(socket) do\n    #{Enum.join(steps, "\n    |> ")}\n  end\n"
+      end
+
+    "defmodule #{ns}.Context.Area#{m} do\n  @moduledoc false\n\n#{Enum.join(functions, "\n")}end\n"
   end
 
   defp router(ns, pages) do
@@ -273,7 +330,7 @@ defmodule Bench.Corpus do
 
   # ── LiveViews ──
 
-  defp live_files(page, ns, base, pages, component_count, hook_count) do
+  defp live_files(page, ns, base, pages, component_count, hook_count, context_count) do
     spec = %{
       page: page,
       ns: ns,
@@ -286,7 +343,12 @@ defmodule Bench.Corpus do
       async?: chance(0.4),
       colocated?: chance(0.5),
       events: Enum.take_random(@words, 2 + :rand.uniform(4) - 1),
-      navigate_to: pick(pages)
+      navigate_to: pick(pages),
+      context: rem(page.i, context_count),
+      attach?: rem(page.i, 3) != 2,
+      # Past the first LiveViews, which carry the seeded violations, so an
+      # open `:handle_event` stage does not hide them.
+      attach_events?: page.i >= length(@live_violations) and rem(page.i, 7) == 0
     }
 
     violations = Map.new(@live_violations, &{&1, violation?(@live_violations, &1, page.i)})
@@ -342,6 +404,9 @@ defmodule Bench.Corpus do
         [
           "      |> assign(:page_title, \"Page #{spec.page.i}\")\n",
           "      |> assign(:count, 0)\n",
+          "      |> #{spec.ns}.Context.Area#{spec.context}.f0()\n",
+          if(spec.attach?, do: "      |> #{spec.ns}.Hooks.attach_all()\n"),
+          if(spec.attach_events?, do: "      |> #{spec.ns}.Hooks.attach_events()\n"),
           if(spec.form?,
             do:
               "      |> assign(:form, to_form(%{\"name\" => \"\", \"email\" => \"\"}, as: :entry))\n"

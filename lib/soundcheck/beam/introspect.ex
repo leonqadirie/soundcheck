@@ -14,6 +14,7 @@ defmodule Soundcheck.Beam.Introspect do
   #   * `{:error, :unexpected_shape}` - the module answered, but not in a
   #     shape this version of soundcheck understands.
 
+  alias Mix.Project
   alias Soundcheck.Once
 
   @type mount_hook :: {module(), term()}
@@ -151,6 +152,47 @@ defmodule Soundcheck.Beam.Introspect do
       if loaded?(module),
         do: {:ok, MapSet.new(module.__info__(:functions))},
         else: {:error, :not_loadable}
+    end)
+  end
+
+  @doc """
+  Returns `true` when the source file of `module` is in the project: under
+  the project's directory or one of its path dependencies, and not under a
+  fetched dependency. Mix gives umbrella siblings, at any depth of the
+  dependency tree, and `path:` dependencies the path SCM, so both count as
+  project code.
+
+  Reads the module's compile info, not its debug info, so asking about
+  `Enum` or Phoenix costs no AST read.
+  """
+  @spec project_module?(module()) :: boolean()
+  def project_module?(module) do
+    Once.run({__MODULE__, :project_module?, module}, fn ->
+      with true <- loaded?(module),
+           source when is_list(source) <- module.module_info(:compile)[:source] do
+        {included, excluded} = project_dirs()
+        file = List.to_string(source)
+
+        Enum.any?(included, &under?(file, &1)) and not Enum.any?(excluded, &under?(file, &1))
+      else
+        _not_compiled_here -> false
+      end
+    end)
+  end
+
+  defp under?(file, dir), do: String.starts_with?(file, dir <> "/")
+
+  # `{included, excluded}` directories. Fetched dependencies are excluded by
+  # path because `deps` sits under the project's directory.
+  defp project_dirs do
+    Once.run({__MODULE__, :project_dirs}, fn ->
+      root = Path.dirname(Project.project_file() || Path.join(File.cwd!(), "mix.exs"))
+      paths = Project.deps_paths()
+
+      local =
+        for {app, Mix.SCM.Path} <- Project.deps_scms(), do: Path.expand(paths[app], root)
+
+      {[root | local], Map.values(paths) -- local}
     end)
   end
 

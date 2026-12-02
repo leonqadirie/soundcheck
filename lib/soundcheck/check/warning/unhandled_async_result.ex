@@ -32,8 +32,9 @@ defmodule Soundcheck.Check.Warning.UnhandledAsyncResult do
 
       The check reads the compiled module's expanded AST, so it sees
       handlers that `use` macros inject. Handlers attached with
-      `attach_hook/4` (in the module or its `on_mount` hooks) make the
-      finding unverifiable; it appears only in strict mode.
+      `attach_hook/4` (in the module, its `on_mount` hooks, or project
+      functions they call) make the finding unverifiable; it appears only
+      in strict mode.
       """,
       params: [
         strict: "Report unverifiable findings too."

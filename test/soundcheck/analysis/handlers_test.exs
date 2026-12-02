@@ -94,6 +94,64 @@ defmodule Soundcheck.Analysis.HandlersTest do
       assert events.closed?
     end
 
+    test "attach_hook in a helper function of the module opens the set" do
+      {:ok, set} =
+        Handlers.handler_set(SoundcheckFixtures.LocalHelperHookLive, :handle_event, hooks())
+
+      assert set.open_reasons == [:attach_hook]
+    end
+
+    test "attach_hook in a project function reached through a capture opens the set" do
+      {:ok, info} =
+        Handlers.handler_set(SoundcheckFixtures.RemoteCaptureHookLive, :handle_info, hooks())
+
+      assert info.open_reasons == [:attach_hook]
+
+      {:ok, events} =
+        Handlers.handler_set(SoundcheckFixtures.RemoteCaptureHookLive, :handle_event, hooks())
+
+      assert events.closed?
+    end
+
+    test "calls into project helpers and dependencies that attach nothing leave the set closed" do
+      {:ok, set} =
+        Handlers.handler_set(SoundcheckFixtures.NoAttachHelperLive, :handle_event, hooks())
+
+      assert set.closed?
+    end
+
+    test "a project helper without debug info opens the set as unreadable" do
+      {:ok, set} =
+        Handlers.handler_set(SoundcheckFixtures.UnreadableHelperLive, :handle_event, hooks())
+
+      refute set.closed?
+      assert set.open_reasons == [:hook_module_unreadable]
+    end
+
+    test "helper modules that call each other in a cycle do not loop" do
+      {:ok, plain} = Handlers.handler_set(SoundcheckFixtures.CycleLive, :handle_event, hooks())
+      assert plain.closed?
+
+      assert Handlers.attach_hook_reasons(
+               SoundcheckFixtures.CycleAttachLive,
+               :handle_params,
+               hooks()
+             ) ==
+               [:attach_hook]
+    end
+
+    test "every function of a call cycle reaches the hook one of them attaches" do
+      # The second LiveView enters the cycle at the other function and reads
+      # the result the first walk stored.
+      for live <- [
+            SoundcheckFixtures.CycleTailEnterLive,
+            SoundcheckFixtures.CycleTailBackLive
+          ] do
+        assert Handlers.attach_hook_reasons(live, :handle_info, hooks()) == [:attach_hook]
+        assert Handlers.attach_hook_reasons(live, :handle_event, hooks()) == []
+      end
+    end
+
     test "attach_hook in a live_session on_mount hook opens the set" do
       {:ok, routes} = Introspect.live_routes(SoundcheckFixtures.SessionHookRouter)
 

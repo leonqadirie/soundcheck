@@ -32,9 +32,9 @@ defmodule Soundcheck.Check.Warning.UnhandledInfoMessage do
       LiveComponent runs in its parent LiveView's process, so its messages
       to `self()` are checked against every LiveView that renders it.
 
-      Handlers attached with `attach_hook/4` (in the module or its
-      `on_mount` hooks) make the finding unverifiable; it appears only in
-      strict mode.
+      Handlers attached with `attach_hook/4` (in the module, its
+      `on_mount` hooks, or project functions they call) make the finding
+      unverifiable; it appears only in strict mode.
       """,
       params: [
         strict: "Report unverifiable findings too."

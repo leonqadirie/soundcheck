@@ -193,4 +193,20 @@ defmodule Soundcheck.Check.Warning.UnhandledEventTest do
     assert [%{resolution: {:unverifiable, :open_handlers}}] =
              analyze(UnhandledEvent, [{file, File.read!(file)}])
   end
+
+  describe "a LiveComponent that attaches a handle_event hook" do
+    test "inline in mount/1 makes events unverifiable" do
+      file = "test/support/fixtures/component_hook_inline.ex"
+
+      assert [%{resolution: {:unverifiable, :open_handlers}}] =
+               analyze(UnhandledEvent, [{file, File.read!(file)}])
+    end
+
+    test "through a helper module makes events unverifiable" do
+      file = "test/support/fixtures/component_hook_helper.ex"
+
+      assert [%{resolution: {:unverifiable, :open_handlers}}] =
+               analyze(UnhandledEvent, [{file, File.read!(file)}])
+    end
+  end
 end

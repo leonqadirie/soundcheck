@@ -49,6 +49,22 @@ defmodule Soundcheck.Once do
   end
 
   @doc """
+  Returns `{:ok, value}` when `put/2` stored a value for `key` in this run,
+  and `:miss` otherwise. Never waits.
+
+  `fetch/1` and `put/2` serve a caller that computes many keys in one pass
+  and cannot hold a claim on each: `run/2` inside `run/2` deadlocks when
+  two callers claim the same two keys in opposite orders. Two callers that
+  miss the same key both compute it.
+  """
+  @spec fetch(term()) :: {:ok, term()} | :miss
+  def fetch(key), do: Cache.get({__MODULE__, :put, key}, :miss)
+
+  @doc "Stores `value` for `key`, for `fetch/1` to return."
+  @spec put(term(), term()) :: :ok
+  def put(key, value), do: Cache.put({__MODULE__, :put, key}, {:ok, value})
+
+  @doc """
   Like `run/2`, but stores the result as a persistent term, so callers
   read it without copying. Use it for large values computed once per run.
   """

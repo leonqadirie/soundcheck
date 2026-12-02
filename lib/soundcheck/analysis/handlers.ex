@@ -6,8 +6,10 @@ defmodule Soundcheck.Analysis.Handlers do
   # A handler set is `closed?` when soundcheck can list every message the
   # module accepts: the module carries debug info, and no `attach_hook/4` in
   # the module or in its `on_mount` hooks, declared in the module or by the
-  # `live_session` of a route to it, targets the callback's stage. Rules
-  # report an unhandled message only against a closed set.
+  # `live_session` of a route to it, targets the callback's stage. The scan
+  # follows calls into the project's own functions, so a helper that attaches
+  # the hook counts. Rules report an unhandled message only against a closed
+  # set.
   #
   # Each public function memoizes its AST walks per module per run through
   # `Soundcheck.Once`: rules ask once per emitter, and every fresh answer
@@ -27,6 +29,7 @@ defmodule Soundcheck.Analysis.Handlers do
 
   alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Beam.DebugInfo
+  alias Soundcheck.Beam.Introspect
   alias Soundcheck.Once
 
   @type pattern ::
@@ -274,46 +277,247 @@ defmodule Soundcheck.Analysis.Handlers do
 
   @doc """
   Why `stage` of `module` may run code soundcheck does not read:
-  `attach_hook(socket, name, stage, fun)` in the module or in any of its
-  `on_mount` hook modules adds a handler, and a hook that halts keeps
-  LiveView from calling the module's own callback. Returns `[]` when no
-  hook attaches to `stage`, which can be any lifecycle stage.
+  `attach_hook(socket, name, stage, fun)` adds a handler, and a hook that
+  halts keeps LiveView from calling the module's own callback. The call may
+  sit in the module, in any of its `on_mount` hook modules, or in a project
+  function they call or capture, directly or through other project
+  functions. Calls into dependencies and the standard library are not
+  followed, nor are calls whose module or function is dynamic (`apply/3`).
+  Returns `[]` when no hook attaches to `stage`, which can be any lifecycle
+  stage.
   """
   @spec attach_hook_reasons(module(), atom(), MountHooks.route_hooks()) ::
           [Soundcheck.Diagnostic.reason()]
   def attach_hook_reasons(module, stage, route_hooks) do
     [module | MountHooks.hook_modules(module, route_hooks)]
     |> Enum.uniq()
-    |> Enum.flat_map(&attaches?(&1, stage))
+    |> Enum.flat_map(&attach_reasons(&1, stage))
     |> Enum.uniq()
   end
 
-  defp attaches?(module, stage),
-    do: Once.run({__MODULE__, :attaches, module, stage}, fn -> read_attaches(module, stage) end)
+  defp attach_reasons(module, stage) do
+    case attached_stages(module) do
+      {:ok, %{stages: stages, unreadable?: unreadable?}} ->
+        attached =
+          if MapSet.member?(stages, stage) or MapSet.member?(stages, :any),
+            do: [:attach_hook],
+            else: []
 
-  defp read_attaches(module, stage) do
-    case DebugInfo.definitions(module) do
-      {:ok, %DebugInfo.Info{definitions: definitions}} ->
-        if Enum.any?(definitions, &attaches_in?(&1, stage)), do: [:attach_hook], else: []
+        # A helper without debug info could attach any stage, so it opens
+        # every set the walk reaches it from.
+        attached ++ if(unreadable?, do: [:hook_module_unreadable], else: [])
 
       {:error, _reason} ->
         [:hook_module_unreadable]
     end
   end
 
-  defp attaches_in?({_name_arity, _kind, _meta, clauses}, stage) do
-    Enum.any?(clauses, fn {_meta, _args, _guards, body} ->
-      body
-      |> Macro.prewalker()
-      |> Enum.any?(fn
-        {{:., _, [Phoenix.LiveView, :attach_hook]}, _, [_socket, _name, hook_stage, _fun]} ->
-          hook_stage == stage or not is_atom(hook_stage)
-
-        _node ->
-          false
-      end)
+  # The stages `module` attaches hooks to, itself or through the project
+  # functions it reaches; `:any` stands for a stage that is not a literal
+  # atom. `unreadable?` is set when the walk reached a project module without
+  # debug info, whose own calls are unknown. One walk answers every stage, so
+  # it is memoized per module; `reach_from/1` memoizes per function.
+  defp attached_stages(module) do
+    Once.run({__MODULE__, :attached_stages, module}, fn ->
+      with {:ok, functions} <- function_summaries(module) do
+        {:ok, reach_from(for({name_arity, _summary} <- functions, do: {module, name_arity}))}
+      end
     end)
   end
+
+  # What the functions in `starts` reach. The walk is Tarjan's strongly
+  # connected components algorithm: functions that call each other in a
+  # cycle reach the same hooks, so each component gets one result, the union
+  # of its members' own stages and of the results of the functions they
+  # call. The walk stores every finished function's result in the cache, and
+  # a walk from another module reads it instead of following the calls
+  # again, so a run follows each project function once.
+  #
+  # The walk reads and stores results with `Once.fetch/1` and `Once.put/2`,
+  # not `Once.run/2`: a walk that held a claim on one function while it
+  # waited for another would deadlock with a walk that entered the same
+  # cycle from the other side. Two walks that meet compute the same result
+  # twice.
+  #
+  # `walk` holds:
+  #
+  #   * `sums` - the summaries read so far (`nil` for a module not followed,
+  #     `:unreadable` for a project module without debug info), so a walk
+  #     reads each module once;
+  #   * `next`, `index`, `low`, `stack` - Tarjan's counter, visit order,
+  #     lowest order reached, and the functions whose component is open;
+  #   * `open` - what each function on the stack reaches so far;
+  #   * `done` - the final result of each function in a closed component.
+  defp reach_from(starts) do
+    walk = %{sums: %{}, next: 0, index: %{}, low: %{}, stack: [], open: %{}, done: %{}}
+
+    {result, _walk} =
+      Enum.reduce(starts, {nothing(), walk}, fn function, {result, walk} ->
+        # The stack is empty here, so the visit closes every component it
+        # opens, the start's included.
+        {:done, reached, walk} = visit(function, walk)
+        {merge(result, reached), walk}
+      end)
+
+    result
+  end
+
+  # `{:done, result, walk}` for a function whose result is final, and
+  # `{:open, walk}` for one on the stack, which calls back into a caller.
+  defp visit(function, walk) do
+    case walk do
+      %{done: %{^function => result}} -> {:done, result, walk}
+      %{index: %{^function => _index}} -> {:open, walk}
+      _unseen -> enter(function, walk)
+    end
+  end
+
+  defp enter({module, name_arity} = function, walk) do
+    {sums, functions} = summaries_of(walk.sums, module)
+    walk = %{walk | sums: sums}
+
+    case functions do
+      :unreadable ->
+        {:done, %{nothing() | unreadable?: true}, walk}
+
+      %{^name_arity => summary} ->
+        case Once.fetch(reached_key(function)) do
+          {:ok, result} -> {:done, result, %{walk | done: Map.put(walk.done, function, result)}}
+          :miss -> connect(function, summary, walk)
+        end
+
+      _not_followed ->
+        {:done, nothing(), walk}
+    end
+  end
+
+  defp connect(function, summary, walk) do
+    index = walk.next
+
+    walk = %{
+      walk
+      | next: index + 1,
+        index: Map.put(walk.index, function, index),
+        low: Map.put(walk.low, function, index),
+        stack: [function | walk.stack],
+        open: Map.put(walk.open, function, %{nothing() | stages: summary.stages})
+    }
+
+    walk =
+      summary.callees
+      |> Enum.uniq()
+      |> Enum.reduce(walk, fn callee, walk ->
+        case visit(callee, walk) do
+          {:done, result, walk} ->
+            %{walk | open: Map.update!(walk.open, function, &merge(&1, result))}
+
+          {:open, walk} ->
+            %{walk | low: Map.update!(walk.low, function, &min(&1, Map.fetch!(walk.low, callee)))}
+        end
+      end)
+
+    if Map.fetch!(walk.low, function) == index, do: close(function, walk), else: {:open, walk}
+  end
+
+  # `function` is the first function the walk entered of its component: the
+  # stack holds the other members above it.
+  defp close(function, walk) do
+    {above, [^function | stack]} = Enum.split_while(walk.stack, &(&1 != function))
+    members = [function | above]
+    result = Enum.reduce(members, nothing(), &merge(&2, Map.fetch!(walk.open, &1)))
+    for member <- members, do: Once.put(reached_key(member), result)
+
+    walk = %{
+      walk
+      | stack: stack,
+        open: Map.drop(walk.open, members),
+        done: Enum.reduce(members, walk.done, &Map.put(&2, &1, result))
+    }
+
+    {:done, result, walk}
+  end
+
+  defp reached_key(function), do: {__MODULE__, :reached, function}
+
+  defp nothing, do: %{stages: MapSet.new(), unreadable?: false}
+
+  defp merge(left, right) do
+    %{
+      stages: MapSet.union(left.stages, right.stages),
+      unreadable?: left.unreadable? or right.unreadable?
+    }
+  end
+
+  defp summaries_of(sums, module) do
+    case sums do
+      %{^module => functions} ->
+        {sums, functions}
+
+      _unread ->
+        functions = if Introspect.project_module?(module), do: read_summaries(module)
+        {Map.put(sums, module, functions), functions}
+    end
+  end
+
+  defp read_summaries(module) do
+    case function_summaries(module) do
+      {:ok, functions} -> functions
+      {:error, _reason} -> :unreadable
+    end
+  end
+
+  # `%{{name, arity} => %{stages: MapSet, callees: [{module, {name, arity}}]}}`
+  defp function_summaries(module) do
+    Once.run({__MODULE__, :function_summaries, module}, fn ->
+      with {:ok, %DebugInfo.Info{definitions: definitions}} <- DebugInfo.definitions(module) do
+        {:ok,
+         Map.new(definitions, fn {name_arity, _kind, _meta, clauses} ->
+           {name_arity, summarize(clauses, module)}
+         end)}
+      end
+    end)
+  end
+
+  defp summarize(clauses, module) do
+    empty = %{stages: MapSet.new(), callees: []}
+
+    Enum.reduce(clauses, empty, fn {_meta, _args, _guards, body}, summary ->
+      {_body, summary} = Macro.prewalk(body, summary, &collect(&1, &2, module))
+      summary
+    end)
+  end
+
+  defp collect(
+         {{:., _, [Phoenix.LiveView, :attach_hook]}, _, [_socket, _name, stage, _fun]} = node,
+         summary,
+         _module
+       ) do
+    stage = if is_atom(stage), do: stage, else: :any
+    {node, %{summary | stages: MapSet.put(summary.stages, stage)}}
+  end
+
+  # A capture (`&on_event/3`, `&Hooks.on_event/3`) names the function it
+  # calls; the walk stops there so the inner `Hooks.on_event()` is not read
+  # as a call with no arguments.
+  defp collect({:&, _, [{:/, _, [{name, _, context}, arity]}]}, summary, module)
+       when is_atom(name) and is_atom(context) and is_integer(arity),
+       do: {nil, call(summary, module, name, arity)}
+
+  defp collect({:&, _, [{:/, _, [{{:., _, [target, name]}, _, []}, arity]}]}, summary, _module)
+       when is_atom(target) and is_atom(name) and is_integer(arity),
+       do: {nil, call(summary, target, name, arity)}
+
+  defp collect({{:., _, [target, name]}, _, args} = node, summary, _module)
+       when is_atom(target) and is_atom(name) and is_list(args),
+       do: {node, call(summary, target, name, length(args))}
+
+  defp collect({name, _, args} = node, summary, module) when is_atom(name) and is_list(args),
+    do: {node, call(summary, module, name, length(args))}
+
+  defp collect(node, summary, _module), do: {node, summary}
+
+  defp call(summary, module, name, arity),
+    do: %{summary | callees: [{module, {name, arity}} | summary.callees]}
 
   # ── Senders ──
 
