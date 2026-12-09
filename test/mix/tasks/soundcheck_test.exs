@@ -61,6 +61,59 @@ defmodule Mix.Tasks.SoundcheckTest do
     assert output =~ "0 findings"
   end
 
+  describe "text colour" do
+    @text_args ["--only", "SC101" | @fixture_args]
+
+    # `mix test` leaves `:ansi_enabled` as the terminal sets it, so each test
+    # pins it, and `NO_COLOR`, to the case it covers.
+    defp with_terminal(ansi?, no_color, fun) do
+      ansi_before = Application.fetch_env(:elixir, :ansi_enabled)
+      no_color_before = System.get_env("NO_COLOR")
+      Application.put_env(:elixir, :ansi_enabled, ansi?)
+      if no_color, do: System.put_env("NO_COLOR", no_color), else: System.delete_env("NO_COLOR")
+
+      try do
+        fun.()
+      after
+        case ansi_before do
+          {:ok, value} -> Application.put_env(:elixir, :ansi_enabled, value)
+          :error -> Application.delete_env(:elixir, :ansi_enabled)
+        end
+
+        if no_color_before,
+          do: System.put_env("NO_COLOR", no_color_before),
+          else: System.delete_env("NO_COLOR")
+      end
+    end
+
+    defp colored?(args) do
+      {_status, output} = run_task(args)
+      assert output =~ "SC101"
+      output =~ "\e["
+    end
+
+    test "follows the terminal and NO_COLOR" do
+      assert with_terminal(true, nil, fn -> colored?(@text_args) end)
+      assert with_terminal(true, "", fn -> colored?(@text_args) end)
+      refute with_terminal(true, "1", fn -> colored?(@text_args) end)
+      refute with_terminal(false, nil, fn -> colored?(@text_args) end)
+    end
+
+    test "--color and --no-color override the terminal and NO_COLOR" do
+      assert with_terminal(false, "1", fn -> colored?(["--color" | @text_args]) end)
+      refute with_terminal(true, nil, fn -> colored?(["--no-color" | @text_args]) end)
+    end
+
+    @tag :tmp_dir
+    test "a file written with --output stays plain", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "report.txt")
+      with_terminal(true, nil, fn -> run_task(["--output", path | @text_args]) end)
+
+      assert File.read!(path) =~ "SC101"
+      refute File.read!(path) =~ "\e"
+    end
+  end
+
   test "rejects unknown check ids and formats" do
     assert_raise Mix.Error, ~r/Unknown check ids: SC999/, fn ->
       run_task(["--only", "SC999" | @fixture_args])
