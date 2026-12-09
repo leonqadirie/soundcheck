@@ -15,6 +15,9 @@ defmodule Mix.Tasks.Soundcheck do
   compiled modules. It exits with status 1 when it reports any finding that
   is not unverifiable.
 
+  Text output on a terminal is coloured, and each check id links to the
+  check's documentation. Setting `NO_COLOR` turns both off.
+
   ## Options
 
     * `--format` - `text` (default), `json`, or `sarif`
@@ -111,7 +114,7 @@ defmodule Mix.Tasks.Soundcheck do
       write_baseline(result.diagnostics, opts, checks)
     else
       result.diagnostics
-      |> render(Keyword.get(opts, :format, "text"), checks)
+      |> render(Keyword.get(opts, :format, "text"), checks, opts[:output])
       |> write(opts[:output])
 
       if Enum.any?(result.diagnostics, &(not Diagnostic.unverifiable?(&1))),
@@ -171,11 +174,19 @@ defmodule Mix.Tasks.Soundcheck do
   defp put_globs(opts, _key, []), do: opts
   defp put_globs(opts, key, globs), do: Keyword.put(opts, key, globs)
 
-  defp render(diagnostics, "text", _checks), do: Text.render(diagnostics)
-  defp render(diagnostics, "json", _checks), do: JSON.render(diagnostics) <> "\n"
-  defp render(diagnostics, "sarif", checks), do: SARIF.render(diagnostics, checks) <> "\n"
+  # Colour needs a terminal that takes ANSI escapes on standard output, no
+  # `--output` file, and `NO_COLOR` unset or empty (https://no-color.org).
+  defp render(diagnostics, "text", _checks, output) do
+    color? = is_nil(output) and IO.ANSI.enabled?() and System.get_env("NO_COLOR", "") == ""
+    Text.render(diagnostics, color: color?)
+  end
 
-  defp render(_diagnostics, format, _checks),
+  defp render(diagnostics, "json", _checks, _output), do: JSON.render(diagnostics) <> "\n"
+
+  defp render(diagnostics, "sarif", checks, _output),
+    do: SARIF.render(diagnostics, checks) <> "\n"
+
+  defp render(_diagnostics, format, _checks, _output),
     do: Mix.raise("Unknown --format #{inspect(format)}; use text, json, or sarif")
 
   defp write(output, nil), do: Mix.shell().info(output)

@@ -41,6 +41,21 @@ defmodule Soundcheck.OutputTest do
     assert String.ends_with?(text, "\n1 finding, 1 unverifiable\n")
   end
 
+  test "text with colour styles the plain text and links the id to the check's docs" do
+    diagnostics = [diagnostic(), diagnostic(resolution: {:unverifiable, :css_selector})]
+    colored = Text.render(diagnostics, color: true)
+
+    assert colored =~
+             "\e]8;;https://hexdocs.pm/soundcheck/Soundcheck.Check.Warning.UnhandledEvent.html\e\\"
+
+    assert colored =~ "\e[1;31mwarning:\e[0m"
+    assert colored =~ "\e[1;31m^^^^\e[0m"
+    assert colored =~ "\e[1;36m^^^\e[0m"
+
+    stripped = String.replace(colored, ~r/\e\[[0-9;]*m|\e\]8;;[^\e]*\e\\/, "")
+    assert stripped == Text.render(diagnostics)
+  end
+
   test "json carries every location" do
     [entry] = [diagnostic()] |> JSONOutput.render() |> JSON.decode!()
 

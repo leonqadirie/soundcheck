@@ -165,6 +165,8 @@ SC101 warning: `phx-click="add-trak"` has no matching `handle_event/3` clause in
    = help: Did you mean "add-track"?
 ```
 
+On a terminal, the text output is coloured and each check id links to the check's documentation. Set `NO_COLOR` to turn both off; output written with `--output` or piped to another program is always plain.
+
 The task reads check parameters, enabled and disabled checks, and the plugin's `js_paths` from `.credo.exs`. It reads Elixir sources from `--path`, not from Credo's `files` setting. `--all` and `--only` override check selection while retaining configured parameters. It exits with status 1 if it reports any finding that is not unverifiable.
 
 ### Command options

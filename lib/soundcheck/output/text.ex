@@ -8,32 +8,66 @@ defmodule Soundcheck.Output.Text do
   #     14 |     <button phx-click="sav">Save</button>
   #        |                       ^^^
   #        = help: Did you mean "save"?
+  #
+  # `color: true` adds ANSI styles and makes the check id an OSC 8 hyperlink
+  # to the check's page on hexdocs. The text between the escape sequences is
+  # the same in both modes.
 
   alias Soundcheck.Diagnostic
   alias Soundcheck.Span
 
-  @spec render([Diagnostic.t()]) :: String.t()
-  def render(diagnostics) do
+  @docs "https://hexdocs.pm/soundcheck"
+
+  # SGR parameters. The renderer writes the escape sequences itself, so it
+  # stays free of `IO` calls; the caller decides whether a terminal reads
+  # the output.
+  @bold "1"
+  @faint "2"
+  @green "32"
+  @cyan "36"
+
+  @category_colors %{
+    consistency: "36",
+    design: "35",
+    readability: "34",
+    refactor: "33",
+    warning: "31"
+  }
+
+  @spec render([Diagnostic.t()], color: boolean()) :: String.t()
+  def render(diagnostics, opts \\ []) do
+    color? = Keyword.get(opts, :color, false)
     sources = diagnostics |> Enum.flat_map(&files/1) |> Enum.uniq() |> Map.new(&{&1, lines(&1)})
 
-    body = Enum.map_join(diagnostics, "\n", &diagnostic(&1, sources))
+    body = Enum.map_join(diagnostics, "\n", &diagnostic(&1, sources, color?))
     body <> summary(diagnostics)
   end
 
-  defp diagnostic(%Diagnostic{} = d, sources) do
-    header = "#{d.id} #{category(d)}: #{d.message}#{resolution(d)}\n"
+  defp diagnostic(%Diagnostic{} = d, sources, color?) do
+    accent = [@bold | List.wrap(@category_colors[category(d)])]
+
+    header =
+      "#{d.id |> paint([@bold], color?) |> link(d.rule, color?)} " <>
+        "#{paint("#{category(d)}:", accent, color?)} " <>
+        "#{paint(d.message, [@bold], color?)}#{paint(resolution(d), [@faint], color?)}\n"
 
     related =
       Enum.map_join(d.related, fn {span, label} ->
-        "   = note: #{label}\n" <> location(span, sources)
+        "   #{paint("= note:", [@cyan], color?)} #{label}\n" <>
+          location(span, sources, [@bold, @cyan], color?)
       end)
 
-    help = if d.suggestion, do: "   = help: #{d.suggestion}\n", else: ""
-    header <> location(d.primary, sources) <> help <> related
+    help =
+      if d.suggestion,
+        do: "   #{paint("= help:", [@green], color?)} #{d.suggestion}\n",
+        else: ""
+
+    header <> location(d.primary, sources, accent, color?) <> help <> related
   end
 
-  defp location(%Span{file: file, start: {line, column}} = span, sources) do
+  defp location(%Span{file: file, start: {line, column}} = span, sources, accent, color?) do
     gutter = String.duplicate(" ", String.length(Integer.to_string(line)))
+    bar = paint("|", [@faint], color?)
 
     snippet =
       sources
@@ -44,11 +78,22 @@ defmodule Soundcheck.Output.Text do
           ""
 
         text ->
-          "#{gutter} |\n#{line} | #{text}\n#{gutter} | #{String.duplicate(" ", column - 1)}#{carets(span, text)}\n"
+          "#{gutter} #{bar}\n" <>
+            "#{paint(line, [@faint], color?)} #{bar} #{text}\n" <>
+            "#{gutter} #{bar} #{String.duplicate(" ", column - 1)}" <>
+            "#{paint(carets(span, text), accent, color?)}\n"
       end
 
-    "#{gutter}--> #{file}:#{line}:#{column}\n" <> snippet
+    "#{gutter}#{paint("-->", [@faint], color?)} #{file}:#{line}:#{column}\n" <> snippet
   end
+
+  defp paint(text, _sgr, false), do: to_string(text)
+  defp paint("", _sgr, true), do: ""
+  defp paint(text, sgr, true), do: "\e[#{Enum.join(sgr, ";")}m#{text}\e[0m"
+
+  # OSC 8: terminals without hyperlink support print `text` alone.
+  defp link(text, _rule, false), do: text
+  defp link(text, rule, true), do: "\e]8;;#{@docs}/#{inspect(rule)}.html\e\\#{text}\e]8;;\e\\"
 
   defp carets(%Span{start: {line, column}, stop: {stop_line, stop_column}}, text) do
     width =
