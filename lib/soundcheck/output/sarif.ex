@@ -8,6 +8,7 @@ defmodule Soundcheck.Output.SARIF do
   # Unverifiable findings are `note`s; the rest are `warning`s.
 
   alias Soundcheck.Diagnostic
+  alias Soundcheck.Output.Docs
   alias Soundcheck.Output.Encoder
   alias Soundcheck.Span
 
@@ -21,8 +22,8 @@ defmodule Soundcheck.Output.SARIF do
           "tool" => %{
             "driver" => %{
               "name" => "soundcheck",
-              "informationUri" => "https://hexdocs.pm/soundcheck",
-              "version" => version(),
+              "informationUri" => Docs.root(),
+              "version" => Docs.version() || "0.0.0",
               "rules" => Enum.map(checks, &rule/1)
             }
           },
@@ -39,6 +40,7 @@ defmodule Soundcheck.Output.SARIF do
       "id" => check.id(),
       "name" => check |> Module.split() |> List.last(),
       "fullDescription" => %{"text" => explanation(check)},
+      "helpUri" => Docs.url(check),
       "properties" => %{"confidence" => check.confidence(), "tier" => check.tier()}
     }
   end
@@ -83,12 +85,5 @@ defmodule Soundcheck.Output.SARIF do
         }
       }
     }
-  end
-
-  defp version do
-    case Application.spec(:soundcheck, :vsn) do
-      nil -> "0.0.0"
-      vsn -> to_string(vsn)
-    end
   end
 end

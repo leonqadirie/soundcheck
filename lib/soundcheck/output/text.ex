@@ -14,9 +14,8 @@ defmodule Soundcheck.Output.Text do
   # the same in both modes.
 
   alias Soundcheck.Diagnostic
+  alias Soundcheck.Output.Docs
   alias Soundcheck.Span
-
-  @docs "https://hexdocs.pm/soundcheck"
 
   # SGR parameters. The renderer writes the escape sequences itself, so it
   # stays free of `IO` calls; the caller decides whether a terminal reads
@@ -93,7 +92,7 @@ defmodule Soundcheck.Output.Text do
 
   # OSC 8: terminals without hyperlink support print `text` alone.
   defp link(text, _rule, false), do: text
-  defp link(text, rule, true), do: "\e]8;;#{@docs}/#{inspect(rule)}.html\e\\#{text}\e]8;;\e\\"
+  defp link(text, rule, true), do: "\e]8;;#{Docs.url(rule)}\e\\#{text}\e]8;;\e\\"
 
   defp carets(%Span{start: {line, column}, stop: {stop_line, stop_column}}, text) do
     width =

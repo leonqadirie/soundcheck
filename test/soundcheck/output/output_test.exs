@@ -11,6 +11,8 @@ defmodule Soundcheck.OutputTest do
 
   @file_path "test/support/fixtures/events.ex"
 
+  defp version, do: Mix.Project.config()[:version]
+
   defp diagnostic(overrides \\ []) do
     span = Span.new(@file_path, {34, 26}, {34, 30})
 
@@ -46,7 +48,7 @@ defmodule Soundcheck.OutputTest do
     colored = Text.render(diagnostics, color: true)
 
     assert colored =~
-             "\e]8;;https://hexdocs.pm/soundcheck/Soundcheck.Check.Warning.UnhandledEvent.html\e\\"
+             "\e]8;;https://hexdocs.pm/soundcheck/#{version()}/Soundcheck.Check.Warning.UnhandledEvent.html\e\\"
 
     assert colored =~ "\e[1;31mwarning:\e[0m"
     assert colored =~ "\e[1;31m^^^^\e[0m"
@@ -80,7 +82,14 @@ defmodule Soundcheck.OutputTest do
 
     assert %{"version" => "2.1.0", "runs" => [run]} = sarif
     assert run["columnKind"] == "unicodeCodePoints"
-    assert [%{"id" => "SC101", "name" => "UnhandledEvent"}] = run["tool"]["driver"]["rules"]
+
+    assert [%{"id" => "SC101", "name" => "UnhandledEvent", "helpUri" => help_uri}] =
+             run["tool"]["driver"]["rules"]
+
+    assert help_uri ==
+             "https://hexdocs.pm/soundcheck/#{version()}/Soundcheck.Check.Warning.UnhandledEvent.html"
+
+    assert run["tool"]["driver"]["version"] == version()
 
     assert [resolved, unverifiable] = run["results"]
     assert resolved["level"] == "warning"
