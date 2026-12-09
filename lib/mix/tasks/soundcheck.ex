@@ -17,11 +17,15 @@ defmodule Mix.Tasks.Soundcheck do
 
   Text output on a terminal is coloured, and each check id links to the
   check's documentation. Setting `NO_COLOR` turns both off.
+  `--color` and `--no-color` override both the terminal check and `NO_COLOR`.
 
   ## Options
 
     * `--format` - `text` (default), `json`, or `sarif`
     * `--output` - write to this file instead of standard output
+    * `--color`, `--no-color` - style the text output or leave it plain
+      (default: style it on a terminal, unless `NO_COLOR` is set or
+      `--output` names a file)
     * `--all` - run every check, not only the default ones
     * `--only` - comma-separated check ids to run, such as `SC101,SC1002`
     * `--strict` - also report unverifiable findings
@@ -60,6 +64,7 @@ defmodule Mix.Tasks.Soundcheck do
   @switches [
     format: :string,
     output: :string,
+    color: :boolean,
     all: :boolean,
     only: :string,
     strict: :boolean,
@@ -114,7 +119,7 @@ defmodule Mix.Tasks.Soundcheck do
       write_baseline(result.diagnostics, opts, checks)
     else
       result.diagnostics
-      |> render(Keyword.get(opts, :format, "text"), checks, opts[:output])
+      |> render(Keyword.get(opts, :format, "text"), checks, color?(opts))
       |> write(opts[:output])
 
       if Enum.any?(result.diagnostics, &(not Diagnostic.unverifiable?(&1))),
@@ -174,20 +179,24 @@ defmodule Mix.Tasks.Soundcheck do
   defp put_globs(opts, _key, []), do: opts
   defp put_globs(opts, key, globs), do: Keyword.put(opts, key, globs)
 
-  # Colour needs a terminal that takes ANSI escapes on standard output, no
-  # `--output` file, and `NO_COLOR` unset or empty (https://no-color.org).
-  defp render(diagnostics, "text", _checks, output) do
-    color? = is_nil(output) and IO.ANSI.enabled?() and System.get_env("NO_COLOR", "") == ""
-    Text.render(diagnostics, color: color?)
-  end
+  defp render(diagnostics, "text", _checks, color?), do: Text.render(diagnostics, color: color?)
 
-  defp render(diagnostics, "json", _checks, _output), do: JSON.render(diagnostics) <> "\n"
+  defp render(diagnostics, "json", _checks, _color?), do: JSON.render(diagnostics) <> "\n"
 
-  defp render(diagnostics, "sarif", checks, _output),
+  defp render(diagnostics, "sarif", checks, _color?),
     do: SARIF.render(diagnostics, checks) <> "\n"
 
-  defp render(_diagnostics, format, _checks, _output),
+  defp render(_diagnostics, format, _checks, _color?),
     do: Mix.raise("Unknown --format #{inspect(format)}; use text, json, or sarif")
+
+  # `--color` and `--no-color` decide alone. Without them, colour needs a
+  # terminal that takes ANSI escapes on standard output, no `--output` file,
+  # and `NO_COLOR` unset or empty (https://no-color.org).
+  defp color?(opts) do
+    Keyword.get_lazy(opts, :color, fn ->
+      is_nil(opts[:output]) and IO.ANSI.enabled?() and System.get_env("NO_COLOR", "") == ""
+    end)
+  end
 
   defp write(output, nil), do: Mix.shell().info(output)
   defp write(output, path), do: File.write!(path, output)
