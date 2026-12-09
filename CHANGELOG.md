@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/leonqadirie/soundcheck/compare/v0.4.0...v0.5.0) (2026-12-09)
+
+
+### Features
+
+* colour mix soundcheck text output and link checks to docs ([#41](https://github.com/leonqadirie/soundcheck/issues/41)) ([0e789a4](https://github.com/leonqadirie/soundcheck/commit/0e789a4dd43fea9f5cab81ff68e65d73292c85cb))
+
 ## [0.4.0](https://github.com/leonqadirie/soundcheck/compare/v0.3.2...v0.4.0) (2026-12-02)
 
 
