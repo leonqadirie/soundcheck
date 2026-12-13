@@ -46,3 +46,6 @@ reach_report
 /bench/_build/
 /bench/deps/
 /bench/corpus/
+
+# Amp orb portal registrations
+.amp/portals/*
