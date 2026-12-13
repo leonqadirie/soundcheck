@@ -268,18 +268,29 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   defp define({:alias, meta, [{:__aliases__, _, segments} | opts]}, env, module_name),
     do: define_alias(env, meta, segments, as(opts), module_name)
 
-  defp define(
-         {:alias, meta, [{{:., _, [{:__aliases__, _, base}, :{}]}, _, children} | _opts]},
-         env,
-         module_name
-       ) do
-    Enum.reduce(children, env, fn
-      {:__aliases__, _, segments}, env ->
-        define_alias(env, meta, base ++ segments, [], module_name)
+  # `require Module, as: Name` aliases the module as `alias` does; a plain
+  # `require` defines no alias.
+  defp define({:require, meta, [{:__aliases__, _, segments} | opts]}, env, module_name) do
+    case as(opts) do
+      [] -> env
+      as -> define_alias(env, meta, segments, as, module_name)
+    end
+  end
 
-      _child, env ->
+  defp define({:alias, meta, [{{:., _, [prefix, :{}]}, _, children} | _opts]}, env, module_name) do
+    case group_base(prefix) do
+      nil ->
         env
-    end)
+
+      base ->
+        Enum.reduce(children, env, fn
+          {:__aliases__, _, segments}, env ->
+            define_alias(env, meta, base ++ segments, [], module_name)
+
+          _child, env ->
+            env
+        end)
+    end
   end
 
   # `defmodule Child` inside `Parent` aliases `Child` to `Parent.Child`.
@@ -288,6 +299,12 @@ defmodule Soundcheck.Elixir.ModuleIndex do
        do: put_alias(env, meta, Module.concat(module_name, first), as: Module.concat([first]))
 
   defp define(_statement, env, _module_name), do: env
+
+  # The segments before the braces of `alias Base.{A, B}` or
+  # `alias __MODULE__.{A, B}`.
+  defp group_base({:__aliases__, _, base}), do: base
+  defp group_base({:__MODULE__, _, context} = self) when is_atom(context), do: [self]
+  defp group_base(_prefix), do: nil
 
   defp define_alias(env, meta, segments, as, module_name) do
     segments = normalize_module_segment(segments)
