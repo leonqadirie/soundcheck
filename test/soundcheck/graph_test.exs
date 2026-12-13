@@ -13,6 +13,19 @@ defmodule Soundcheck.GraphTest do
   end
 
   @tag :tmp_dir
+  test "extracts a JavaScript file once when js_paths overlap", %{tmp_dir: tmp_dir} do
+    hooks = Path.join(tmp_dir, "hooks")
+    File.mkdir_p!(hooks)
+    File.write!(Path.join(tmp_dir, "app.js"), "export const Hooks = {}\n")
+    File.write!(Path.join(hooks, "chart.js"), "export default {}\n")
+
+    graph = Graph.build([], js_paths: [tmp_dir, hooks, Path.join(tmp_dir, "./hooks")])
+
+    assert graph.js |> Enum.map(&Path.basename(&1.file)) |> Enum.sort() == ["app.js", "chart.js"]
+    assert Graph.summary(graph).js_files == 2
+  end
+
+  @tag :tmp_dir
   test "names an embedded template's owner after its file", %{tmp_dir: tmp_dir} do
     file = Path.join(tmp_dir, "pages.ex")
 
