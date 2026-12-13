@@ -63,12 +63,34 @@ defmodule Soundcheck.Analysis.SocketNames do
   """
   @spec undefined(Graph.t(), spec()) :: [undefined()]
   def undefined(%Graph{} = graph, %Spec{} = spec) do
-    for %Entry{kind: kind} = entry <- graph.modules,
-        kind in [:live_view, :live_component],
-        calls = calls(entry, spec.defining ++ spec.using),
-        {:ok, defined} <- [defined(graph, entry, calls, spec.defining)],
-        {name, span, anchor} <- uses(graph, entry, calls, spec),
-        name not in defined do
+    live =
+      for %Entry{kind: kind} = entry <- graph.modules,
+          kind in [:live_view, :live_component],
+          do: entry
+
+    {undefined, _summaries} =
+      Enum.flat_map_reduce(live, %{}, &undefined_in(graph, &1, spec, &2))
+
+    Enum.sort_by(undefined, &{&1.span.file, &1.span.start})
+  end
+
+  # A module that uses no name has nothing to report, so its helpers are
+  # followed only when it has a use.
+  defp undefined_in(graph, entry, spec, summaries) do
+    case uses(graph, entry, calls(entry, spec.using), spec) do
+      [] ->
+        {[], summaries}
+
+      uses ->
+        {defined, summaries} = defined(graph, entry, spec.defining, summaries)
+        {undefined_uses(entry, uses, defined), summaries}
+    end
+  end
+
+  defp undefined_uses(_entry, _uses, :error), do: []
+
+  defp undefined_uses(entry, uses, {:ok, defined}) do
+    for {name, span, anchor} <- uses, name not in defined do
       %Undefined{
         entry: entry,
         name: name,
@@ -77,7 +99,6 @@ defmodule Soundcheck.Analysis.SocketNames do
         anchor: anchor
       }
     end
-    |> Enum.sort_by(&{&1.span.file, &1.span.start})
   end
 
   @doc "A \"Did you mean\" hint naming the defined name closest to `name`, or `nil`."
@@ -89,57 +110,88 @@ defmodule Soundcheck.Analysis.SocketNames do
     end
   end
 
-  defp defined(graph, entry, calls, defining) do
-    own = for {function, name, _meta} <- calls, function in defining, do: name
-    visited = MapSet.new(Map.keys(entry.functions), &{entry.name, &1})
+  defp defined(graph, entry, defining, summaries) do
+    starts = for key <- Map.keys(entry.functions), do: {entry, key}
+    visited = MapSet.new(starts, fn {entry, key} -> {entry.name, key} end)
 
-    with {:ok, names, _visited} <-
-           follow(graph, entry, ModuleIndex.clauses(entry), defining, {own, visited}) do
-      cond do
-        names == [] -> :error
-        Enum.all?(names, &is_atom/1) -> {:ok, Enum.uniq(names)}
-        true -> :error
-      end
+    case reach(starts, graph, defining, [], visited, summaries) do
+      {{:ok, []}, summaries} ->
+        {:error, summaries}
+
+      {{:ok, names}, summaries} ->
+        if Enum.all?(names, &is_atom/1),
+          do: {{:ok, Enum.uniq(names)}, summaries},
+          else: {:error, summaries}
+
+      {:error, summaries} ->
+        {:error, summaries}
     end
   end
 
   # ── Helper definitions ──
   #
-  # `follow/5` walks the calls in `clauses` of `entry` into the project
-  # functions they reach and collects each function's definitions once.
-  # `visited` holds `{module, {fun, arity}}`, so cycles between helpers
-  # terminate. The module's own functions start out visited: `calls/2`
-  # already collected their definitions.
+  # `reach/6` collects the definitions of the functions in `pending` and of
+  # every project function they call, to any depth. `visited` holds
+  # `{module, {fun, arity}}` for each function already pending or read, so
+  # cycles between helpers terminate. The walk fails when a function it
+  # reaches hands the socket to code the analysis cannot read.
+  #
+  # `summaries` holds what each function defines and calls. It outlives the
+  # walk: LiveViews share helpers, and one `undefined/2` call reads each
+  # function body once, however many modules reach it. The file is part of
+  # the key, so two modules with one name keep separate summaries.
 
-  defp follow(graph, entry, clauses, defining, {names, visited}) do
-    sites = for clause <- clauses, site <- sites(clause.body, entry), do: site
+  defp reach([], _graph, _defining, names, _visited, summaries), do: {{:ok, names}, summaries}
 
-    Enum.reduce_while(sites, {:ok, names, visited}, fn site, {:ok, names, visited} ->
-      step(graph, resolve(graph, entry, site), defining, {names, visited})
-    end)
-  end
+  defp reach([{entry, key} | pending], graph, defining, names, visited, summaries) do
+    {summary, summaries} = summary(summaries, graph, entry, key, defining)
 
-  defp step(_graph, :ignore, _defining, {names, visited}), do: {:cont, {:ok, names, visited}}
-  defp step(_graph, :unresolved, _defining, _acc), do: {:halt, :error}
-
-  defp step(graph, {:ok, target, key}, defining, {names, visited}) do
-    if MapSet.member?(visited, {target.name, key}),
-      do: {:cont, {:ok, names, visited}},
-      else: visit(graph, target, key, defining, {names, visited})
-  end
-
-  defp visit(graph, target, key, defining, {names, visited}) do
-    clauses = Map.fetch!(target.functions, key)
-
-    found =
-      for clause <- clauses, {_fun, name, _meta} <- body_calls(clause.body, defining), do: name
-
-    visited = MapSet.put(visited, {target.name, key})
-
-    case follow(graph, target, clauses, defining, {found ++ names, visited}) do
-      {:ok, _names, _visited} = result -> {:cont, result}
-      :error -> {:halt, :error}
+    if summary.unresolved? do
+      {:error, summaries}
+    else
+      {pending, visited} = Enum.reduce(summary.callees, {pending, visited}, &enqueue/2)
+      reach(pending, graph, defining, summary.names ++ names, visited, summaries)
     end
+  end
+
+  defp enqueue({target, key} = callee, {pending, visited}) do
+    id = {target.name, key}
+
+    if MapSet.member?(visited, id),
+      do: {pending, visited},
+      else: {[callee | pending], MapSet.put(visited, id)}
+  end
+
+  defp summary(summaries, graph, entry, key, defining) do
+    id = {entry.file, entry.name, key}
+
+    case summaries do
+      %{^id => summary} ->
+        {summary, summaries}
+
+      _unread ->
+        summary = summarize(graph, entry, Map.fetch!(entry.functions, key), defining)
+        {summary, Map.put(summaries, id, summary)}
+    end
+  end
+
+  defp summarize(graph, entry, clauses, defining) do
+    steps =
+      clauses
+      |> Enum.flat_map(&sites(&1.body, entry))
+      |> Enum.uniq()
+      |> Enum.map(&resolve(graph, entry, &1))
+
+    %{
+      names:
+        for(
+          clause <- clauses,
+          {_fun, name, _meta} <- body_calls(clause.body, defining),
+          do: name
+        ),
+      callees: for({:ok, target, key} <- steps, do: {target, key}),
+      unresolved?: :unresolved in steps
+    }
   end
 
   # A call resolves to a project function to follow, to `:unresolved` when
