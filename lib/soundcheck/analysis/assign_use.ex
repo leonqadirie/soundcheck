@@ -59,6 +59,10 @@ defmodule Soundcheck.Analysis.AssignUse do
   @type layout_reads :: {[atom()], boolean()}
 
   @writers [:assign, :assign_new, :update, :assign_async]
+
+  # `Phoenix.Component.assign/3` and `Phoenix.LiveView.update/3` write
+  # assigns; `Keyword.update/4` and `Map.update/4` do not.
+  @writer_modules [Phoenix.Component, Phoenix.LiveView]
   @map_readers [:get, :fetch, :fetch!, :has_key?]
 
   # How many calls deep `helper_reads/2` follows the socket.
@@ -70,12 +74,12 @@ defmodule Soundcheck.Analysis.AssignUse do
   assigns, so their writes are left out.
   """
   @spec writes(Entry.t()) :: [write()]
-  def writes(%Entry{functions: functions}) do
+  def writes(%Entry{functions: functions, aliases: aliases}) do
     writes =
       for {{name, arity}, clauses} <- functions,
           clause <- clauses,
           not component?(name, arity, clause),
-          write <- body_writes(clause.body),
+          write <- body_writes(clause.body, aliases),
           do: write
 
     Enum.sort_by(writes, &{&1.line, &1.column})
@@ -150,7 +154,7 @@ defmodule Soundcheck.Analysis.AssignUse do
 
   # ── Writes ──
 
-  defp body_writes(body) do
+  defp body_writes(body, aliases) do
     # Unpiped, every writer call starts with the socket it writes to.
     {_ast, writes} =
       body
@@ -163,7 +167,7 @@ defmodule Soundcheck.Analysis.AssignUse do
           {node, Enum.reverse(write_keys(name, args, meta), acc)}
 
         {{:., _, [module, name]}, meta, args} = node, acc when name in @writers ->
-          if assigns_module?(module),
+          if Calls.module?(module, aliases, @writer_modules),
             do: {node, Enum.reverse(write_keys(name, args, meta), acc)},
             else: {node, acc}
 
@@ -173,13 +177,6 @@ defmodule Soundcheck.Analysis.AssignUse do
 
     Enum.reverse(writes)
   end
-
-  # `Phoenix.Component.assign/3` and `Phoenix.LiveView.update/3` write
-  # assigns; `Keyword.update/4` and `Map.update/4` do not.
-  defp assigns_module?({:__aliases__, _, parts}),
-    do: parts in [[:Phoenix, :Component], [:Phoenix, :LiveView], [:Component], [:LiveView]]
-
-  defp assigns_module?(module), do: module in [Phoenix.Component, Phoenix.LiveView]
 
   # `args` starts with the socket. `assign(assigns, ...)` writes a
   # component's assigns, not the socket's.

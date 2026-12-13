@@ -35,6 +35,7 @@ defmodule Soundcheck.Check.Warning.UnhandledServerPushEvent do
       ]
     ]
 
+  alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Hooks
   alias Soundcheck.Analysis.Suggest
   alias Soundcheck.Diagnostic
@@ -54,7 +55,7 @@ defmodule Soundcheck.Check.Warning.UnhandledServerPushEvent do
       end
 
     for {entry, clause} <- Graph.clauses(graph),
-        {event, line, column} <- pushes(clause.body),
+        {event, line, column} <- pushes(clause.body, entry.aliases),
         not MapSet.member?(listened, event) do
       span = Span.new(entry.file, {line, column}, {line, column + String.length("push_event")})
 
@@ -71,16 +72,11 @@ defmodule Soundcheck.Check.Warning.UnhandledServerPushEvent do
 
   # `push_event(socket, "e", payload)`, `socket |> push_event("e", payload)`,
   # and `Phoenix.LiveView.push_event(...)`, with a literal event name.
-  defp pushes(body) do
-    for node <- Macro.prewalker(body), found = push(node), do: found
+  defp pushes(body, aliases) do
+    for {:push_event, meta, args} <- Calls.named(body, [:push_event], aliases: aliases),
+        found = literal_event(args, meta),
+        do: found
   end
-
-  defp push({:push_event, meta, args}) when is_list(args), do: literal_event(args, meta)
-
-  defp push({{:., _, [{:__aliases__, _, [:Phoenix, :LiveView]}, :push_event]}, meta, args}),
-    do: literal_event(args, meta)
-
-  defp push(_node), do: nil
 
   defp literal_event([_socket, event, _payload], meta) when is_binary(event),
     do: {event, meta[:line], meta[:column]}

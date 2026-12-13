@@ -43,4 +43,26 @@ defmodule Soundcheck.Check.AsyncAssignFieldReadTest do
 
     assert [] = analyze(AsyncAssignFieldRead, source)
   end
+
+  test "fires on a key reset through an alias of AsyncResult" do
+    source = """
+    defmodule MyAppWeb.OrgLive do
+      use Phoenix.LiveView
+
+      alias Phoenix.LiveView.AsyncResult, as: Async
+
+      def mount(_params, _session, socket) do
+        {:ok,
+         socket
+         |> assign(:org, Async.loading())
+         |> assign_async(:org, fn -> {:ok, %{org: nil}} end)}
+      end
+
+      def render(assigns), do: ~H"<h1>{@org.name}</h1>"
+    end
+    """
+
+    assert [diagnostic] = analyze(AsyncAssignFieldRead, source)
+    assert text_at(source, diagnostic.primary) == "@org.name"
+  end
 end

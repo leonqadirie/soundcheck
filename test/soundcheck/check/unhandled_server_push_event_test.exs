@@ -34,6 +34,23 @@ defmodule Soundcheck.Check.Warning.UnhandledServerPushEventTest do
     assert text_at(@source, diagnostic.primary) == "push_event"
   end
 
+  test "fires on a push through an alias of Phoenix.LiveView" do
+    source = ~S"""
+    defmodule MyAppWeb.NotesLive do
+      use MyAppWeb, :live_view
+
+      alias Phoenix.LiveView, as: LV
+
+      def handle_event("copy", _params, socket) do
+        {:noreply, LV.push_event(socket, "copyed", %{})}
+      end
+    end
+    """
+
+    assert [diagnostic] = analyze(UnhandledServerPushEvent, source, [], @js)
+    assert diagnostic.message =~ ~S|"copyed"|
+  end
+
   test "near miss: a hook handleEvent listener handles the push" do
     diagnostics = analyze(UnhandledServerPushEvent, @source, [], @js)
     refute Enum.any?(diagnostics, &(&1.message =~ ~S|"copied"|))

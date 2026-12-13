@@ -187,7 +187,7 @@ defmodule Soundcheck.Analysis.SocketNames do
       names:
         for(
           clause <- clauses,
-          {_fun, name, _meta} <- body_calls(clause.body, defining),
+          {_fun, name, _meta} <- body_calls(clause.body, defining, entry),
           do: name
         ),
       callees: for({:ok, target, key} <- steps, do: {target, key}),
@@ -307,12 +307,12 @@ defmodule Soundcheck.Analysis.SocketNames do
   # `{:dynamic}`.
   defp calls(entry, functions) do
     for clause <- ModuleIndex.clauses(entry),
-        call <- body_calls(clause.body, functions),
+        call <- body_calls(clause.body, functions, entry),
         do: call
   end
 
-  defp body_calls(body, functions) do
-    for {function, meta, args} <- Calls.named(body, functions),
+  defp body_calls(body, functions, entry) do
+    for {function, meta, args} <- Calls.named(body, functions, aliases: entry.aliases),
         call <- call(function, meta, args),
         do: call
   end

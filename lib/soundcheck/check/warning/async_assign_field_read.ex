@@ -38,6 +38,7 @@ defmodule Soundcheck.Check.Warning.AsyncAssignFieldRead do
 
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.AssignUse
+  alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Components
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
@@ -45,7 +46,6 @@ defmodule Soundcheck.Check.Warning.AsyncAssignFieldRead do
   alias Soundcheck.Span
 
   @fields [:ok?, :loading, :failed, :result]
-  @async_result [[:AsyncResult], [:Phoenix, :LiveView, :AsyncResult]]
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _params) do
@@ -74,19 +74,22 @@ defmodule Soundcheck.Check.Warning.AsyncAssignFieldRead do
     |> Enum.group_by(& &1.key)
     |> Enum.flat_map(fn {key, writes} ->
       {async, others} = Enum.split_with(writes, &(&1.call == :assign_async))
-      if async != [] and Enum.all?(others, &async_write?/1), do: [key], else: []
+      if async != [] and Enum.all?(others, &async_write?(&1, entry.aliases)), do: [key], else: []
     end)
   end
 
-  defp async_write?(%{call: :update}), do: true
-  defp async_write?(%{value: value}), do: mentions_async_result?(value)
+  defp async_write?(%{call: :update}, _aliases), do: true
+  defp async_write?(%{value: value}, aliases), do: mentions_async_result?(value, aliases)
 
-  defp mentions_async_result?(value) do
+  defp mentions_async_result?(value, aliases) do
     value
     |> Macro.prewalker()
     |> Enum.any?(fn
-      {:__aliases__, _, segments} -> segments in @async_result
-      _node -> false
+      {:__aliases__, _, _segments} = module ->
+        Calls.module?(module, aliases, [Phoenix.LiveView.AsyncResult])
+
+      _node ->
+        false
     end)
   end
 
