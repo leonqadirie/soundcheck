@@ -186,7 +186,7 @@ The task reads check parameters, enabled and disabled checks, and the plugin's `
 | `--no-compile` | Use the existing build without recompiling |
 | `--baseline FILE` | Use a specific baseline file |
 | `--no-baseline` | Report findings even if they are in the baseline |
-| `--write-baseline` | Record current findings in the baseline and exit with status 0 |
+| `--write-baseline` | Record current findings in the baseline and exit with status 0; abort without writing when a file does not parse |
 
 ## Configuration
 
@@ -368,7 +368,7 @@ mix soundcheck --all --write-baseline
 
 Commit the generated `.soundcheck_baseline.exs`. Both `mix credo` and `mix soundcheck` use it automatically.
 
-Baseline fingerprints use the rule, file, and message, so moving a finding to another line does not make it new. Changing the finding itself does. Run the baseline command again after fixing findings to remove resolved entries. A run narrowed with `--only` or `--path` preserves entries outside its scope.
+Baseline fingerprints use the rule, file, and message, so moving a finding to another line does not make it new. Changing the finding itself does. Run the baseline command again after fixing findings to remove resolved entries. A run narrowed with `--only` or `--path` preserves entries outside its scope. The command writes nothing while a source file does not parse, because a partial analysis would drop entries that still apply.
 
 Use `mix soundcheck --no-baseline` to see all findings, or `--baseline FILE` to use a different baseline file.
 

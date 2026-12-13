@@ -158,6 +158,30 @@ defmodule Mix.Tasks.SoundcheckTest do
   end
 
   @tag :tmp_dir
+  test "--write-baseline leaves the baseline untouched when a file does not parse",
+       %{tmp_dir: tmp_dir} do
+    path = Path.join(tmp_dir, "baseline.exs")
+    {0, _output} = run_task(["--all", "--write-baseline", "--baseline", path | @fixture_args])
+    recorded = File.read!(path)
+
+    broken = Path.join(tmp_dir, "broken.ex")
+    File.write!(broken, "defmodule Broken do")
+
+    assert_raise Mix.Error, ~r/baseline not written/, fn ->
+      run_task([
+        "--all",
+        "--write-baseline",
+        "--baseline",
+        path,
+        "--path",
+        broken | @fixture_args
+      ])
+    end
+
+    assert File.read!(path) == recorded
+  end
+
+  @tag :tmp_dir
   test "applies check selection and params from .credo.exs", %{tmp_dir: tmp_dir} do
     config = Path.join(tmp_dir, "credo.exs")
 
