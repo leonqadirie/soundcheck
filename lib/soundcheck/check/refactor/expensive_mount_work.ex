@@ -55,8 +55,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveMountWork do
         %{module: module} = call <- Calls.remote(clause.body, entry.aliases, guard: :connected),
         module != nil,
         NameFilter.matches_any?(module, Keyword.fetch!(params, :expensive_modules)) do
-      {line, column} = call.start
-      span = Span.new(entry.file, {line, column}, {line, column + String.length(call.written)})
+      span = Span.covering(entry.file, call.start, call.written)
 
       Diagnostic.new(
         __MODULE__,

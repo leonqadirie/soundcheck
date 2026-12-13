@@ -59,8 +59,7 @@ defmodule Soundcheck.Check.Warning.UnguardedSubscribe do
           Calls.remote(clause.body, entry.aliases, guard: :connected),
         qualified != nil,
         NameFilter.matches_any?(qualified, Keyword.fetch!(params, :subscribe_functions)) do
-      {line, column} = call.start
-      span = Span.new(entry.file, {line, column}, {line, column + String.length(call.written)})
+      span = Span.covering(entry.file, call.start, call.written)
 
       Diagnostic.new(
         __MODULE__,

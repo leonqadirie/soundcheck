@@ -52,8 +52,7 @@ defmodule Soundcheck.Check.Refactor.StreamCandidate do
         MapSet.size(looped) > 0,
         write <- entry |> AssignUse.writes() |> Enum.filter(&grows?/1) |> Enum.uniq_by(& &1.key),
         write.key in looped do
-      stop = {write.line, write.column + String.length(Atom.to_string(write.call))}
-      span = Span.new(entry.file, {write.line, write.column}, stop)
+      span = Span.covering(entry.file, {write.line, write.column}, Atom.to_string(write.call))
 
       Diagnostic.new(
         __MODULE__,

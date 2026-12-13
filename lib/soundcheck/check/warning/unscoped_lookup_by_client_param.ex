@@ -113,8 +113,7 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
         tainted = taint(params_pattern(callback, clause.args), clause.body),
         MapSet.size(tainted) > 0,
         {written, start} <- lookups(clause.body, tainted, entry.aliases, contexts, params) do
-      {line, column} = start
-      span = Span.new(entry.file, start, {line, column + String.length(written)})
+      span = Span.covering(entry.file, start, written)
 
       Diagnostic.new(
         __MODULE__,

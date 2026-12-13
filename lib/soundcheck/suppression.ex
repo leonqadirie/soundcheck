@@ -24,6 +24,7 @@ defmodule Soundcheck.Suppression do
   # so they work for `.heex` templates, which Credo's own `credo:disable-*`
   # comments cannot reach.
 
+  alias Soundcheck.Columns
   alias Soundcheck.Diagnostic
   alias Soundcheck.Span
 
@@ -72,8 +73,8 @@ defmodule Soundcheck.Suppression do
             %Directive{
               scope: parse_scope(scope),
               line: line,
-              column: String.length(binary_part(text, 0, start)) + 1,
-              length: String.length(directive_text),
+              column: Columns.count(binary_part(text, 0, start)) + 1,
+              length: Columns.count(directive_text),
               selectors: split(selectors || ""),
               reason: if(reason not in [nil, ""], do: reason)
             }

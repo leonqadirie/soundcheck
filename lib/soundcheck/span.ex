@@ -2,8 +2,7 @@ defmodule Soundcheck.Span do
   @moduledoc false
   # A source range in absolute file coordinates.
   #
-  # Lines and columns are 1-based. Columns count Unicode codepoints, which
-  # matches Elixir's own AST column metadata. `stop` is exclusive.
+  # Lines and columns are 1-based. Columns count Unicode codepoints. `stop` is exclusive.
 
   @enforce_keys [:file, :start, :stop]
   defstruct [:file, :start, :stop]
@@ -15,13 +14,14 @@ defmodule Soundcheck.Span do
   def new(file, start, stop), do: %__MODULE__{file: file, start: start, stop: stop}
 
   @doc """
-  The span of `written` from the line and column in an AST node's
-  `meta`, for source text that `written` reproduces exactly.
+  The span of `written` from a position or AST metadata, for source text that `written` reproduces exactly.
   """
-  @spec covering(Path.t(), keyword(), String.t()) :: t()
-  def covering(file, meta, written) do
-    {line, column} = {meta[:line], meta[:column]}
-    new(file, {line, column}, {line, column + String.length(written)})
+  @spec covering(Path.t(), keyword() | position(), String.t()) :: t()
+  def covering(file, meta, written) when is_list(meta),
+    do: covering(file, {meta[:line], meta[:column]}, written)
+
+  def covering(file, {line, column}, written) do
+    new(file, {line, column}, {line, column + Soundcheck.Columns.count(written)})
   end
 
   @doc "Returns `true` when `position` lies within `span` (start inclusive, stop exclusive)."

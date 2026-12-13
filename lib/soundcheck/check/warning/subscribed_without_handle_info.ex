@@ -56,8 +56,7 @@ defmodule Soundcheck.Check.Warning.SubscribedWithoutHandleInfo do
         clause <- Map.get(entry.functions, {:mount, 3}, []),
         {name, meta, written} <- remote_calls(clause.body, entry),
         NameFilter.matches_any?(name, Keyword.fetch!(params, :subscribe_functions)) do
-      {line, column} = {meta[:line], meta[:column]}
-      span = Span.new(entry.file, {line, column}, {line, column + String.length(written)})
+      span = Span.covering(entry.file, meta, written)
 
       Diagnostic.new(
         __MODULE__,

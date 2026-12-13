@@ -37,9 +37,8 @@ defmodule Soundcheck.Check.Readability.AssignsDotAccess do
     for template <- graph.templates,
         expression <- Reads.expressions(template),
         {key, meta} <- dot_accesses(expression) do
-      {line, column} = {meta[:line], meta[:column]}
       written = "assigns.#{key}"
-      span = Span.new(template.file, {line, column}, {line, column + String.length(written)})
+      span = Span.covering(template.file, meta, written)
 
       Diagnostic.new(__MODULE__, span, "Write `@#{key}` instead of `#{written}`.",
         anchor: Anchors.for_template(graph, template, span)

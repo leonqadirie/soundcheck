@@ -18,7 +18,12 @@
       "Soundcheck.Suppression.*",
       "Soundcheck.Baseline"
     ],
-    model: ["Soundcheck.Span", "Soundcheck.LineIndex", "Soundcheck.Diagnostic"],
+    model: [
+      "Soundcheck.Span",
+      "Soundcheck.LineIndex",
+      "Soundcheck.Columns",
+      "Soundcheck.Diagnostic"
+    ],
     heex: "Soundcheck.Heex.*",
     elixir_front: "Soundcheck.Elixir.*",
     beam: "Soundcheck.Beam.*",

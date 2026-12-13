@@ -88,7 +88,7 @@ defmodule Soundcheck.Check.Warning.CrashingMatchInCallback do
         clause <- Map.get(entry.functions, callback, []),
         {tag, call} <- matches(clause.body),
         {{line, column}, written} <- [describe(call, entry.aliases)] do
-      span = Span.new(entry.file, {line, column}, {line, column + String.length(written)})
+      span = Span.covering(entry.file, {line, column}, written)
 
       Diagnostic.new(
         __MODULE__,

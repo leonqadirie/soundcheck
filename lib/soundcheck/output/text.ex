@@ -77,10 +77,12 @@ defmodule Soundcheck.Output.Text do
           ""
 
         text ->
+          {prefix, rest} = Soundcheck.Columns.split(text, column - 1)
+
           "#{gutter} #{bar}\n" <>
             "#{paint(line, [@faint], color?)} #{bar} #{text}\n" <>
-            "#{gutter} #{bar} #{String.duplicate(" ", column - 1)}" <>
-            "#{paint(carets(span, text), accent, color?)}\n"
+            "#{gutter} #{bar} #{String.duplicate(" ", String.length(prefix))}" <>
+            "#{paint(carets(span, rest), accent, color?)}\n"
       end
 
     "#{gutter}#{paint("-->", [@faint], color?)} #{file}:#{line}:#{column}\n" <> snippet
@@ -95,12 +97,12 @@ defmodule Soundcheck.Output.Text do
   defp link(text, rule, true), do: "\e]8;;#{Docs.url(rule)}\e\\#{text}\e]8;;\e\\"
 
   defp carets(%Span{start: {line, column}, stop: {stop_line, stop_column}}, text) do
-    width =
+    marked =
       if stop_line == line,
-        do: max(stop_column - column, 1),
-        else: max(String.length(text) - column + 1, 1)
+        do: elem(Soundcheck.Columns.split(text, max(stop_column - column, 0)), 0),
+        else: text
 
-    String.duplicate("^", width)
+    String.duplicate("^", max(String.length(marked), 1))
   end
 
   defp resolution(%Diagnostic{resolution: {:unverifiable, reason}}),
