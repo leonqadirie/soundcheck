@@ -114,4 +114,46 @@ defmodule Soundcheck.Analysis.CallsTest do
       assert Calls.resolve({:remote, Enum, :map, 2}, entry, graph) == {:error, {:outside, Enum}}
     end
   end
+
+  describe "module?/3" do
+    defp module_ast(source), do: Code.string_to_quoted!(source)
+
+    test "matches the full name and a declared alias" do
+      assert Calls.module?(module_ast("Phoenix.LiveView.JS"), %{}, [Phoenix.LiveView.JS])
+      assert Calls.module?(module_ast("Cmd"), %{Cmd: Phoenix.LiveView.JS}, [Phoenix.LiveView.JS])
+
+      assert Calls.module?(module_ast("LiveView.JS"), %{LiveView: Phoenix.LiveView}, [
+               Phoenix.LiveView.JS
+             ])
+    end
+
+    test "matches the last segment when the source declares no alias under it" do
+      assert Calls.module?(module_ast("JS"), %{}, [Phoenix.LiveView.JS])
+    end
+
+    test "near miss: the last segment is an alias of another module" do
+      refute Calls.module?(module_ast("JS"), %{JS: MyApp.JS}, [Phoenix.LiveView.JS])
+    end
+
+    test "near miss: other modules and modules computed at run time" do
+      refute Calls.module?(module_ast("Other.JS"), %{}, [Phoenix.LiveView.JS])
+      refute Calls.module?(module_ast("module"), %{}, [Phoenix.LiveView.JS])
+    end
+  end
+
+  describe "named/3" do
+    test "matches local calls and remote calls through an aliased module" do
+      body =
+        Code.string_to_quoted!("""
+        stream(socket, :a, [])
+        LV.stream(socket, :b, [])
+        Other.stream(socket, :c, [])
+        """)
+
+      assert [{:stream, _, [_, :a, _]}, {:stream, _, [_, :b, _]}] =
+               Calls.named(body, [:stream], aliases: %{LV: Phoenix.LiveView})
+
+      assert [_a, _b, _c] = Calls.named(body, [:stream], remote: :any)
+    end
+  end
 end

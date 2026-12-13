@@ -46,7 +46,7 @@ defmodule Soundcheck.Check.Warning.InvalidSendUpdate do
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _params) do
     for {entry, clause} <- Graph.clauses(graph),
-        {function, meta, args} <- Calls.named(clause.body, @functions),
+        {function, meta, args} <- Calls.named(clause.body, @functions, aliases: entry.aliases),
         {module, assigns} <- [target(args, entry)],
         problem <- problems(module, assigns) do
       span = Span.covering(entry.file, meta, Atom.to_string(function))

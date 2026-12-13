@@ -49,6 +49,46 @@ defmodule Soundcheck.Check.AssignUseTest do
       assert diagnostic.message =~ "assigns `:page_size` but no template"
     end
 
+    test "fires on a key written through an alias of Phoenix.Component" do
+      mount = """
+        alias Phoenix.Component, as: C
+
+        def mount(_params, _session, socket) do
+          {:ok, socket |> assign(:posts, []) |> C.assign(:page_size, 20)}
+        end
+      """
+
+      source = live(mount, ~S|<p :for={post <- @posts}>{post}</p>|)
+      assert [diagnostic] = analyze(UnreadAssign, source)
+      assert diagnostic.message =~ "assigns `:page_size` but no template"
+    end
+
+    test "fires on a key written through a required alias of Phoenix.Component" do
+      mount = """
+        require Phoenix.Component, as: C
+
+        def mount(_params, _session, socket) do
+          {:ok, socket |> assign(:posts, []) |> C.assign(:page_size, 20)}
+        end
+      """
+
+      source = live(mount, ~S|<p :for={post <- @posts}>{post}</p>|)
+      assert [diagnostic] = analyze(UnreadAssign, source)
+      assert diagnostic.message =~ "assigns `:page_size` but no template"
+    end
+
+    test "near miss: assign/3 of a project module aliased as Component" do
+      mount = """
+        alias MyApp.Component
+
+        def mount(_params, _session, socket) do
+          {:ok, socket |> assign(:posts, []) |> Component.assign(:page_size, 20)}
+        end
+      """
+
+      assert [] = analyze(UnreadAssign, live(mount, ~S|<p :for={post <- @posts}>{post}</p>|))
+    end
+
     test "near miss: reads in code, function heads, and Map.get" do
       for reader <- [
             "  def handle_event(\"more\", _, socket), do: {:noreply, socket.assigns.page_size}",

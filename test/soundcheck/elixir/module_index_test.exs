@@ -65,6 +65,24 @@ defmodule Soundcheck.Elixir.ModuleIndexTest do
     assert module.imports == [MyAppWeb.CoreComponents]
   end
 
+  test "resolves `require ..., as:` and a multi-alias under __MODULE__" do
+    source = ~S"""
+    defmodule MyAppWeb.PostLive.Index do
+      require Logger
+      require Phoenix.Component, as: C
+      alias __MODULE__.{Row, Cell}
+    end
+    """
+
+    [module] = modules(source)
+
+    assert module.aliases == %{
+             C: Phoenix.Component,
+             Row: MyAppWeb.PostLive.Index.Row,
+             Cell: MyAppWeb.PostLive.Index.Cell
+           }
+  end
+
   test "a nested module inherits the aliases its parent defines above it" do
     source = ~S"""
     defmodule MyAppWeb.Outer do

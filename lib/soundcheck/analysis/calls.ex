@@ -65,12 +65,14 @@ defmodule Soundcheck.Analysis.Calls do
   @doc """
   Calls to a function in `names`, in source order, as `{name, meta, args}`.
   Matches local calls and remote calls through a module that `:remote`
-  allows: a list of alias segment lists (default `[[:Phoenix, :LiveView]]`)
-  or `:any`. Unlike `remote/3`, it walks into closures.
+  allows: a list of modules (default `[Phoenix.LiveView]`), which
+  `module?/3` matches with the `:aliases` option, or `:any`. Unlike
+  `remote/3`, it walks into closures.
   """
   @spec named(Macro.t(), [atom()], keyword()) :: [{atom(), keyword(), [Macro.t()]}]
   def named(ast, names, opts \\ []) do
-    remote = Keyword.get(opts, :remote, [[:Phoenix, :LiveView]])
+    remote = Keyword.get(opts, :remote, [Phoenix.LiveView])
+    aliases = Keyword.get(opts, :aliases, %{})
 
     ast
     |> Macro.prewalker()
@@ -79,7 +81,9 @@ defmodule Soundcheck.Analysis.Calls do
         if name in names, do: [{name, meta, args}], else: []
 
       {{:., _, [module, name]}, meta, args} when is_atom(name) and is_list(args) ->
-        if name in names and remote?(module, remote), do: [{name, meta, args}], else: []
+        if name in names and (remote == :any or module?(module, aliases, remote)),
+          do: [{name, meta, args}],
+          else: []
 
       _node ->
         []
@@ -185,9 +189,22 @@ defmodule Soundcheck.Analysis.Calls do
     end)
   end
 
-  defp remote?(_module, :any), do: true
-  defp remote?({:__aliases__, _, segments}, allowed), do: segments in allowed
-  defp remote?(_module, _allowed), do: false
+  @doc """
+  True when `module_ast` names one of `modules`. `aliases` expand it.
+
+  A module's last segment alone (`JS` for `Phoenix.LiveView.JS`) names the
+  module too when `aliases` holds no alias under that segment: a `use`
+  macro then aliases the module where the source does not show it.
+  """
+  @spec module?(Macro.t(), %{atom() => module()}, [module()]) :: boolean()
+  def module?({:__aliases__, _, [name]}, aliases, modules)
+      when is_atom(name) and not is_map_key(aliases, name) do
+    written = Atom.to_string(name)
+    Enum.any?(modules, &(&1 |> Module.split() |> List.last() == written))
+  end
+
+  def module?(module_ast, aliases, modules),
+    do: ModuleIndex.expand(module_ast, aliases) in modules
 
   defp describe({{:., _, [module_ast, fun]}, meta, args}, aliases) do
     module = if is_atom(module_ast), do: module_ast, else: ModuleIndex.expand(module_ast, aliases)
