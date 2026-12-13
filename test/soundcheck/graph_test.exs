@@ -67,6 +67,67 @@ defmodule Soundcheck.GraphTest do
     assert [%{file: ^template, owner: {Demo.Pages, :about_page}}] = graph.templates
   end
 
+  describe "a template file that two modules embed" do
+    @describetag :tmp_dir
+
+    setup %{tmp_dir: tmp_dir} do
+      File.mkdir_p!(Path.join(tmp_dir, "shared"))
+      template = Path.join(tmp_dir, "shared/card.html.heex")
+      File.write!(template, ~s(<div phx-click="open">Card</div>\n))
+
+      inputs =
+        for name <- ["First", "Second"] do
+          source = """
+          defmodule Demo.#{name} do
+            use Phoenix.Component
+            embed_templates "shared/*"
+          end
+          """
+
+          {:ok, input} =
+            Graph.Input.parse(Path.join(tmp_dir, "#{String.downcase(name)}.ex"), source)
+
+          input
+        end
+
+      %{inputs: inputs, template: template}
+    end
+
+    test "keeps one template per owner", %{inputs: inputs, template: template} do
+      graph = Graph.build(inputs, js_paths: [])
+
+      assert [%{file: ^template, root: root}] = Graph.templates_of(graph, Demo.First, :card)
+      assert [%{file: ^template, root: ^root}] = Graph.templates_of(graph, Demo.Second, :card)
+      assert [_template] = Graph.templates_of(graph, Demo.First)
+      assert [_template] = Graph.templates_of(graph, Demo.Second)
+    end
+
+    test "keeps both owners whichever module comes first", %{inputs: inputs} do
+      owners = fn inputs ->
+        graph = Graph.build(inputs, js_paths: [])
+        graph.templates |> Enum.map(& &1.owner) |> Enum.sort()
+      end
+
+      assert owners.(inputs) == [{Demo.First, :card}, {Demo.Second, :card}]
+      assert owners.(Enum.reverse(inputs)) == owners.(inputs)
+    end
+
+    test "a module that lists the file twice owns it once", %{tmp_dir: tmp_dir} do
+      source = """
+      defmodule Demo.Twice do
+        use Phoenix.Component
+        embed_templates "shared/*"
+        embed_templates "shared/card*"
+      end
+      """
+
+      {:ok, input} = Graph.Input.parse(Path.join(tmp_dir, "twice.ex"), source)
+      graph = Graph.build([input], js_paths: [])
+
+      assert [%{owner: {Demo.Twice, :card}}] = graph.templates
+    end
+  end
+
   test "a link's accessor raises until Graph.Link adds it" do
     graph = Graph.build([], js_paths: [])
 

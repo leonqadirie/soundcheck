@@ -187,6 +187,33 @@ defmodule Soundcheck.Check.Warning.UnhandledEventTest do
 
   defp event(diagnostic), do: text_at(File.read!(diagnostic.primary.file), diagnostic.primary)
 
+  describe "a template two LiveViews embed" do
+    @embedded_twice "test/support/fixtures/embedded_twice.ex"
+
+    test "fires once per event, for the LiveView without the handler" do
+      diagnostics = analyze(UnhandledEvent, [{@embedded_twice, File.read!(@embedded_twice)}])
+
+      assert Enum.map(diagnostics, &{&1.resolution, event(&1)}) == [
+               {:resolved, "shared-open"},
+               {:resolved, "shared-open"}
+             ]
+
+      assert Enum.all?(
+               diagnostics,
+               &(&1.message =~ "`SoundcheckFixtures.EmbeddedTwiceMissesLive`")
+             )
+    end
+
+    test "reports an owner-independent finding once" do
+      alias Soundcheck.Check.Design.ClickOnNonInteractiveElement
+
+      assert [%{primary: %{start: {2, _column}}}] =
+               analyze(ClickOnNonInteractiveElement, [
+                 {@embedded_twice, File.read!(@embedded_twice)}
+               ])
+    end
+  end
+
   test "a live_session on_mount hook that attaches handle_event makes events unverifiable" do
     file = "test/support/fixtures/session_hooks.ex"
 

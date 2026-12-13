@@ -209,12 +209,22 @@ defmodule Soundcheck.Graph do
   # plus the `:suffix` option. A LiveView without `render/1` renders
   # `<dir>/<underscored last segment>.html.heex`.
 
+  # Two modules can embed one file, and each renders it against its own
+  # assigns and handlers. The graph parses the file once and keeps one
+  # template per distinct owner, in the order the modules list the file.
   defp heex_templates(modules) do
-    modules
-    |> Enum.flat_map(&heex_files/1)
-    |> Enum.uniq_by(fn {file, _owner} -> file end)
-    |> parallel_flat_map(fn {file, owner} ->
-      with_source(file, &Parser.parse(&1, file: file, owner: owner))
+    listings = modules |> Enum.flat_map(&heex_files/1) |> Enum.uniq()
+
+    owners =
+      Enum.group_by(listings, fn {file, _owner} -> file end, fn {_file, owner} -> owner end)
+
+    listings
+    |> Enum.map(fn {file, _owner} -> file end)
+    |> Enum.uniq()
+    |> parallel_flat_map(fn file ->
+      file
+      |> with_source(&Parser.parse(&1, file: file))
+      |> Enum.flat_map(fn template -> Enum.map(owners[file], &%{template | owner: &1}) end)
     end)
   end
 
