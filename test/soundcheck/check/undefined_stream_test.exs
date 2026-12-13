@@ -128,6 +128,60 @@ defmodule Soundcheck.Check.UndefinedStreamTest do
                []
     end
 
+    test "two modules that share a helper each get its streams and their own verdict" do
+      typo =
+        String.replace(
+          live("""
+            def mount(_params, _session, socket),
+              do: {:ok, socket |> stream(:tasks, []) |> Board.assign_board([])}
+          """),
+          "@streams.board_lanes",
+          "@streams.board_lane"
+        )
+
+      # The same typo, but the socket also leaves the project, so the
+      # module is skipped.
+      skipped =
+        typo
+        |> String.replace("Demo.ShowLive", "Demo.OtherLive")
+        |> String.replace("Board.assign_board([])", "Board.assign_board([]) |> External.go()")
+
+      sources = [{"lib/board.ex", @board}, {"lib/show.ex", typo}, {"lib/other.ex", skipped}]
+
+      for sources <- [sources, Enum.reverse(sources)] do
+        assert [diagnostic] = analyze(UndefinedStream, sources)
+        assert diagnostic.primary.file == "lib/show.ex"
+
+        assert diagnostic.message =~
+                 "uses the stream :board_lane but defines only :board_lanes, :tasks"
+      end
+    end
+
+    test "near miss: two modules with one name in one file each define their own streams" do
+      module = fn stream ->
+        """
+        defmodule Demo.TwiceLive do
+          use Phoenix.LiveView
+
+          def mount(_params, _session, socket), do: {:ok, stream(socket, :#{stream}, [])}
+
+          def handle_info(:tick, socket),
+            do: {:noreply, stream_insert(socket, :#{stream}, %{id: 1})}
+        end
+        """
+      end
+
+      source = """
+      if Mix.env() == :dev do
+      #{module.("alpha")}
+      else
+      #{module.("beta")}
+      end
+      """
+
+      assert analyze(UndefinedStream, [{"lib/twice.ex", source}]) == []
+    end
+
     test "near miss: the socket goes to a function outside the project" do
       source =
         live("""
