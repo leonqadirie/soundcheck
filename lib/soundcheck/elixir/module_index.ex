@@ -173,6 +173,7 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   @doc "Indexes every module `ast` defines, in source order."
   @spec modules(Macro.t(), String.t(), Path.t()) :: [Entry.t()]
   def modules(ast, source, file) do
+    ast = Soundcheck.Columns.normalize_ast(ast, source)
     templates = Sigils.templates(ast, source, file)
 
     {scoped, _env} = ast |> statements() |> with_envs(nil, Code.env_for_eval([]))
@@ -477,9 +478,13 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   defp hook(_declared, _env, _file), do: []
 
   defp hook({:__aliases__, meta, _} = module, arg, env, file) do
-    start = {meta[:line], meta[:column]}
-    stop = {meta[:line], meta[:column] + String.length(Macro.to_string(module))}
-    [%Hook{module: expand_in(module, env), arg: arg, span: Span.new(file, start, stop)}]
+    [
+      %Hook{
+        module: expand_in(module, env),
+        arg: arg,
+        span: Span.covering(file, meta, Macro.to_string(module))
+      }
+    ]
   end
 
   defp do_block(args), do: Enum.find_value(args, &(Keyword.keyword?(&1) && &1[:do]))

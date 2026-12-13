@@ -67,8 +67,7 @@ defmodule Soundcheck.Check.Warning.BlockingCallInHandler do
         {name, arity} = handler <- @handlers,
         clause <- Map.get(entry.functions, handler, []),
         {start, written} <- blocking(clause.body, entry.aliases, params) do
-      {line, column} = start
-      span = Span.new(entry.file, {line, column}, {line, column + String.length(written)})
+      span = Span.covering(entry.file, start, written)
 
       Diagnostic.new(
         __MODULE__,

@@ -102,10 +102,6 @@ defmodule Soundcheck.Heex.Reads do
   end
 
   defp read(key, meta, file) do
-    line = meta[:line]
-    column = meta[:column]
-    # `@` plus the key name
-    stop = column + 1 + String.length(Atom.to_string(key))
-    %Read{key: key, span: Span.new(file, {line, column}, {line, stop})}
+    %Read{key: key, span: Span.covering(file, meta, "@#{key}")}
   end
 end

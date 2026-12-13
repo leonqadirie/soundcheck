@@ -46,15 +46,7 @@ defmodule Soundcheck.Check.Refactor.TemplateBoundVariable do
           eex_nodes(template.root),
         is_atom(name) and is_atom(context),
         read_later?(template, name, binding.span) do
-      line = meta[:line]
-      column = meta[:column]
-
-      span =
-        Span.new(
-          template.file,
-          {line, column},
-          {line, column + String.length(Atom.to_string(name))}
-        )
+      span = Span.covering(template.file, meta, Atom.to_string(name))
 
       Diagnostic.new(
         __MODULE__,

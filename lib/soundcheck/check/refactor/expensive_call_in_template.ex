@@ -59,8 +59,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveCallInTemplate do
         expression <- Reads.expressions(template),
         {module, fun, meta, written} <- remote_calls(expression, aliases),
         expensive?(module, fun, params) do
-      {line, column} = {meta[:line], meta[:column]}
-      span = Span.new(template.file, {line, column}, {line, column + String.length(written)})
+      span = Span.covering(template.file, meta, written)
 
       Diagnostic.new(
         __MODULE__,

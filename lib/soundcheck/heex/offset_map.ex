@@ -138,7 +138,8 @@ defmodule Soundcheck.Heex.OffsetMap do
     |> String.split("\n")
     |> Enum.drop(line - 1)
     |> Enum.join("\n")
-    |> String.slice((content_column - 1)..-1//1)
+    |> Soundcheck.Columns.split(content_column - 1)
+    |> elem(1)
     |> scan_escapes(closing, {1, 1}, %{})
     |> Map.new(fn {body_line, columns} -> {body_line, Enum.sort(columns)} end)
   end

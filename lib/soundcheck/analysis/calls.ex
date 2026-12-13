@@ -100,7 +100,7 @@ defmodule Soundcheck.Analysis.Calls do
   # An Erlang module call (`:timer.sleep`) has no alias metadata; the module
   # sits right before the function name.
   defp start(module, meta) when is_atom(module),
-    do: {meta[:line], meta[:column] - String.length(inspect(module)) - 1}
+    do: {meta[:line], meta[:column] - Soundcheck.Columns.count(inspect(module)) - 1}
 
   defp start(_module, meta), do: {meta[:line], meta[:column]}
 

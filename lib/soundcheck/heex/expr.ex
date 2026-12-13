@@ -18,8 +18,11 @@ defmodule Soundcheck.Heex.Expr do
     opts = [columns: true, token_metadata: true, file: file, emit_warnings: false]
 
     case Code.string_to_quoted(code, opts) do
-      {:ok, ast} -> OffsetMap.remap_ast(ast, map, start)
-      {:error, reason} -> {:error, reason}
+      {:ok, ast} ->
+        ast |> Soundcheck.Columns.normalize_ast(code) |> OffsetMap.remap_ast(map, start)
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 end

@@ -43,6 +43,15 @@ defmodule Soundcheck.OutputTest do
     assert String.ends_with?(text, "\n1 finding, 1 unverifiable\n")
   end
 
+  @tag :tmp_dir
+  test "text locates codepoints but underlines whole graphemes", %{tmp_dir: dir} do
+    file = Path.join(dir, "text.heex")
+    File.write!(file, "e\u0301 e\u0301!")
+    text = Text.render([diagnostic(primary: Span.new(file, {1, 4}, {1, 6}), related: [])])
+    assert text =~ "#{file}:1:4"
+    assert text =~ "  |   ^\n"
+  end
+
   test "text with colour styles the plain text and links the id to the check's docs" do
     diagnostics = [diagnostic(), diagnostic(resolution: {:unverifiable, :css_selector})]
     colored = Text.render(diagnostics, color: true)

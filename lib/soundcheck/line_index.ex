@@ -1,8 +1,7 @@
 defmodule Soundcheck.LineIndex do
   @moduledoc false
   # Converts byte offsets in a source string to `{line, column}` positions:
-  # 1-based, with columns counted in codepoints to match Elixir's AST
-  # metadata.
+  # 1-based, with columns counted in codepoints.
 
   @enforce_keys [:source, :starts]
   defstruct [:source, :starts]
@@ -21,11 +20,7 @@ defmodule Soundcheck.LineIndex do
     line = line_of(starts, offset, 0, tuple_size(starts) - 1)
     line_start = elem(starts, line - 1)
     prefix = binary_part(source, line_start, offset - line_start)
-    {line, codepoints(prefix) + 1}
-  end
-
-  defp codepoints(binary) do
-    if String.valid?(binary), do: String.length(binary), else: byte_size(binary)
+    {line, Soundcheck.Columns.count(prefix) + 1}
   end
 
   # Binary search for the last line start at or before `offset`.

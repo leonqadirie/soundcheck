@@ -39,8 +39,7 @@ defmodule Soundcheck.Analysis.Navigation do
     calls =
       for clause <- ModuleIndex.clauses(entry),
           {path, meta} <- calls(clause.body, function) do
-        stop = {meta[:line], meta[:column] + String.length(Atom.to_string(function))}
-        span = Span.new(entry.file, {meta[:line], meta[:column]}, stop)
+        span = Span.covering(entry.file, meta, Atom.to_string(function))
         {path, span, span}
       end
 

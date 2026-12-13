@@ -332,9 +332,7 @@ defmodule Soundcheck.Analysis.Events do
         _dynamic -> {:dynamic, nil}
       end
 
-    line = meta[:line]
-    column = meta[:column]
-    span = Span.new(file, {line, column}, {line, column + String.length(call)})
+    span = Span.covering(file, meta, call)
 
     %Emitter{
       event: event,

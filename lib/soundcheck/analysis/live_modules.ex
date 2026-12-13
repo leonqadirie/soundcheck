@@ -51,7 +51,7 @@ defmodule Soundcheck.Analysis.LiveModules do
   def span(%Entry{file: file} = entry, %Sender{line: line, column: column, call: call}) do
     name = call |> String.split(".") |> List.last()
     column = column || source_column(entry, line, String.to_existing_atom(name)) || 1
-    Span.new(file, {line, column}, {line, column + String.length(name)})
+    Span.covering(file, {line, column}, name)
   end
 
   defp source_column(%Entry{} = entry, line, name) do

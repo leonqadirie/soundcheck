@@ -62,11 +62,7 @@ defmodule Soundcheck.Check.Design.UnreadAssign do
         write <- entry |> AssignUse.writes() |> Enum.uniq_by(& &1.key),
         write.key not in read do
       span =
-        Span.new(
-          entry.file,
-          {write.line, write.column},
-          {write.line, write.column + String.length(Atom.to_string(write.call))}
-        )
+        Span.covering(entry.file, {write.line, write.column}, Atom.to_string(write.call))
 
       Diagnostic.new(
         __MODULE__,
