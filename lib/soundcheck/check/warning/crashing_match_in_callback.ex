@@ -110,7 +110,7 @@ defmodule Soundcheck.Check.Warning.CrashingMatchInCallback do
 
         {:=, _, [pattern, value]} = node, acc ->
           with {:ok, tag} <- tag(pattern),
-               {:ok, call} <- call(value) do
+               {:ok, call} <- value |> Calls.unpipe() |> call() do
             {node, [{tag, call} | acc]}
           else
             _not_a_tagged_call_match -> {node, acc}
@@ -130,9 +130,6 @@ defmodule Soundcheck.Check.Warning.CrashingMatchInCallback do
     do: {:ok, tag}
 
   defp tag(_pattern), do: :error
-
-  # A pipe's value is its last call's.
-  defp call({:|>, _, [_left, right]}), do: call(right)
 
   # `socket.assigns.post` parses as a call without parentheses: field access.
   defp call({{:., _, [_module, fun]}, meta, args} = call) when is_atom(fun) and is_list(args),

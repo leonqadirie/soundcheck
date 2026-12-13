@@ -255,15 +255,10 @@ defmodule Soundcheck.Analysis.SocketNames do
   # call chain that starts at it.
   defp sites(body, entry) do
     body
-    |> Macro.prewalk(&unpipe/1)
+    |> Calls.unpipe()
     |> Macro.prewalker()
     |> Enum.flat_map(&site(&1, entry))
   end
-
-  defp unpipe({:|>, _, [left, {fun, meta, args}]}) when is_list(args),
-    do: {fun, meta, [left | args]}
-
-  defp unpipe(node), do: node
 
   # `socket.assigns` and other field reads parse as remote calls without
   # parentheses.

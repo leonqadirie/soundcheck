@@ -37,6 +37,18 @@ defmodule Soundcheck.Check.AssignUseTest do
       assert diagnostic.message =~ "assigns `:page_size` but no template"
     end
 
+    test "fires on a key written through a piped remote call" do
+      mount = """
+        def mount(_params, _session, socket) do
+          {:ok, socket |> Phoenix.Component.assign(:posts, []) |> Phoenix.Component.assign(:page_size, 20)}
+        end
+      """
+
+      source = live(mount, ~S|<p :for={post <- @posts}>{post}</p>|)
+      assert [diagnostic] = analyze(UnreadAssign, source)
+      assert diagnostic.message =~ "assigns `:page_size` but no template"
+    end
+
     test "near miss: reads in code, function heads, and Map.get" do
       for reader <- [
             "  def handle_event(\"more\", _, socket), do: {:noreply, socket.assigns.page_size}",
