@@ -117,6 +117,37 @@ defmodule Soundcheck.Check.AssignUseTest do
       assert message =~ "`:page_size`"
     end
 
+    test "near miss: a helper reached through an import, a default argument, or __MODULE__" do
+      helpers = """
+      defmodule MyAppWeb.FeedHelpers do
+        def paginate(socket, params \\\\ %{}), do: __MODULE__.limit(socket, params["page"])
+        def limit(socket, page), do: {page, socket.assigns.page_size}
+      end
+      """
+
+      for {setup, call} <- [
+            {"", "MyAppWeb.FeedHelpers.paginate(socket)"},
+            {"", "socket |> MyAppWeb.FeedHelpers.paginate()"},
+            {"  import MyAppWeb.FeedHelpers\n", "paginate(socket, params)"},
+            {"  import MyAppWeb.FeedHelpers\n", "socket |> paginate()"}
+          ] do
+        callbacks =
+          setup <>
+            @mount <>
+            """
+              def handle_params(params, _uri, socket) do
+                _ = #{call}
+                {:noreply, socket}
+              end
+            """
+
+        source = live(callbacks, ~S|<p :for={post <- @posts}>{post}</p>|)
+
+        assert [] = analyze(UnreadAssign, [{"lib/live.ex", source}, {"lib/helpers.ex", helpers}]),
+               "expected no finding for: #{call}"
+      end
+    end
+
     test "Keyword.update and Map.update are not assign writes" do
       callbacks =
         @mount <>

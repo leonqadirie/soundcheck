@@ -160,7 +160,7 @@ lib/
       mount_hooks.ex                     # on_mount hooks before the first render
       navigation.ex                      # push_patch / navigate targets
       routes.ex                          # paths matched to router routes
-      calls.ex                           # remote calls in function bodies
+      calls.ex                           # calls in function bodies and the functions they reach
       anchors.ex                         # Credo anchor for template findings
       suggest.ex                         # edit-distance suggestions
     output/

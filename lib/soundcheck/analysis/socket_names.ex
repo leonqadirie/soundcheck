@@ -199,43 +199,23 @@ defmodule Soundcheck.Analysis.SocketNames do
   # it hands the socket to code the analysis cannot read, or to `:ignore`.
   # Local calls the module and its imports do not define come from
   # Phoenix or a `use` macro and are ignored.
-  defp resolve(graph, _entry, {:remote, module, fun, arity, socket?}) do
-    target = module && Graph.module(graph, module)
-    key = target && function_key(target, fun, arity)
+  defp resolve(graph, entry, {callee, socket?}) do
+    case {Calls.resolve(callee, entry, graph), callee} do
+      {{:ok, target, key}, _callee} ->
+        {:ok, target, key}
 
-    cond do
-      key -> {:ok, target, key}
-      not socket? -> :ignore
-      module && is_nil(target) && library?(module) -> :ignore
-      true -> :unresolved
+      {_error, {:local, _fun, _arity}} ->
+        :ignore
+
+      {_error, _remote} when not socket? ->
+        :ignore
+
+      {{:error, {:outside, module}}, _remote} ->
+        if library?(module), do: :ignore, else: :unresolved
+
+      {_error, _remote} ->
+        :unresolved
     end
-  end
-
-  defp resolve(graph, entry, {:local, fun, arity, _socket?}) do
-    imported =
-      for module <- entry.imports,
-          is_atom(module),
-          target = Graph.module(graph, module),
-          do: target
-
-    Enum.find_value([entry | imported], :ignore, fn target ->
-      if key = function_key(target, fun, arity), do: {:ok, target, key}
-    end)
-  end
-
-  # The `{fun, arity}` key of the function a call with `arity` arguments
-  # reaches, counting default arguments.
-  defp function_key(%Entry{functions: functions}, fun, arity) do
-    Enum.find_value(functions, fn
-      {{^fun, ^arity} = key, _clauses} ->
-        key
-
-      {{^fun, full} = key, [clause | _]} when full > arity ->
-        if Enum.count(clause.args, &match?({:\\, _, _}, &1)) >= full - arity, do: key
-
-      _function ->
-        nil
-    end)
   end
 
   # Phoenix and the Elixir and Erlang standard libraries take sockets
@@ -248,11 +228,9 @@ defmodule Soundcheck.Analysis.SocketNames do
       )
   end
 
-  # `{:remote, module, fun, arity, socket?}` and `{:local, fun, arity,
-  # socket?}` for each call in `body`. Pipes are expanded, so `arity`
-  # counts the piped argument. `module` is `nil` when the call names its
-  # module dynamically; `socket?` holds when an argument is `socket` or a
-  # call chain that starts at it.
+  # `{callee, socket?}` for each call in `body`. Pipes are expanded, so the
+  # callee's arity counts the piped argument. `socket?` holds when an
+  # argument is `socket` or a call chain that starts at it.
   defp sites(body, entry) do
     body
     |> Calls.unpipe()
@@ -260,33 +238,14 @@ defmodule Soundcheck.Analysis.SocketNames do
     |> Enum.flat_map(&site(&1, entry))
   end
 
-  # `socket.assigns` and other field reads parse as remote calls without
-  # parentheses.
-  defp site({{:., _, [module, fun]}, meta, args}, entry) when is_atom(fun) and is_list(args) do
-    if args == [] and meta[:no_parens],
-      do: [],
-      else: [{:remote, module_of(module, entry), fun, length(args), Enum.any?(args, &socket?/1)}]
-  end
-
-  defp site({fun, _meta, args}, _entry) when is_atom(fun) and is_list(args) do
-    if special?(fun, length(args)),
-      do: [],
-      else: [{:local, fun, length(args), Enum.any?(args, &socket?/1)}]
-  end
-
-  defp site(_node, _entry), do: []
-
-  defp module_of(module, _entry) when is_atom(module), do: module
-  defp module_of({:__MODULE__, _, context}, entry) when is_atom(context), do: entry.name
-
-  defp module_of({:__aliases__, _, _} = ast, entry) do
-    case ModuleIndex.expand(ast, entry.aliases) do
-      module when is_atom(module) -> module
-      _dynamic -> nil
+  defp site({_fun, _meta, args} = node, entry) when is_list(args) do
+    case Calls.callee(node, entry) do
+      nil -> []
+      callee -> [{callee, Enum.any?(args, &socket?/1)}]
     end
   end
 
-  defp module_of(_dynamic, _entry), do: nil
+  defp site(_node, _entry), do: []
 
   defp special?(fun, arity),
     do: Macro.special_form?(fun, arity) or Macro.operator?(fun, arity) or fun in [:fn, :->, :\\]
