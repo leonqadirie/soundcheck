@@ -145,13 +145,21 @@ defmodule Soundcheck.Diagnostic do
   Drops duplicate diagnostics and sorts the rest by primary location. The
   Credo adapter and `mix soundcheck` apply it to every rule's result, so
   rules return diagnostics in any order.
+
+  Diagnostics that differ only in their anchor are duplicates: a template
+  file that two modules embed yields the same finding once per module. The
+  one with the lowest anchor stays, whatever order the rule returned them in.
   """
   @spec normalize([t()]) :: [t()]
   def normalize(diagnostics) do
     diagnostics
-    |> Enum.uniq()
+    |> Enum.sort_by(&anchor_key/1)
+    |> Enum.uniq_by(&%{&1 | anchor: nil})
     |> Enum.sort_by(&{&1.primary.file, &1.primary.start})
   end
+
+  defp anchor_key(%__MODULE__{anchor: nil}), do: nil
+  defp anchor_key(%__MODULE__{anchor: anchor}), do: {anchor.file, anchor.start}
 
   @doc "Returns `true` when the analysis could not resolve this finding."
   @spec unverifiable?(t()) :: boolean()
