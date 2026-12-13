@@ -268,9 +268,12 @@ defmodule Soundcheck.Graph do
 
   # ── JavaScript ──
 
+  # Overlapping `js_paths` (`assets/js` next to `assets/js/hooks`) list a
+  # file once per path, so the graph keeps the first listing of each file.
   defp js_facts(paths) do
     paths
     |> Enum.flat_map(&js_files/1)
+    |> Enum.uniq_by(&Path.expand/1)
     |> parallel_flat_map(&js_file_facts/1)
   end
 
