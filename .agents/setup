@@ -180,6 +180,14 @@ compile_env() { # env
   MIX_ENV="$1" mix compile
 }
 
+# `mix lint` runs Dialyzer in dev, which keeps its PLTs in the git-ignored
+# priv/plts (see `dialyzer/0` in mix.exs). Building them here puts them in
+# the snapshot; dialyxir checks its own hash and skips a current PLT.
+build_plt() {
+  cd "$repo_root"
+  MIX_ENV=dev mix dialyzer --plt
+}
+
 export PATH="$bin_dir:$PATH"
 
 step "Erlang/OTP $OTP_VERSION" install_otp
@@ -193,3 +201,4 @@ step "mix deps.get" fetch_deps
 # builds in the snapshot so the first run in an orb starts fast.
 step "Compile (dev)" compile_env dev
 step "Compile (test)" compile_env test
+step "Dialyzer PLT (dev)" build_plt
