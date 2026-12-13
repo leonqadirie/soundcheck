@@ -116,6 +116,13 @@ defmodule Mix.Tasks.Soundcheck do
         do: Mix.shell().error("soundcheck: skipped #{file}: it does not parse")
 
     if opts[:write_baseline] do
+      # Checks read across files, so a file that does not parse changes the
+      # findings of files that do. A baseline written from such a run drops
+      # entries that still apply and records findings that do not.
+      if result.unparsable != [],
+        do:
+          Mix.raise("soundcheck: baseline not written: fix the files that do not parse and rerun")
+
       write_baseline(result.diagnostics, opts, checks)
     else
       result.diagnostics
