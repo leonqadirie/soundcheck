@@ -40,6 +40,7 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
     ]
 
   alias Soundcheck.Analysis.AssignUse
+  alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
@@ -212,7 +213,7 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
   defp form_names(entry) do
     entry
     |> AssignUse.writes()
-    |> Enum.group_by(& &1.key, &resolve(&1.value))
+    |> Enum.group_by(& &1.key, &(&1.value |> Calls.unpipe() |> resolve()))
     |> Enum.flat_map(fn {key, names} ->
       case Enum.uniq(names) do
         [name] when is_binary(name) -> [{key, name}]
@@ -222,7 +223,6 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
     |> Map.new()
   end
 
-  defp resolve({:|>, _, [data, {:to_form, _, args}]}), do: resolve_to_form([data | args])
   defp resolve({:to_form, _, args}) when is_list(args), do: resolve_to_form(args)
 
   defp resolve({{:., _, [_module, :to_form]}, _, args}) when is_list(args),

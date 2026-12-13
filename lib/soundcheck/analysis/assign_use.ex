@@ -19,6 +19,7 @@ defmodule Soundcheck.Analysis.AssignUse do
   # `{assigns}` along whole, could read any key: the reads are then `open`
   # and rules make no claim about unread keys.
 
+  alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Components
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Elixir.ModuleIndex.Entry
@@ -151,15 +152,13 @@ defmodule Soundcheck.Analysis.AssignUse do
   # ── Writes ──
 
   defp body_writes(body) do
+    # Unpiped, every writer call starts with the socket it writes to.
     {_ast, writes} =
-      Macro.prewalk(body, [], fn
+      body
+      |> Calls.unpipe()
+      |> Macro.prewalk([], fn
         {:fn, _, _clauses} = node, acc ->
           {node, acc}
-
-        # The pipe supplies the socket; walking on into `[socket | args]`
-        # keeps the call itself from being read again without it.
-        {:|>, _, [socket, {name, meta, args}]}, acc when name in @writers and is_list(args) ->
-          {[socket | args], Enum.reverse(write_keys(name, [socket | args], meta), acc)}
 
         {name, meta, args} = node, acc when name in @writers and is_list(args) ->
           {node, Enum.reverse(write_keys(name, args, meta), acc)}

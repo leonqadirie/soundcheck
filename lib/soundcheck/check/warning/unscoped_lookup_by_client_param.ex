@@ -69,6 +69,7 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
       ]
     ]
 
+  alias Soundcheck.Analysis.Calls
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Graph
@@ -189,11 +190,9 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
 
   defp lookups(body, tainted, aliases, contexts, params) do
     body
+    |> Calls.unpipe()
     |> Macro.prewalker()
     |> Enum.flat_map(fn
-      {:|>, _, [left, {{:., _, _} = callee, meta, args}]} when is_list(args) ->
-        lookup({callee, meta, [left | args]}, tainted, aliases, contexts, params)
-
       {{:., _, _}, _, args} = node when is_list(args) ->
         lookup(node, tainted, aliases, contexts, params)
 

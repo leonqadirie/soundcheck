@@ -71,6 +71,20 @@ defmodule Soundcheck.Analysis.Calls do
     end)
   end
 
+  @doc """
+  Rewrites every pipe in `ast` into the call it makes: `left |> fun(args)`
+  becomes `fun(left, args)`. The call keeps its metadata, so its position
+  still points at the function name. A pipe into anything but a call stays
+  a pipe.
+  """
+  @spec unpipe(Macro.t()) :: Macro.t()
+  def unpipe(ast), do: Macro.prewalk(ast, &unpipe_node/1)
+
+  defp unpipe_node({:|>, _, [left, {fun, meta, args}]}) when is_list(args),
+    do: {fun, meta, [left | args]}
+
+  defp unpipe_node(node), do: node
+
   defp remote?(_module, :any), do: true
   defp remote?({:__aliases__, _, segments}, allowed), do: segments in allowed
   defp remote?(_module, _allowed), do: false
