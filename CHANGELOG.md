@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.5.0](https://github.com/leonqadirie/soundcheck/compare/v0.4.0...v0.5.0) (2026-12-13)
+
+
+### Features
+
+* colour mix soundcheck text output and link checks to docs ([#41](https://github.com/leonqadirie/soundcheck/issues/41)) ([0e789a4](https://github.com/leonqadirie/soundcheck/commit/0e789a4dd43fea9f5cab81ff68e65d73292c85cb))
+
+
+### Bug Fixes
+
+* abort --write-baseline when a file does not parse ([#51](https://github.com/leonqadirie/soundcheck/issues/51)) ([8b2c6cf](https://github.com/leonqadirie/soundcheck/commit/8b2c6cf02db2c0b2838bb044246a45862b49f88f))
+* count diagnostic columns in Unicode codepoints ([#46](https://github.com/leonqadirie/soundcheck/issues/46)) ([6fb6ba3](https://github.com/leonqadirie/soundcheck/commit/6fb6ba329d0a1f8b7083f1ebc5ed80ea26e6c484))
+* extract each JavaScript file once when js_paths overlap ([#47](https://github.com/leonqadirie/soundcheck/issues/47)) ([e670dc3](https://github.com/leonqadirie/soundcheck/commit/e670dc363f8728c30b75d3b3e58b40e67db83f34))
+* follow sockets into imported and default-argument helpers ([#49](https://github.com/leonqadirie/soundcheck/issues/49)) ([926e600](https://github.com/leonqadirie/soundcheck/commit/926e60091700284648eb6710865d9db7723831db))
+* keep every owner of a template file that several modules embed ([#52](https://github.com/leonqadirie/soundcheck/issues/52)) ([89533b3](https://github.com/leonqadirie/soundcheck/commit/89533b313352d30d7a85aae0d0bf44c866a05ab8))
+* match Phoenix modules through the calling module's aliases ([#50](https://github.com/leonqadirie/soundcheck/issues/50)) ([b6af168](https://github.com/leonqadirie/soundcheck/commit/b6af168fd22aa379c32fa15e535207ab252e10ec))
+* record assigns written through a piped remote call ([#48](https://github.com/leonqadirie/soundcheck/issues/48)) ([3bb21d0](https://github.com/leonqadirie/soundcheck/commit/3bb21d048b3b0051cd99572bb145fd653ecda2c5))
+
+
+### Performance Improvements
+
+* read each helper function once when resolving socket names ([#45](https://github.com/leonqadirie/soundcheck/issues/45)) ([e4e9aca](https://github.com/leonqadirie/soundcheck/commit/e4e9aca9b12738581fb1fbe0b0880a3948b91c36))
+
 ## [0.4.0](https://github.com/leonqadirie/soundcheck/compare/v0.3.2...v0.4.0) (2026-12-02)
 
 
