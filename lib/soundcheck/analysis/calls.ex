@@ -1,17 +1,22 @@
 defmodule Soundcheck.Analysis.Calls do
   @moduledoc false
-  # Remote calls in a function body, as written in source.
+  # Calls in a function body, as written in source: the remote calls a body
+  # makes (`remote/3`), calls to named functions (`named/3`), pipes rewritten
+  # into calls (`unpipe/1`), and the project function a call reaches
+  # (`callee/2`, `resolve/3`).
   #
-  # Closures are skipped: their bodies run later, if at all (a function given
-  # to `assign_async/3` or `Task.async/1`). Closures given to `then/2`,
+  # `remote/3` skips closures: their bodies run later, if at all (a function
+  # given to `assign_async/3` or `Task.async/1`). Closures given to `then/2`,
   # `tap/2`, or an `Enum`, `Map`, `Keyword`, or `List` call run inline, so
-  # their calls count. With `guard: :connected`, calls that only the
-  # connected run reaches are skipped too: a branch of `if connected?(socket)`
+  # their calls count. With `guard: :connected`, `remote/3` also skips calls
+  # that only the connected run reaches: a branch of `if connected?(socket)`
   # or of a compound such as `if connected?(socket) and flag?()`, and the
   # operands after `connected?(socket) and`.
 
   alias Soundcheck.Analysis.Connected
   alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.ModuleIndex.Entry
+  alias Soundcheck.Graph
 
   defmodule Call do
     @moduledoc false
@@ -32,6 +37,16 @@ defmodule Soundcheck.Analysis.Calls do
   end
 
   @type call :: Call.t()
+
+  @typedoc """
+  The function a call names, as written. `module` is `nil` when the call
+  computes its module at run time.
+  """
+  @type callee :: {:remote, module() | nil, atom(), arity()} | {:local, atom(), arity()}
+
+  @type resolution ::
+          {:ok, Entry.t(), {atom(), arity()}}
+          | {:error, :dynamic | :undefined | {:outside, module()}}
 
   @doc """
   The remote calls in `body`, in source order. `aliases` expands module
@@ -84,6 +99,91 @@ defmodule Soundcheck.Analysis.Calls do
     do: {fun, meta, [left | args]}
 
   defp unpipe_node(node), do: node
+
+  @doc """
+  The function the call `node` names, or `nil` when `node` calls no named
+  function: a field read (`socket.assigns`), an operator, a special form, or
+  no call at all. `entry`'s aliases and `__MODULE__` expand a remote call's
+  module. Unpipe first (`unpipe/1`) so the arity counts the piped argument.
+  """
+  @spec callee(Macro.t(), Entry.t()) :: callee() | nil
+  def callee({{:., _, [module, fun]}, meta, args}, %Entry{} = entry)
+      when is_atom(fun) and is_list(args) do
+    if !(args == [] and meta[:no_parens]),
+      do: {:remote, module_of(module, entry), fun, length(args)}
+  end
+
+  def callee({fun, _meta, args}, %Entry{}) when is_atom(fun) and is_list(args) do
+    arity = length(args)
+
+    if !(Macro.special_form?(fun, arity) or Macro.operator?(fun, arity) or fun in [:fn, :->, :\\]),
+      do: {:local, fun, arity}
+  end
+
+  def callee(_node, %Entry{}), do: nil
+
+  defp module_of(module, _entry) when is_atom(module), do: module
+  defp module_of({:__MODULE__, _, context}, entry) when is_atom(context), do: entry.name
+
+  defp module_of({:__aliases__, _, _} = ast, entry) do
+    case ModuleIndex.expand(ast, entry.aliases) do
+      module when is_atom(module) -> module
+      _dynamic -> nil
+    end
+  end
+
+  defp module_of(_dynamic, _entry), do: nil
+
+  @doc """
+  The project function `callee` reaches from `entry`: its module's entry and
+  its `{fun, arity}` key, counting default arguments. A local call resolves
+  in `entry`, then in the project modules `entry` imports.
+
+  Errors: `:dynamic` when the call computes its module at run time,
+  `{:outside, module}` when the project does not define the module, and
+  `:undefined` when the project module, or `entry` and its imports for a
+  local call, defines no such function. An undefined local call comes from a
+  dependency's import or a `use` macro.
+  """
+  @spec resolve(callee(), Entry.t(), Graph.t()) :: resolution()
+  def resolve({:remote, nil, _fun, _arity}, %Entry{}, _graph), do: {:error, :dynamic}
+
+  def resolve({:remote, module, fun, arity}, %Entry{}, graph) do
+    case Graph.module(graph, module) do
+      nil -> {:error, {:outside, module}}
+      target -> defined(target, fun, arity) || {:error, :undefined}
+    end
+  end
+
+  def resolve({:local, fun, arity}, %Entry{} = entry, graph) do
+    imported =
+      for module <- entry.imports,
+          is_atom(module),
+          target = Graph.module(graph, module),
+          do: target
+
+    Enum.find_value([entry | imported], {:error, :undefined}, &defined(&1, fun, arity))
+  end
+
+  defp defined(%Entry{} = target, fun, arity) do
+    if key = function_key(target, fun, arity), do: {:ok, target, key}
+  end
+
+  # The `{fun, arity}` key of the function a call with `arity` arguments
+  # reaches: the exact arity, else a longer head whose default arguments
+  # cover the difference.
+  defp function_key(%Entry{functions: functions}, fun, arity)
+       when is_map_key(functions, {fun, arity}), do: {fun, arity}
+
+  defp function_key(%Entry{functions: functions}, fun, arity) do
+    Enum.find_value(functions, fn
+      {{^fun, full} = key, [clause | _]} when full > arity ->
+        if Enum.count(clause.args, &match?({:\\, _, _}, &1)) >= full - arity, do: key
+
+      _function ->
+        nil
+    end)
+  end
 
   defp remote?(_module, :any), do: true
   defp remote?({:__aliases__, _, segments}, allowed), do: segments in allowed

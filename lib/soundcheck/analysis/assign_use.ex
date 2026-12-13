@@ -21,7 +21,6 @@ defmodule Soundcheck.Analysis.AssignUse do
 
   alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Components
-  alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Elixir.ModuleIndex.Entry
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
@@ -217,35 +216,34 @@ defmodule Soundcheck.Analysis.AssignUse do
   # Reads in other project modules' functions that receive the socket. A
   # helper's own calls into its module or others follow the same rule.
   defp helper_reads(graph, entry) do
-    modules = graph.modules_by_name
-
     calls =
       for {_name_arity, clauses} <- entry.functions,
           clause <- clauses,
-          {module, _fun, _arity} = call <- socket_calls(clause.body, entry, modules),
-          module != entry.name,
+          {target, _key} = call <- socket_calls(clause.body, entry, graph),
+          target.name != entry.name,
           do: call
 
-    follow_helpers(calls, modules, %{}, @helper_depth, MapSet.new())
+    follow_helpers(calls, graph, MapSet.new(), @helper_depth, MapSet.new())
   end
 
-  defp follow_helpers([], _modules, _seen, _depth, keys), do: keys
-  defp follow_helpers(_calls, _modules, _seen, 0, keys), do: keys
+  defp follow_helpers([], _graph, _seen, _depth, keys), do: keys
+  defp follow_helpers(_calls, _graph, _seen, 0, keys), do: keys
 
-  defp follow_helpers(calls, modules, seen, depth, keys) do
-    fresh = calls |> Enum.uniq() |> Enum.reject(&Map.has_key?(seen, &1))
-    seen = Enum.reduce(fresh, seen, &Map.put(&2, &1, true))
+  defp follow_helpers(calls, graph, seen, depth, keys) do
+    fresh = calls |> Enum.uniq_by(&helper_id/1) |> Enum.reject(&(helper_id(&1) in seen))
+    seen = Enum.into(fresh, seen, &helper_id/1)
 
     {keys, next} =
-      Enum.reduce(fresh, {keys, []}, fn {module, fun, arity}, {keys, next} ->
-        helper = Map.fetch!(modules, module)
-        clauses = Map.get(helper.functions, {fun, arity}, [])
+      Enum.reduce(fresh, {keys, []}, fn {helper, key}, {keys, next} ->
+        clauses = Map.fetch!(helper.functions, key)
         keys = Enum.reduce(clauses, keys, &MapSet.union(&2, clause_keys(&1)))
-        {keys, [Enum.flat_map(clauses, &socket_calls(&1.body, helper, modules)) | next]}
+        {keys, [Enum.flat_map(clauses, &socket_calls(&1.body, helper, graph)) | next]}
       end)
 
-    follow_helpers(Enum.concat(next), modules, seen, depth - 1, keys)
+    follow_helpers(Enum.concat(next), graph, seen, depth - 1, keys)
   end
+
+  defp helper_id({%Entry{name: name}, key}), do: {name, key}
 
   defp clause_keys(clause) do
     {head_keys, _open?} = walk(clause.args, true)
@@ -253,44 +251,26 @@ defmodule Soundcheck.Analysis.AssignUse do
     MapSet.union(head_keys, body_keys)
   end
 
-  # `{module, fun, arity}` of each project function `body` hands a socket:
+  # `{entry, {fun, arity}}` of each project function `body` hands a socket:
   # the right side of a pipe, or a call with a `socket` variable argument.
-  defp socket_calls(body, entry, modules) do
+  defp socket_calls(body, entry, graph) do
     for node <- Macro.prewalker(body),
-        {call, arity} <- socket_call(node),
-        target = resolve_call(call, arity, entry, modules),
-        target != nil,
-        do: target
+        call <- socket_call(node),
+        callee = Calls.callee(call, entry),
+        {:ok, target, key} <- [Calls.resolve(callee, entry, graph)],
+        do: {target, key}
   end
 
-  defp socket_call({:|>, _, [_value, {_name, _meta, args} = call]}) when is_list(args),
-    do: [{call, length(args) + 1}]
+  defp socket_call({:|>, _, [value, {name, meta, args}]}) when is_list(args),
+    do: [{name, meta, [value | args]}]
 
-  defp socket_call({_name, _meta, args} = call) when is_list(args) do
-    if Enum.any?(args, &socket_var?/1), do: [{call, length(args)}], else: []
-  end
+  defp socket_call({_name, _meta, args} = call) when is_list(args),
+    do: if(Enum.any?(args, &socket_var?/1), do: [call], else: [])
 
   defp socket_call(_node), do: []
 
   defp socket_var?({:socket, _meta, context}) when is_atom(context), do: true
   defp socket_var?(_node), do: false
-
-  defp resolve_call({{:., _, [alias, fun]}, _meta, _args}, arity, entry, modules)
-       when is_atom(fun) do
-    with module when is_atom(module) <- ModuleIndex.expand(alias, entry.aliases),
-         %Entry{functions: functions} <- Map.get(modules, module),
-         true <- Map.has_key?(functions, {fun, arity}) do
-      {module, fun, arity}
-    else
-      _unresolved -> nil
-    end
-  end
-
-  defp resolve_call({fun, _meta, _args}, arity, entry, _modules) when is_atom(fun) do
-    if Map.has_key?(entry.functions, {fun, arity}), do: {entry.name, fun, arity}
-  end
-
-  defp resolve_call(_call, _arity, _entry, _modules), do: nil
 
   # Function components defined in the module read their own assigns.
   defp component?(:render, 1, _clause), do: false

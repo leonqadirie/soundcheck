@@ -1,7 +1,36 @@
 defmodule Soundcheck.Analysis.CallsTest do
-  use ExUnit.Case, async: true
+  use Soundcheck.CheckCase
 
   alias Soundcheck.Analysis.Calls
+  alias Soundcheck.Graph
+
+  @sources [
+    {"lib/live.ex",
+     """
+     defmodule Demo.Live do
+       import Demo.Imported
+       alias Demo.Helpers, as: H
+
+       def own(socket), do: socket
+     end
+     """},
+    {"lib/helpers.ex",
+     """
+     defmodule Demo.Helpers do
+       def load(socket, opts \\\\ [], extra \\\\ nil), do: {socket, opts, extra}
+     end
+     """},
+    {"lib/imported.ex",
+     """
+     defmodule Demo.Imported do
+       def track(socket), do: socket
+     end
+     """}
+  ]
+
+  defp graph, do: @sources |> inputs() |> Graph.build(js_paths: [])
+
+  defp callee(source, entry), do: source |> Code.string_to_quoted!() |> Calls.callee(entry)
 
   describe "unpipe/1" do
     test "rewrites a pipe chain into nested calls" do
@@ -23,6 +52,66 @@ defmodule Soundcheck.Analysis.CallsTest do
     test "leaves a pipe into a bare name" do
       piped = Code.string_to_quoted!("socket |> helper")
       assert Calls.unpipe(piped) == piped
+    end
+  end
+
+  describe "callee/2" do
+    setup do
+      %{entry: Graph.module(graph(), Demo.Live)}
+    end
+
+    test "expands aliases and __MODULE__", %{entry: entry} do
+      assert callee("H.load(socket)", entry) == {:remote, Demo.Helpers, :load, 1}
+      assert callee("__MODULE__.own(socket)", entry) == {:remote, Demo.Live, :own, 1}
+      assert callee(":timer.sleep(1)", entry) == {:remote, :timer, :sleep, 1}
+    end
+
+    test "names a local call", %{entry: entry} do
+      assert callee("own(socket)", entry) == {:local, :own, 1}
+    end
+
+    test "reports a module computed at run time as nil", %{entry: entry} do
+      assert callee("module.load(socket)", entry) == {:remote, nil, :load, 1}
+    end
+
+    test "skips field reads, operators, and special forms", %{entry: entry} do
+      for source <- ["socket.assigns", "a + b", "socket = other", "case x do _ -> 1 end", "x"] do
+        assert callee(source, entry) == nil, "expected no callee for: #{source}"
+      end
+    end
+  end
+
+  describe "resolve/3" do
+    setup do
+      graph = graph()
+      %{graph: graph, entry: Graph.module(graph, Demo.Live)}
+    end
+
+    test "finds a remote function, counting default arguments", %{graph: graph, entry: entry} do
+      for arity <- 1..3 do
+        assert {:ok, %{name: Demo.Helpers}, {:load, 3}} =
+                 Calls.resolve({:remote, Demo.Helpers, :load, arity}, entry, graph)
+      end
+
+      assert Calls.resolve({:remote, Demo.Helpers, :load, 4}, entry, graph) ==
+               {:error, :undefined}
+    end
+
+    test "finds a local function in the module, then in its imports", %{
+      graph: graph,
+      entry: entry
+    } do
+      assert {:ok, %{name: Demo.Live}, {:own, 1}} = Calls.resolve({:local, :own, 1}, entry, graph)
+
+      assert {:ok, %{name: Demo.Imported}, {:track, 1}} =
+               Calls.resolve({:local, :track, 1}, entry, graph)
+
+      assert Calls.resolve({:local, :assign, 3}, entry, graph) == {:error, :undefined}
+    end
+
+    test "tells a dynamic module from one outside the project", %{graph: graph, entry: entry} do
+      assert Calls.resolve({:remote, nil, :load, 1}, entry, graph) == {:error, :dynamic}
+      assert Calls.resolve({:remote, Enum, :map, 2}, entry, graph) == {:error, {:outside, Enum}}
     end
   end
 end
