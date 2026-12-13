@@ -188,6 +188,25 @@ build_plt() {
   MIX_ENV=dev mix dialyzer --plt
 }
 
+# After a toolchain bump, PLTs named for the old OTP or Elixir would stay in
+# the snapshot. dialyxir names them dialyxir_erlang-<otp>[_elixir-<ver>
+# [_deps-<env>]].plt, each with an optional .hash file.
+remove_stale_plts() {
+  local current="dialyxir_erlang-$OTP_VERSION" elixir="${ELIXIR_VERSION%-otp-*}" file name
+  for file in "$repo_root"/priv/plts/dialyxir_erlang-*.plt "$repo_root"/priv/plts/dialyxir_erlang-*.plt.hash; do
+    [[ -e "$file" ]] || continue
+    name="$(basename "$file")"
+    name="${name%.hash}"
+    case "$name" in
+      "$current.plt" | "${current}_elixir-$elixir.plt" | "${current}_elixir-${elixir}_deps-"*.plt) ;;
+      *)
+        echo "    removing $(basename "$file")"
+        rm -f -- "$file"
+        ;;
+    esac
+  done
+}
+
 export PATH="$bin_dir:$PATH"
 
 step "Erlang/OTP $OTP_VERSION" install_otp
@@ -202,3 +221,4 @@ step "mix deps.get" fetch_deps
 step "Compile (dev)" compile_env dev
 step "Compile (test)" compile_env test
 step "Dialyzer PLT (dev)" build_plt
+step "Remove stale Dialyzer PLTs" remove_stale_plts
