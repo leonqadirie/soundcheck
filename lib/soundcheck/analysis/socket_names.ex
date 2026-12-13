@@ -138,8 +138,9 @@ defmodule Soundcheck.Analysis.SocketNames do
   #
   # `summaries` holds what each function defines and calls. It outlives the
   # walk: LiveViews share helpers, and one `undefined/2` call reads each
-  # function body once, however many modules reach it. The file is part of
-  # the key, so two modules with one name keep separate summaries.
+  # function body once, however many modules reach it. The key holds the
+  # file and position of the function's `defmodule`, not the module's name:
+  # two modules can share a name, even within one file.
 
   defp reach([], _graph, _defining, names, _visited, summaries), do: {{:ok, names}, summaries}
 
@@ -163,7 +164,7 @@ defmodule Soundcheck.Analysis.SocketNames do
   end
 
   defp summary(summaries, graph, entry, key, defining) do
-    id = {entry.file, entry.name, key}
+    id = {entry.file, entry.span.start, key}
 
     case summaries do
       %{^id => summary} ->
