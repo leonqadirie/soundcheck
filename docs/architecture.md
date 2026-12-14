@@ -607,7 +607,7 @@ def handle_event("save", %{"user" => %{"name" => name}}, socket)
 3. Combine the fields from matching forms for the event and form name. If a matching form can supply unknown fields, the comparison cannot prove absence.
 4. Compare with the required nested keys. With just this complete form, `"name"` is missing. If another matching form sends `user[name]`, the union includes it.
 
-SC108 instead resolves the receiver of `phx-click` or `phx-click-away`. It considers `phx-value-*`, the element value, a literal `JS.push` value map and configured `metadata_keys`. HTML lowercases attribute names: `phx-value-postId` contributes `"postid"`. The check looks for a missing key that **every** matching clause requires. An attribute spread, an unknown push map or an intercepting hook can invalidate that inference.
+SC108 instead resolves the receiver of `phx-click` or `phx-click-away`. When a function component forwards the event name, SC108 resolves each caller separately and reports at the call site. It combines `phx-value-*` and the value property of the original element with any literal `JS.push` value map and configured `metadata_keys`. HTML lowercases attribute names: `phx-value-postId` contributes `"postid"`. The check looks for a missing key that **every** matching clause requires. An attribute spread, an unknown push map or an intercepting hook can invalidate that inference.
 
 #### 6.1.6 Async pairs and process messages
 
