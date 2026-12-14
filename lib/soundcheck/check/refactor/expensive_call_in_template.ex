@@ -46,7 +46,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveCallInTemplate do
 
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Diagnostic
-  alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Reads
   alias Soundcheck.NameFilter
@@ -88,7 +88,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveCallInTemplate do
   defp remote_calls(ast, aliases) do
     for {{:., _, [{:__aliases__, meta, _} = alias_ast, fun]}, _, args} <- Macro.prewalker(ast),
         is_atom(fun) and is_list(args),
-        module <- [ModuleIndex.expand(alias_ast, aliases)],
+        module <- [Scope.expand(alias_ast, aliases)],
         is_atom(module),
         do: {module, fun, meta, "#{Macro.to_string(alias_ast)}.#{fun}"}
   end

@@ -5,6 +5,7 @@ defmodule Soundcheck.Graph.Templates do
   # after the last segment of its module.
 
   alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.Phoenix.EmbedTemplates
   alias Soundcheck.Graph.Load
   alias Soundcheck.Heex.Parser
   alias Soundcheck.Heex.Template
@@ -36,7 +37,7 @@ defmodule Soundcheck.Graph.Templates do
     dir = Path.dirname(module.file)
 
     embedded =
-      for %ModuleIndex.EmbedTemplates{pattern: pattern, root: root, suffix: suffix} <-
+      for %EmbedTemplates{pattern: pattern, root: root, suffix: suffix} <-
             module.embed_templates,
           file <- Path.wildcard(Path.join(embed_root(dir, root), pattern <> ".heex")),
           do: {file, {module.name, function_name(file, suffix)}}

@@ -40,7 +40,7 @@ defmodule Soundcheck.Check.Warning.SubscribedWithoutHandleInfo do
 
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Diagnostic
-  alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Links
   alias Soundcheck.NameFilter
@@ -73,7 +73,7 @@ defmodule Soundcheck.Check.Warning.SubscribedWithoutHandleInfo do
     for {{:., _, [{:__aliases__, alias_meta, _} = module_ast, fun]}, _meta, args} <-
           Macro.prewalker(body),
         is_atom(fun) and is_list(args),
-        module <- [ModuleIndex.expand(module_ast, entry.aliases)],
+        module <- [Scope.expand(module_ast, entry.aliases)],
         is_atom(module),
         do: {"#{inspect(module)}.#{fun}", alias_meta, "#{Macro.to_string(module_ast)}.#{fun}"}
   end

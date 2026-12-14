@@ -37,7 +37,7 @@ defmodule Soundcheck.Check.Warning.InvalidSendUpdate do
   alias Soundcheck.Analysis.Calls
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
-  alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
   alias Soundcheck.Span
 
@@ -69,7 +69,7 @@ defmodule Soundcheck.Check.Warning.InvalidSendUpdate do
   defp module_ast?(_ast), do: false
 
   defp expand({:__MODULE__, _, _}, entry), do: entry.name
-  defp expand(ast, entry), do: ModuleIndex.expand(ast, entry.aliases)
+  defp expand(ast, entry), do: Scope.expand(ast, entry.aliases)
 
   defp problems(nil, _assigns), do: []
 

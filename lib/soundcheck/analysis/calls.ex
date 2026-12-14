@@ -6,8 +6,8 @@ defmodule Soundcheck.Analysis.Calls do
   # mount could reach.
 
   alias Soundcheck.Analysis.Connected
-  alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Elixir.ModuleIndex.Entry
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
 
   defmodule Call do
@@ -122,7 +122,7 @@ defmodule Soundcheck.Analysis.Calls do
   defp module_of({:__MODULE__, _, context}, entry) when is_atom(context), do: entry.name
 
   defp module_of({:__aliases__, _, _} = ast, entry) do
-    case ModuleIndex.expand(ast, entry.aliases) do
+    case Scope.expand(ast, entry.aliases) do
       module when is_atom(module) -> module
       _dynamic -> nil
     end
@@ -194,11 +194,10 @@ defmodule Soundcheck.Analysis.Calls do
     Enum.any?(modules, &(&1 |> Module.split() |> List.last() == written))
   end
 
-  def module?(module_ast, aliases, modules),
-    do: ModuleIndex.expand(module_ast, aliases) in modules
+  def module?(module_ast, aliases, modules), do: Scope.expand(module_ast, aliases) in modules
 
   defp describe({{:., _, [module_ast, fun]}, meta, args}, aliases) do
-    module = if is_atom(module_ast), do: module_ast, else: ModuleIndex.expand(module_ast, aliases)
+    module = if is_atom(module_ast), do: module_ast, else: Scope.expand(module_ast, aliases)
     module = if is_atom(module), do: module
 
     %Call{

@@ -71,7 +71,7 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
 
   alias Soundcheck.Analysis.Calls
   alias Soundcheck.Diagnostic
-  alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
   alias Soundcheck.NameFilter
   alias Soundcheck.Span
@@ -207,7 +207,7 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
          params
        )
        when is_atom(fun) do
-    module = ModuleIndex.expand(module_ast, aliases)
+    module = Scope.expand(module_ast, aliases)
 
     if is_atom(module) and lookup?(module, fun, contexts, params) and mentions?(args, tainted) do
       start = {alias_meta[:line] || meta[:line], alias_meta[:column] || meta[:column]}
@@ -263,7 +263,7 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
   end
 
   defp qualified(module_ast, fun, aliases) do
-    case ModuleIndex.expand(module_ast, aliases) do
+    case Scope.expand(module_ast, aliases) do
       module when is_atom(module) -> "#{inspect(module)}.#{fun}"
       _dynamic -> Atom.to_string(fun)
     end
