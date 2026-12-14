@@ -36,7 +36,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveRender do
   alias Soundcheck.Analysis.Calls
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
-  alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Reads
   alias Soundcheck.Span
@@ -104,7 +104,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveRender do
   defp id_problem(_dynamic), do: nil
 
   defp view_problem({:__aliases__, _, _} = ast, aliases) do
-    module = ModuleIndex.expand(ast, aliases)
+    module = Scope.expand(ast, aliases)
 
     case is_atom(module) and Introspect.live(module) do
       {:ok, %{kind: :component}} ->

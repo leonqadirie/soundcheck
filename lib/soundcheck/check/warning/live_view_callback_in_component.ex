@@ -37,7 +37,7 @@ defmodule Soundcheck.Check.Warning.LiveViewCallbackInComponent do
     ]
 
   alias Soundcheck.Diagnostic
-  alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
   alias Soundcheck.Span
 
@@ -87,6 +87,6 @@ defmodule Soundcheck.Check.Warning.LiveViewCallbackInComponent do
   defp calls_in(body, aliases) do
     for {{:., _, [{:__aliases__, _, _} = alias, name]}, _, args} <- Macro.prewalker(body),
         is_list(args),
-        do: {ModuleIndex.expand(alias, aliases), name, length(args)}
+        do: {Scope.expand(alias, aliases), name, length(args)}
   end
 end

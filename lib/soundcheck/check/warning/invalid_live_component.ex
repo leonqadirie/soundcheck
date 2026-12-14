@@ -39,7 +39,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveComponent do
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
-  alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Walker
@@ -85,7 +85,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveComponent do
         nil -> %{}
       end
 
-    ModuleIndex.expand(ast, aliases)
+    Scope.expand(ast, aliases)
   end
 
   defp expand(_graph, _template, _ast), do: nil

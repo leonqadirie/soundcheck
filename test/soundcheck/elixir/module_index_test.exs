@@ -139,6 +139,52 @@ defmodule Soundcheck.Elixir.ModuleIndexTest do
     assert module.aliases == %{LiveView: Phoenix.LiveView}
   end
 
+  test "a shadowed alias keeps the earlier meaning for statements before the shadowing" do
+    source = ~S"""
+    defmodule MyAppWeb.Page do
+      alias MyApp.Accounts.Hooks
+      use Hooks.Base
+      import Hooks.Helpers
+      on_mount Hooks.Auth
+      alias MyAppWeb.Hooks
+      on_mount Hooks.Auth
+    end
+    """
+
+    [module] = modules(source)
+
+    assert Enum.map(module.uses, & &1.module) == [MyApp.Accounts.Hooks.Base]
+    assert module.imports == [MyApp.Accounts.Hooks.Helpers]
+
+    assert Enum.map(module.on_mount, & &1.module) == [
+             MyApp.Accounts.Hooks.Auth,
+             MyAppWeb.Hooks.Auth
+           ]
+
+    assert module.aliases == %{Hooks: MyAppWeb.Hooks}
+  end
+
+  test "router hooks expand in the environment of the enclosing top-level statement" do
+    source = ~S"""
+    defmodule MyAppWeb.Router do
+      use Phoenix.Router
+      alias MyApp.Auth
+
+      scope "/" do
+        alias MyAppWeb.Auth
+
+        live_session :app, on_mount: Auth do
+          live "/", HomeLive
+        end
+      end
+    end
+    """
+
+    [router] = modules(source)
+
+    assert [%{module: MyApp.Auth, arg: :default}] = router.on_mount
+  end
+
   test "attaches attr and slot declarations to the next function" do
     source = ~S'''
     defmodule MyAppWeb.CoreComponents do

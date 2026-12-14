@@ -116,7 +116,8 @@ lib/
     elixir/
       sigils.ex                          # finds ~H, computes body offset maps
       module_index.ex                    # defmodule, use, kinds from source
-      names.ex                           # module names and aliases
+      names.ex                           # module names from defmodule
+      scope.ex                           # lexical alias scope and expansion
     heex/
       lexer.ex                           # error-tolerant HEEx lexer
       parser.ex                          # tree builder
@@ -232,7 +233,12 @@ The [Reach policy](../.reach.exs) makes these dependency choices explicit. For e
 
 `Elixir.ModuleIndex` records modules, aliases, function clauses, component declarations and template references. The source tree preserves the spelling and positions that macro expansion can lose. `Elixir.Sigils` locates inline `~H` templates.
 
-The index walks statements in lexical order. It uses `Macro.Env` to follow aliases, including `alias Base.{A, B}`, `require Module, as: Name` and nested modules. For example, `alias MyAppWeb.Core` makes `Core.Sub` refer to `MyAppWeb.Core.Sub`. Resolve a remote call in the **caller's** environment. A second module can use the same short name for something else.
+`Elixir.Scope` follows aliases for the index. It walks statements in lexical order. It uses `Macro.Env` to follow aliases, including `alias Base.{A, B}`, `require Module, as: Name` and nested modules. For example, `alias MyAppWeb.Core` makes `Core.Sub` refer to `MyAppWeb.Core.Sub`. Resolve a remote call in the **caller's** environment. A second module can use the same short name for something else.
+
+`Scope` offers two expansions:
+
+- `Scope.expand_at/2` reads the environment at one statement. The index uses it for `use`, `import` and `on_mount`, so `alias A.Hooks`, `on_mount Hooks.Auth`, `alias B.Hooks` records `A.Hooks.Auth`. Router hooks inside nested blocks use the environment of the enclosing top-level statement.
+- `Scope.expand/2` reads a module's final alias map, `Entry.aliases`. Checks use it for ASTs inside function bodies. It sees the last alias for each name and ignores aliases defined inside functions.
 
 | Source construct | Information retained | Why checks need it |
 |---|---|---|
@@ -1414,7 +1420,7 @@ Matching a selector to a single literal ID in source is tempting. A loop may ren
 
 Supported versions: Elixir 1.18 or later, Phoenix 1.7 and 1.8, LiveView 1.1 and 1.2, and Credo 1.7.
 
-The linter runs in the host VM. Elixir 1.18 supplies `JSON`, so the renderers need no separate JSON dependency. `ModuleIndex` uses the alias operations in `Macro.Env`. Phoenix and LiveView come from the host application; Soundcheck uses LiveView as a test dependency in this repository.
+The linter runs in the host VM. Elixir 1.18 supplies `JSON`, so the renderers need no separate JSON dependency. `Elixir.Scope` uses the alias operations in `Macro.Env`. Phoenix and LiveView come from the host application; Soundcheck uses LiveView as a test dependency in this repository.
 
 The implementation probes capabilities and validates returned data. A version string alone cannot tell whether a particular module exports `__components__/0`, whether its attrs have the expected shape or whether the compiler retained debug information. The supported versions describe the intended host range, not a promise that CI exercises every combination.
 

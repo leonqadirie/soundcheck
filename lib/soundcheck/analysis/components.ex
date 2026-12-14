@@ -11,6 +11,7 @@ defmodule Soundcheck.Analysis.Components do
 
   alias Soundcheck.Beam.DebugInfo
   alias Soundcheck.Elixir.ModuleIndex
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
   alias Soundcheck.Graph.RenderIndex
   alias Soundcheck.Heex.Node
@@ -206,7 +207,7 @@ defmodule Soundcheck.Analysis.Components do
       ) do
     case Enum.find(element.attrs, &(&1.name == "module")) do
       %Node.Attr{value: {:expr, ast, _source, _span}} ->
-        case ModuleIndex.expand(ast, entry.aliases) do
+        case Scope.expand(ast, entry.aliases) do
           module when is_atom(module) -> {:ok, {:live_component, module}}
           _dynamic -> :error
         end

@@ -5,6 +5,7 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   # checks the compiled module.
 
   alias Soundcheck.Elixir.Names
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Elixir.Sigils
   alias Soundcheck.Heex.Template
   alias Soundcheck.Span
@@ -36,8 +37,8 @@ defmodule Soundcheck.Elixir.ModuleIndex do
             span: Span.t(),
             kind: kind(),
             uses: [Soundcheck.Elixir.ModuleIndex.Use.t()],
-            aliases: %{atom() => module()},
-            imports: [module()],
+            aliases: Scope.aliases(),
+            imports: [module() | Macro.t()],
             embed_templates: [Soundcheck.Elixir.ModuleIndex.EmbedTemplates.t()],
             functions: %{{atom(), arity()} => [Soundcheck.Elixir.ModuleIndex.Clause.t()]},
             components: %{atom() => Soundcheck.Elixir.ModuleIndex.declarations()},
@@ -162,7 +163,7 @@ defmodule Soundcheck.Elixir.ModuleIndex do
     ast = Soundcheck.Columns.normalize_ast(ast, source)
     templates = Sigils.templates(ast, source, file)
 
-    {scoped, _env} = ast |> statements() |> with_envs(nil, Code.env_for_eval([]))
+    {scoped, _env} = Scope.scoped(ast, nil, Scope.root())
 
     scoped
     |> collect_scoped(nil, file, [])
@@ -186,7 +187,7 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
   defp collect_modules({:defmodule, meta, [name, [{_do, body}]]}, parent, file, env, acc) do
     module_name = Names.module_name(name, parent)
-    {scoped, module_env} = body |> statements() |> with_envs(module_name, env)
+    {scoped, module_env} = Scope.scoped(body, module_name, env)
     module = index_module(module_name, meta, scoped, module_env, file)
     collect_scoped(scoped, module_name, file, [module | acc])
   end
@@ -214,9 +215,9 @@ defmodule Soundcheck.Elixir.ModuleIndex do
       name: name,
       file: file,
       span: Span.new(file, start, stop),
-      aliases: alias_map(env),
+      aliases: Scope.aliases(env),
       uses: uses(scoped),
-      imports: for({{:import, _, [target | _]}, env} <- scoped, do: expand_in(target, env)),
+      imports: for({{:import, _, [target | _]}, env} <- scoped, do: Scope.expand_at(target, env)),
       embed_templates: embedded_templates(statements)
     }
 
@@ -234,136 +235,9 @@ defmodule Soundcheck.Elixir.ModuleIndex do
     }
   end
 
-  defp statements({:__block__, _meta, statements}), do: statements
-  defp statements(statement), do: [statement]
-
-  # Let Macro.Env handle shadowing and prefix expansion as the compiler
-  # does.
-  defp with_envs(statements, module_name, env) do
-    Enum.map_reduce(statements, env, fn statement, env ->
-      env = define(statement, env, module_name)
-      {{statement, env}, env}
-    end)
-  end
-
-  defp define({:alias, meta, [{:__aliases__, _, segments} | opts]}, env, module_name),
-    do: define_alias(env, meta, segments, as(opts), module_name)
-
-  # `require Module, as: Name` aliases the module as `alias` does; a plain
-  # `require` defines no alias.
-  defp define({:require, meta, [{:__aliases__, _, segments} | opts]}, env, module_name) do
-    case as(opts) do
-      [] -> env
-      as -> define_alias(env, meta, segments, as, module_name)
-    end
-  end
-
-  defp define({:alias, meta, [{{:., _, [prefix, :{}]}, _, children} | _opts]}, env, module_name) do
-    case group_base(prefix) do
-      nil ->
-        env
-
-      base ->
-        Enum.reduce(children, env, fn
-          {:__aliases__, _, segments}, env ->
-            define_alias(env, meta, base ++ segments, [], module_name)
-
-          _child, env ->
-            env
-        end)
-    end
-  end
-
-  # `defmodule Child` inside `Parent` aliases `Child` to `Parent.Child`.
-  defp define({:defmodule, meta, [{:__aliases__, _, [first | _]} | _]}, env, module_name)
-       when is_atom(first) and not is_nil(module_name),
-       do: put_alias(env, meta, Module.concat(module_name, first), as: Module.concat([first]))
-
-  defp define(_statement, env, _module_name), do: env
-
-  # The segments before the braces of `alias Base.{A, B}` or
-  # `alias __MODULE__.{A, B}`.
-  defp group_base({:__aliases__, _, base}), do: base
-  defp group_base({:__MODULE__, _, context} = self) when is_atom(context), do: [self]
-  defp group_base(_prefix), do: nil
-
-  defp define_alias(env, meta, segments, as, module_name) do
-    segments = normalize_module_segment(segments)
-
-    if Enum.all?(segments, &is_atom/1),
-      do: put_alias(env, meta, resolve(segments, env, module_name), as),
-      else: env
-  end
-
-  # Without `:as`, `Macro.Env.define_alias/4` names the alias after the
-  # module's last segment.
-  defp put_alias(env, meta, module, opts) do
-    case Macro.Env.define_alias(env, meta, module, [trace: false] ++ opts) do
-      {:ok, env} -> env
-      {:error, _reason} -> env
-    end
-  end
-
-  defp as([opts]) when is_list(opts) do
-    case Keyword.keyword?(opts) && opts[:as] do
-      {:__aliases__, _, [as]} when is_atom(as) -> [as: Module.concat([as])]
-      _default -> []
-    end
-  end
-
-  defp as(_opts), do: []
-
-  # `alias __MODULE__.Child` parses the leading `__MODULE__` as a call node.
-  defp normalize_module_segment([{:__MODULE__, _meta, context} | rest]) when is_atom(context),
-    do: [:__MODULE__ | rest]
-
-  defp normalize_module_segment(segments), do: segments
-
-  defp resolve([:__MODULE__ | rest], _env, module_name) when not is_nil(module_name),
-    do: Module.concat([module_name | rest])
-
-  defp resolve(segments, env, _module_name) do
-    case Macro.Env.expand_alias(env, [], segments, trace: false) do
-      {:alias, module} -> module
-      :error -> Module.concat(segments)
-    end
-  end
-
-  defp alias_map(env) do
-    Map.new(env.aliases, fn {short, full} ->
-      "Elixir." <> name = Atom.to_string(short)
-      {String.to_existing_atom(name), full}
-    end)
-  end
-
-  defp expand_in({:__aliases__, _meta, segments} = ast, env) do
-    if Enum.all?(segments, &is_atom/1), do: resolve(segments, env, nil), else: ast
-  end
-
-  defp expand_in(ast, _env), do: ast
-
-  defp expand_segments([first | rest] = segments, aliases) do
-    case aliases do
-      %{^first => full} -> Module.concat([full | rest])
-      _none -> Module.concat(segments)
-    end
-  end
-
-  @doc """
-  Expands an alias AST against `aliases`. Returns the module atom, or the
-  AST itself when the alias is not a literal.
-  """
-  @spec expand(Macro.t(), %{atom() => module()}) :: module() | Macro.t()
-  def expand({:__aliases__, _meta, segments} = ast, aliases) do
-    if Enum.all?(segments, &is_atom/1), do: expand_segments(segments, aliases), else: ast
-  end
-
-  def expand(atom, _aliases) when is_atom(atom), do: atom
-  def expand(ast, _aliases), do: ast
-
   defp uses(scoped) do
     for {{:use, meta, [target | args]}, env} <- scoped do
-      %Use{module: expand_in(target, env), args: args, line: meta[:line]}
+      %Use{module: Scope.expand_at(target, env), args: args, line: meta[:line]}
     end
   end
 
@@ -471,12 +345,15 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   defp hook({:__aliases__, meta, _} = module, arg, env, file) do
     [
       %Hook{
-        module: expand_in(module, env),
+        module: Scope.expand_at(module, env),
         arg: arg,
         span: Span.covering(file, meta, Macro.to_string(module))
       }
     ]
   end
+
+  defp statements({:__block__, _meta, statements}), do: statements
+  defp statements(statement), do: [statement]
 
   defp do_block(args), do: Enum.find_value(args, &(Keyword.keyword?(&1) && &1[:do]))
 
