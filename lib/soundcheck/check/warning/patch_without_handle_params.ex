@@ -46,12 +46,12 @@ defmodule Soundcheck.Check.Warning.PatchWithoutHandleParams do
     ]
 
   alias Soundcheck.Analysis.Handlers
-  alias Soundcheck.Analysis.LiveHosts
   alias Soundcheck.Analysis.Navigation
   alias Soundcheck.Analysis.Routes
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.LiveHosts
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _params) do

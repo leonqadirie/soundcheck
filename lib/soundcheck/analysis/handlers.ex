@@ -12,6 +12,7 @@ defmodule Soundcheck.Analysis.Handlers do
   alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Beam.DebugInfo
   alias Soundcheck.Beam.Introspect
+  alias Soundcheck.Graph.RouteHooks
   alias Soundcheck.Once
 
   @type pattern ::
@@ -102,7 +103,7 @@ defmodule Soundcheck.Analysis.Handlers do
   module and stage; which hook modules apply depends on `route_hooks`, so
   each call works that out afresh.
   """
-  @spec handler_set(module(), atom(), MountHooks.route_hooks()) ::
+  @spec handler_set(module(), atom(), RouteHooks.t()) ::
           {:ok, handler_set()} | {:error, DebugInfo.error()}
   def handler_set(module, stage, route_hooks) when is_map_key(@stages, stage) do
     with {:ok, patterns} <- patterns(module, stage) do
@@ -283,7 +284,7 @@ defmodule Soundcheck.Analysis.Handlers do
   Returns `[]` when no hook attaches to `stage`, which can be any lifecycle
   stage.
   """
-  @spec attach_hook_reasons(module(), atom(), MountHooks.route_hooks()) ::
+  @spec attach_hook_reasons(module(), atom(), RouteHooks.t()) ::
           [Soundcheck.Diagnostic.reason()]
   def attach_hook_reasons(module, stage, route_hooks) do
     [module | MountHooks.hook_modules(module, route_hooks)]

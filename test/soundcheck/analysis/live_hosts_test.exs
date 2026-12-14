@@ -51,25 +51,25 @@ defmodule Soundcheck.Analysis.LiveHostsTest do
     test "maps a module to the routed LiveViews that name it" do
       hosts = hosts()
 
-      assert LiveHosts.hosts(hosts, OrphanPanelLive) == [HostShellLive]
-      assert LiveHosts.hosts(hosts, NestedChildLive) == [NestingLive]
-      assert LiveHosts.hosts(hosts, UnhostedPanelLive) == []
+      assert Graph.LiveHosts.hosts(hosts, OrphanPanelLive) == [HostShellLive]
+      assert Graph.LiveHosts.hosts(hosts, NestedChildLive) == [NestingLive]
+      assert Graph.LiveHosts.hosts(hosts, UnhostedPanelLive) == []
     end
 
     test "roots/2 puts a routed module before its hosts" do
       hosts = hosts()
 
-      assert LiveHosts.roots(hosts, HostedTabLive) == [HostedTabLive, HostShellLive]
-      assert LiveHosts.roots(hosts, OrphanPanelLive) == [HostShellLive]
-      assert LiveHosts.roots(hosts, UnhostedPanelLive) == []
+      assert Graph.LiveHosts.roots(hosts, HostedTabLive) == [HostedTabLive, HostShellLive]
+      assert Graph.LiveHosts.roots(hosts, OrphanPanelLive) == [HostShellLive]
+      assert Graph.LiveHosts.roots(hosts, UnhostedPanelLive) == []
     end
 
     test "records routed LiveViews without debug info as unreadable" do
       hosts = hosts()
 
-      assert LiveHosts.unreadable?(hosts, OpaqueShellLive)
-      refute LiveHosts.unreadable?(hosts, OpaqueGuestLive)
-      refute LiveHosts.unreadable?(hosts, SoundcheckFixtures.GoneLive)
+      assert Graph.LiveHosts.unreadable?(hosts, OpaqueShellLive)
+      refute Graph.LiveHosts.unreadable?(hosts, OpaqueGuestLive)
+      refute Graph.LiveHosts.unreadable?(hosts, SoundcheckFixtures.GoneLive)
     end
   end
 end

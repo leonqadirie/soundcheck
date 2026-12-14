@@ -7,19 +7,11 @@ defmodule Soundcheck.Analysis.MountHooks do
   alias Soundcheck.Beam.DebugInfo
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Graph
-
-  defmodule RouteHooks do
-    @moduledoc false
-    @enforce_keys [:by_view]
-    defstruct [:by_view]
-
-    @type t :: %__MODULE__{by_view: %{module() => [{module(), term()}]}}
-  end
-
-  @type route_hooks :: RouteHooks.t()
+  alias Soundcheck.Graph.RouteHooks
+  alias Soundcheck.Route
 
   @doc "The live routes of every router in the graph."
-  @spec routes(Graph.t()) :: [Introspect.route()]
+  @spec routes(Graph.t()) :: [Route.t()]
   def routes(%Graph{modules: modules}) do
     for %{kind: :router, name: router} <- modules,
         router != nil,
@@ -126,7 +118,7 @@ defmodule Soundcheck.Analysis.MountHooks do
   end
 
   @doc "Groups the `live_session` hooks of `routes` by the LiveView they point to."
-  @spec route_hooks([Introspect.route()]) :: route_hooks()
+  @spec route_hooks([Route.t()]) :: RouteHooks.t()
   def route_hooks(routes) do
     by_view =
       routes
@@ -140,7 +132,7 @@ defmodule Soundcheck.Analysis.MountHooks do
   The hook modules that run on `module`'s mount: those `module` declares
   and those of every `live_session` whose routes point to it.
   """
-  @spec hook_modules(module(), route_hooks()) :: [module()]
+  @spec hook_modules(module(), RouteHooks.t()) :: [module()]
   def hook_modules(module, %RouteHooks{by_view: by_view}) do
     module_hooks =
       case Introspect.live(module) do
@@ -157,7 +149,7 @@ defmodule Soundcheck.Analysis.MountHooks do
   The keys `module`'s hooks may assign, and whether every hook could be
   read.
   """
-  @spec keys(module(), route_hooks()) :: {MapSet.t(atom()), boolean()}
+  @spec keys(module(), RouteHooks.t()) :: {MapSet.t(atom()), boolean()}
   def keys(module, %RouteHooks{} = route_hooks) do
     module
     |> hook_modules(route_hooks)

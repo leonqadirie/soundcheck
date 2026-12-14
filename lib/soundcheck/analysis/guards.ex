@@ -5,8 +5,8 @@ defmodule Soundcheck.Analysis.Guards do
   # negations and conjunctions. Proving the element renders requires every
   # enclosing condition to hold.
 
-  alias Soundcheck.Analysis.Components
   alias Soundcheck.Beam.Introspect
+  alias Soundcheck.Graph.RenderIndex
   alias Soundcheck.Heex.Node
   alias Soundcheck.Span
 
@@ -103,7 +103,7 @@ defmodule Soundcheck.Analysis.Guards do
   `conditions`: each reads only guards, and the call site passes, or
   defaults, a value of the wanted truthiness for each.
   """
-  @spec holds?([condition()], Node.Element.t(), Components.callee()) :: boolean()
+  @spec holds?([condition()], Node.Element.t(), RenderIndex.callee()) :: boolean()
   def holds?(conditions, %Node.Element{} = element, callee) do
     Enum.all?(conditions, fn
       {:guards, guards} ->
@@ -134,7 +134,7 @@ defmodule Soundcheck.Analysis.Guards do
   Whether the call site `element` of `callee` fails one of `guards`, so the
   guarded content never renders from it.
   """
-  @spec excluded?([guard()], Node.Element.t(), Components.callee()) :: boolean()
+  @spec excluded?([guard()], Node.Element.t(), RenderIndex.callee()) :: boolean()
   def excluded?(guards, %Node.Element{} = element, callee) do
     Enum.any?(guards, fn {key, want} ->
       case value(element, key, callee) do

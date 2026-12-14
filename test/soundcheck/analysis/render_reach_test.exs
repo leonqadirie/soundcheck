@@ -3,8 +3,8 @@ defmodule Soundcheck.Analysis.RenderReachTest do
 
   import Soundcheck.HeexCase, only: [element: 2]
 
-  alias Soundcheck.Analysis.Components.Index
   alias Soundcheck.Analysis.RenderReach
+  alias Soundcheck.Graph.RenderIndex
   alias Soundcheck.Heex.Parser
   alias SoundcheckFixtures.EventsComponent
   alias SoundcheckFixtures.EventsLive
@@ -15,7 +15,7 @@ defmodule Soundcheck.Analysis.RenderReachTest do
   end
 
   defp index(sites),
-    do: %Index{sites: %{{:live_component, EventsComponent} => sites}, delegators: %{}}
+    do: %RenderIndex{sites: %{{:live_component, EventsComponent} => sites}, delegators: %{}}
 
   test "one unguarded path makes the view unguarded and the parent appears only once" do
     template = Parser.parse("<span>Hi</span>", owner: {EventsComponent, :render})

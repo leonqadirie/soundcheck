@@ -12,21 +12,12 @@ defmodule Soundcheck.Analysis.LiveHosts do
   alias Soundcheck.Graph
   alias Soundcheck.Once
 
-  @enforce_keys [:routed, :by_module, :unreadable]
-  defstruct [:routed, :by_module, :unreadable]
-
-  @type t :: %__MODULE__{
-          routed: MapSet.t(module()),
-          by_module: %{module() => [module()]},
-          unreadable: MapSet.t(module())
-        }
-
   @doc """
   Infers the hosts of every module that a routed LiveView of `graph` names.
   `unreadable` holds the routed LiveViews that load without debug info, whose
   references are unknown.
   """
-  @spec infer(Graph.t()) :: t()
+  @spec infer(Graph.t()) :: Graph.LiveHosts.t()
   def infer(%Graph{} = graph) do
     routed = graph |> MountHooks.routes() |> Enum.map(& &1.live_view) |> Enum.uniq()
 
@@ -36,7 +27,7 @@ defmodule Soundcheck.Analysis.LiveHosts do
     # A view that cannot load cannot host another view. A loaded view
     # without debug info still could.
 
-    %__MODULE__{
+    %Graph.LiveHosts{
       routed: MapSet.new(routed),
       by_module:
         pairs
@@ -45,29 +36,6 @@ defmodule Soundcheck.Analysis.LiveHosts do
       unreadable: for({host, {:error, :no_debug_info}} <- read, into: MapSet.new(), do: host)
     }
   end
-
-  @doc "Whether a live route renders `module`."
-  @spec routed?(t(), module()) :: boolean()
-  def routed?(%__MODULE__{routed: routed}, module), do: MapSet.member?(routed, module)
-
-  @doc "The routed LiveViews that name `module`, sorted."
-  @spec hosts(t(), module()) :: [module()]
-  def hosts(%__MODULE__{by_module: by_module}, module), do: Map.get(by_module, module, [])
-
-  @doc """
-  The LiveViews that can be the root view while `module`'s code runs:
-  `module` itself when a live route renders it, then its hosts.
-  """
-  @spec roots(t(), module()) :: [module()]
-  def roots(%__MODULE__{} = hosts, module) do
-    own = if routed?(hosts, module), do: [module], else: []
-    own ++ hosts(hosts, module)
-  end
-
-  @doc "Whether `module` is a routed LiveView that loads without debug info."
-  @spec unreadable?(t(), module()) :: boolean()
-  def unreadable?(%__MODULE__{unreadable: unreadable}, module),
-    do: MapSet.member?(unreadable, module)
 
   @doc """
   The modules that `module`'s expanded function bodies name, without

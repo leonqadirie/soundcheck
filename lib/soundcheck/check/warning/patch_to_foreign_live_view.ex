@@ -55,11 +55,11 @@ defmodule Soundcheck.Check.Warning.PatchToForeignLiveView do
       """
     ]
 
-  alias Soundcheck.Analysis.LiveHosts
   alias Soundcheck.Analysis.Navigation
   alias Soundcheck.Analysis.Routes
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.LiveHosts
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _params) do

@@ -3,23 +3,26 @@ defmodule Soundcheck.Analysis.EventsTest do
 
   import Soundcheck.HeexCase, only: [element: 2]
 
-  alias Soundcheck.Analysis.Components.Index
   alias Soundcheck.Analysis.Events
   alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.RenderIndex
   alias Soundcheck.Heex.Parser
   alias SoundcheckFixtures.EventComponents
   alias SoundcheckFixtures.EventsComponent
   alias SoundcheckFixtures.EventsLive
 
-  @empty %Index{sites: %{}, delegators: %{}}
+  @empty %RenderIndex{sites: %{}, delegators: %{}}
 
   # `EventComponents` compiles without a LiveView kind, so any function
   # under it can stand in for a function component.
   defp template(source, owner), do: Parser.parse(source, owner: owner, origin: :sigil)
 
   defp index(callee, template, tag),
-    do: %Index{sites: %{callee => [{template, element(template.root, tag)}]}, delegators: %{}}
+    do: %RenderIndex{
+      sites: %{callee => [{template, element(template.root, tag)}]},
+      delegators: %{}
+    }
 
   describe "receiver_reach/3" do
     test "a dynamic or forwarded event is unverifiable" do
@@ -116,7 +119,7 @@ defmodule Soundcheck.Analysis.EventsTest do
       resolved = template(~S|<.panel target={@myself} />|, {EventsComponent, :render})
       dynamic = template(~S|<.panel target="#modal" />|, {EventsComponent, :render})
 
-      index = %Index{
+      index = %RenderIndex{
         sites: %{
           @panel => [
             {resolved, element(resolved.root, ".panel")},
@@ -145,7 +148,7 @@ defmodule Soundcheck.Analysis.EventsTest do
           {{:function, EventComponents, callee}, [{site, element(site.root, ".#{callee}")}]}
         end
 
-      %Index{sites: sites, delegators: %{}}
+      %RenderIndex{sites: sites, delegators: %{}}
     end
 
     test "follows a target forwarded through four function components" do
@@ -228,7 +231,7 @@ defmodule Soundcheck.Analysis.EventsTest do
     end
 
     test "a component a function delegates its assigns to takes the event from a socket assign" do
-      index = %Index{sites: %{}, delegators: %{@event_button => [{EventsLive, :render}]}}
+      index = %RenderIndex{sites: %{}, delegators: %{@event_button => [{EventsLive, :render}]}}
 
       assert expand(index) == [{:unverifiable, :dynamic_event}]
     end
