@@ -140,8 +140,9 @@ lib/
       current.ex                         # holds the run's graph
       stored_link.ex                     # references before link resolution
     analysis/
-      events.ex                          # event emitters and their receivers
+      events.ex                          # event forwarding, receivers and handler checks
       events/emitter.ex                  # HEEx event attributes and JS.push expressions
+      events/targets.ex                  # explicit targets and forwarded target attrs
       render_reach.ex                    # rendering LiveViews and guards along each path
       handlers.ex                        # callback clauses from compiled modules
       hooks.ex                           # JS hook registry, usages, pushed events

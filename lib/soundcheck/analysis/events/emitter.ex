@@ -12,8 +12,9 @@ defmodule Soundcheck.Analysis.Events.Emitter do
                   phx-keydown phx-keyup phx-window-blur phx-window-focus
                   phx-window-keydown phx-window-keyup phx-viewport-top phx-viewport-bottom)
 
-  @type target ::
-          :none | :myself | {:assign, atom()} | :self_el | {:selector, String.t()} | :dynamic
+  @type target :: :none | explicit_target()
+  @type explicit_target() ::
+          :myself | {:assign, atom()} | :self_el | {:selector, String.t()} | :dynamic
 
   # One event emitter: an event attribute or a `JS.push` call. `value` is
   # the AST of a push's `:value` option, or `nil`.
