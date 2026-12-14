@@ -454,12 +454,14 @@ Each check declares its shared links in `needs:`. [Graph.Link](../lib/soundcheck
 | Link | What checks look up |
 |---|---|
 | `:live_modules` | Indexed modules paired with their compiled LiveView or LiveComponent kind |
-| `:routes` | Live routes and their session metadata |
+| `:routes` | Live routes and their session metadata, plus mount hooks grouped by LiveView |
 | `:render_index` | Which templates call a component and where |
 | `:js_helpers` | Elixir helpers that build LiveView JS commands without `JS.push` |
 | `:live_hosts` | Routed LiveViews that may host another module's navigation |
 
 For example, SC101 asks for `[:routes, :render_index, :js_helpers]`. Routes supply session hooks that may intercept the event. The render index connects a template with callers. The helper set prevents a client-only JS command from looking like a dynamic server event. Other relationships, such as whether a particular handler matches, depend on the query and the check's parameters. Checks compute them rather than storing one edge per possible finding.
+
+`Graph.routes/1` and `Graph.route_hooks/1` read the same link. The linker groups the hooks once when it loads the routes, so neither accessor needs a second router scan.
 
 ### 5.3 Storage
 
@@ -515,6 +517,8 @@ The difference between a JS command and a server event matters. `JS.hide(to: "#d
 | `phx-click={event_name(@row)}` with no known helper | Dynamic name |
 
 `Events.expand/3` follows an untargeted event attr through up to three levels of function component calls. It can replace a read with a literal from the caller. Target forwarding has its own limit of four levels. The two limits bound different walks. A known event name does not imply a known receiver.
+
+`Events.sites/1` streams expanded template events for SC101 and SC102. `Hooks.push_emitters/1` pairs JavaScript pushes with their hook usages and flags unresolved usages. Each check decides how to handle uncertainty. For example, SC102 stops looking for unused handlers when an unresolved usage could hide a push.
 
 #### 6.1.2 Target resolution
 

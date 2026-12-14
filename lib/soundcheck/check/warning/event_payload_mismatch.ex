@@ -46,7 +46,6 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.Events
   alias Soundcheck.Analysis.Handlers
-  alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
@@ -62,7 +61,7 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
     render_index = Graph.render_index(graph)
     js_helpers = Graph.js_helpers(graph)
     metadata = MapSet.new(Keyword.fetch!(params, :metadata_keys), &to_string/1)
-    route_hooks = MountHooks.route_hooks(Graph.routes(graph))
+    route_hooks = Graph.route_hooks(graph)
 
     for template <- graph.templates,
         %Node.Element{} = element <- Walker.elements(template.root),

@@ -44,13 +44,12 @@ defmodule Soundcheck.Check.Warning.UnhandledInfoMessage do
   alias Soundcheck.Analysis.Events
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Analysis.LiveModules
-  alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Graph
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _params) do
     render_index = Graph.render_index(graph)
-    route_hooks = MountHooks.route_hooks(Graph.routes(graph))
+    route_hooks = Graph.route_hooks(graph)
 
     for {entry, kind} <- Graph.live_modules(graph),
         {:ok, [_ | _] = sends} <- [Handlers.self_sends(entry.name)],

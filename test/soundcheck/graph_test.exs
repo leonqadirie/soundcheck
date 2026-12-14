@@ -157,7 +157,19 @@ defmodule Soundcheck.GraphTest do
     graph = Graph.build([], js_paths: [])
 
     assert_raise ArgumentError, ~r/no :routes link/, fn -> Graph.routes(graph) end
+    assert_raise ArgumentError, ~r/no :routes link/, fn -> Graph.route_hooks(graph) end
     assert Graph.routes(Graph.Link.link(graph, [:routes])) == []
+  end
+
+  test "the routes link also indexes live session hooks" do
+    {inputs, []} = Graph.Input.load(["test/support/fixtures/session_hooks.ex"])
+    graph = inputs |> Graph.build(js_paths: []) |> Graph.Link.link([:routes])
+
+    assert [%{live_view: view}] = Graph.routes(graph)
+
+    assert Graph.route_hooks(graph).by_view == %{
+             view => [{SoundcheckFixtures.SessionEventHook, :default}]
+           }
   end
 
   test "a link's accessor raises on the stored form of the link" do
@@ -170,9 +182,9 @@ defmodule Soundcheck.GraphTest do
   end
 
   test "Graph.Link keeps the links a graph already holds" do
-    graph = %{Graph.build([], js_paths: []) | routes: [:kept]}
+    graph = %{Graph.build([], js_paths: []) | routes: %{routes: [:kept], hooks: %{}}}
 
-    assert Graph.Link.link(graph, [:routes]).routes == [:kept]
+    assert Graph.Link.link(graph, [:routes]) == graph
   end
 
   test "build/2 rejects unknown options" do

@@ -43,42 +43,26 @@ defmodule Soundcheck.Check.Warning.UnhandledHookEvent do
 
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.Events
-  alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Analysis.Hooks
-  alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
-  alias Soundcheck.JS.Extractor.Push
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _params) do
-    registry = Hooks.registry(graph)
-
     index = %{
       render: Graph.render_index(graph),
-      route_hooks: MountHooks.route_hooks(Graph.routes(graph))
+      route_hooks: Graph.route_hooks(graph)
     }
 
     diagnostics =
-      for %{name: name} = usage <- Hooks.usages(graph),
-          {:ok, definition} <- [Map.fetch(registry.names, name)],
-          {:ok, %{pushes: pushes}} <- [Hooks.events(registry, definition)],
-          %{event: {:literal, event}} = push <- pushes,
-          diagnostic <- check(graph, usage, push, event, index) do
-        diagnostic
-      end
+      for {:ok, usage, %{event: {:literal, event}} = emitter} <- Hooks.push_emitters(graph),
+          diagnostic <- check(graph, usage, emitter, event, index),
+          do: diagnostic
 
     Enum.uniq_by(diagnostics, &{&1.anchor, &1.message})
   end
 
-  defp check(graph, usage, push, event, index) do
-    emitter = %Emitter{
-      event: {:literal, event},
-      target: target(push),
-      via: call(push),
-      span: push.span
-    }
-
+  defp check(graph, usage, emitter, event, index) do
     with {:ok, receivers} <- Events.receivers(usage.template, emitter, index.render),
          {:missing, missing} <- Events.check_handled(receivers, event, index.route_hooks) do
       [diagnostic(graph, usage, emitter, event, missing, :resolved)]
@@ -90,12 +74,6 @@ defmodule Soundcheck.Check.Warning.UnhandledHookEvent do
         [diagnostic(graph, usage, emitter, event, [], {:unverifiable, reason})]
     end
   end
-
-  defp target(%Push{kind: :push_event}), do: :none
-  defp target(%Push{target: target}), do: target
-
-  defp call(%Push{kind: :push_event}), do: "pushEvent"
-  defp call(%Push{kind: :push_event_to}), do: "pushEventTo"
 
   defp diagnostic(graph, usage, emitter, event, missing, resolution) do
     receivers =

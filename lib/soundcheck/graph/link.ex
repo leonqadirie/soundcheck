@@ -38,10 +38,14 @@ defmodule Soundcheck.Graph.Link do
   def compute(link, %Graph{} = graph), do: %StoredLink{link: link, value: stored(link, graph)}
 
   defp stored(:live_modules, graph), do: LiveModules.kinds(graph)
-  defp stored(:routes, graph), do: MountHooks.routes(graph)
   defp stored(:render_index, graph), do: Components.render_index(graph)
   defp stored(:js_helpers, graph), do: Events.js_helpers(graph)
   defp stored(:live_hosts, graph), do: LiveHosts.infer(graph)
+
+  defp stored(:routes, graph) do
+    routes = MountHooks.routes(graph)
+    %{routes: routes, hooks: MountHooks.route_hooks(routes)}
+  end
 
   @doc """
   Turns a stored link into the value checks read, given the graph

@@ -6,6 +6,7 @@ defmodule Soundcheck.Analysis.EventsTest do
   alias Soundcheck.Analysis.Components.Index
   alias Soundcheck.Analysis.Events
   alias Soundcheck.Analysis.Events.Emitter
+  alias Soundcheck.Graph
   alias Soundcheck.Heex.Parser
   alias SoundcheckFixtures.EventComponents
   alias SoundcheckFixtures.EventsComponent
@@ -219,6 +220,16 @@ defmodule Soundcheck.Analysis.EventsTest do
     test "gives up on a target forwarded through a fifth" do
       assert reach(chain([:panel, :p1, :p2, :p3, :p4])) == {:unverifiable, :dynamic_target}
     end
+  end
+
+  test "sites/1 preserves the original emitter when forwarding fails" do
+    source = template(~S|<button phx-click={@event}>x</button>|, {EventComponents, :event_button})
+    [emitter] = Events.emitters(source)
+    graph = %Graph{templates: [source], render_index: @empty, js_helpers: MapSet.new()}
+
+    assert Enum.to_list(Events.sites(graph)) == [
+             {:unverifiable, source, emitter, :no_render_path}
+           ]
   end
 
   describe "expand/3" do

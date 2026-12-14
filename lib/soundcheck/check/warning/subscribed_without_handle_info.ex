@@ -39,7 +39,6 @@ defmodule Soundcheck.Check.Warning.SubscribedWithoutHandleInfo do
     ]
 
   alias Soundcheck.Analysis.Handlers
-  alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Graph
@@ -48,7 +47,7 @@ defmodule Soundcheck.Check.Warning.SubscribedWithoutHandleInfo do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, params) do
-    route_hooks = MountHooks.route_hooks(Graph.routes(graph))
+    route_hooks = Graph.route_hooks(graph)
 
     for {entry, :view} <- Graph.live_modules(graph),
         {:ok, %{patterns: [], closed?: true}} <-
