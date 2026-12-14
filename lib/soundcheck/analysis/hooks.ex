@@ -7,6 +7,7 @@ defmodule Soundcheck.Analysis.Hooks do
   # The `phoenix-colocated/<app>` import registers colocated hooks. Qualify
   # `.Chart` with the template owner's module, just as LiveView does.
 
+  alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Graph
   alias Soundcheck.Heex.KeywordAttrs
   alias Soundcheck.Heex.Node
@@ -14,6 +15,7 @@ defmodule Soundcheck.Analysis.Hooks do
   alias Soundcheck.Heex.Walker
   alias Soundcheck.JS.Extractor
   alias Soundcheck.JS.Extractor.Facts
+  alias Soundcheck.JS.Extractor.Push
   alias Soundcheck.Span
 
   @js_extensions ["", ".js", ".ts", ".mjs", "/index.js", "/index.ts"]
@@ -54,6 +56,35 @@ defmodule Soundcheck.Analysis.Hooks do
   end
 
   @type usage :: Usage.t()
+
+  @type push_emitter :: {:ok, usage(), Emitter.t()} | {:unresolved, usage()}
+
+  @doc """
+  Streams each hook usage with its pushes, including dynamic event names.
+  An unresolved definition yields one entry, while a known hook without
+  pushes yields none.
+  """
+  @spec push_emitters(Graph.t()) :: Enumerable.t(push_emitter())
+  def push_emitters(%Graph{} = graph) do
+    registry = registry(graph)
+
+    Stream.flat_map(usages(graph), &push_emitters(&1, registry))
+  end
+
+  defp push_emitters(usage, registry) do
+    with {:ok, definition} <- Map.fetch(registry.names, usage.name),
+         {:ok, %{pushes: pushes}} <- events(registry, definition) do
+      for push <- pushes, do: {:ok, usage, push_emitter(push)}
+    else
+      _unresolved -> [{:unresolved, usage}]
+    end
+  end
+
+  defp push_emitter(%Push{kind: :push_event} = push),
+    do: %Emitter{event: push.event, target: :none, via: "pushEvent", span: push.span}
+
+  defp push_emitter(%Push{kind: :push_event_to} = push),
+    do: %Emitter{event: push.event, target: push.target, via: "pushEventTo", span: push.span}
 
   @doc "Builds the hook registry for the whole project."
   @spec registry(Graph.t()) :: registry()

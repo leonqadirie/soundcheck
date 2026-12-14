@@ -65,7 +65,6 @@ defmodule Soundcheck.Check.Warning.UnhandledEvent do
 
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.Events
-  alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Analysis.Suggest
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
@@ -73,31 +72,24 @@ defmodule Soundcheck.Check.Warning.UnhandledEvent do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, params) do
-    render_index = Graph.render_index(graph)
-    js_helpers = Graph.js_helpers(graph)
-    index = %{render: render_index, route_hooks: MountHooks.route_hooks(Graph.routes(graph))}
+    index = %{render: Graph.render_index(graph), route_hooks: Graph.route_hooks(graph)}
+    ignore = Keyword.fetch!(params, :ignore_events)
 
-    for template <- graph.templates,
-        emitter <- Events.emitters(template, js_helpers),
-        expanded <- Events.expand(template, emitter, render_index),
-        not ignored?(expanded, Keyword.fetch!(params, :ignore_events)),
-        diagnostic <- expanded_check(graph, template, emitter, expanded, index) do
-      diagnostic
-    end
+    for site <- Events.sites(graph),
+        not ignored?(site, ignore),
+        diagnostic <- check(graph, site, index),
+        do: diagnostic
   end
-
-  defp expanded_check(graph, _template, _emitter, {:ok, site_template, site_emitter}, index),
-    do: check(graph, site_template, site_emitter, index)
-
-  defp expanded_check(graph, template, emitter, {:unverifiable, reason}, _index),
-    do: [unverifiable(graph, template, emitter, reason)]
 
   defp ignored?({:ok, _template, %{event: {:literal, event}}}, ignore),
     do: NameFilter.matches_any?(event, ignore)
 
   defp ignored?(_expanded, _ignore), do: false
 
-  defp check(graph, template, emitter, index) do
+  defp check(graph, {:unverifiable, template, emitter, reason}, _index),
+    do: [unverifiable(graph, template, emitter, reason)]
+
+  defp check(graph, {:ok, template, emitter}, index) do
     case Events.receiver_reach(template, emitter, index.render) do
       {:ok, reach} -> resolved(graph, template, emitter, reach, index.route_hooks)
       {:unverifiable, reason} -> [unverifiable(graph, template, emitter, reason)]

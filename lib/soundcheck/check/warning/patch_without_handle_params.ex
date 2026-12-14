@@ -47,7 +47,6 @@ defmodule Soundcheck.Check.Warning.PatchWithoutHandleParams do
 
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Analysis.LiveHosts
-  alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Analysis.Navigation
   alias Soundcheck.Analysis.Routes
   alias Soundcheck.Beam.Introspect
@@ -60,7 +59,7 @@ defmodule Soundcheck.Check.Warning.PatchWithoutHandleParams do
     views = Graph.live_modules(graph)
 
     index = Routes.index(routes)
-    route_hooks = MountHooks.route_hooks(routes)
+    route_hooks = Graph.route_hooks(graph)
 
     own(views, graph, route_hooks, index) ++
       hosted(views, graph, route_hooks, index, Graph.live_hosts(graph))

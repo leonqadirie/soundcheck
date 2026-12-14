@@ -38,6 +38,24 @@ defmodule Soundcheck.Check.EventPayloadMismatchTest do
     assert texts(diagnostics) == ["open", "pick"]
   end
 
+  test "reports one mismatch at the call site when two buttons forward the same event" do
+    path = "test/support/fixtures/forwarded_payloads.ex"
+    source = File.read!(path)
+
+    graph =
+      [{path, source}]
+      |> inputs()
+      |> Graph.build(js_paths: [])
+      |> Link.link(EventPayloadMismatch.needs())
+
+    assert [diagnostic] =
+             Rule.run(EventPayloadMismatch, graph, EventPayloadMismatch.param_defaults())
+
+    assert text_at(source, diagnostic.primary) == "save"
+    assert elem(diagnostic.primary.start, 0) == 9
+    assert diagnostic.message =~ ~s(sends no "id")
+  end
+
   test "the stored render index holds no copy of a template with many calls" do
     calls = 100
 

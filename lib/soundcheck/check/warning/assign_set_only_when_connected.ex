@@ -58,7 +58,7 @@ defmodule Soundcheck.Check.Warning.AssignSetOnlyWhenConnected do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _params) do
-    route_hooks = MountHooks.route_hooks(Graph.routes(graph))
+    route_hooks = Graph.route_hooks(graph)
 
     for {entry, :view} <- Graph.live_modules(graph),
         {candidates, resolution} <- [candidates(entry, route_hooks)],

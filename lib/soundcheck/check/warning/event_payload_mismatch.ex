@@ -31,7 +31,9 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
       Browsers lowercase attribute names, so `phx-value-postId` arrives as
       `"postid"`. The check reads the receivers' compiled clauses, so it
       routes events as `UnhandledEvent` (SC101) does and skips events no
-      clause names. It stays silent when an element spreads attributes
+      clause names. For an event passed through a function component attr,
+      it checks each caller's event against the rendered element's payload.
+      It stays silent when an element spreads attributes
       (`{@rest}`), when a `JS.push` value is not a literal map, and for
       receivers whose handlers `attach_hook/4` can intercept. Function
       component calls count as sending `value`, since the rendered element
@@ -46,7 +48,6 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.Events
   alias Soundcheck.Analysis.Handlers
-  alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
@@ -62,19 +63,21 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
     render_index = Graph.render_index(graph)
     js_helpers = Graph.js_helpers(graph)
     metadata = MapSet.new(Keyword.fetch!(params, :metadata_keys), &to_string/1)
-    route_hooks = MountHooks.route_hooks(Graph.routes(graph))
+    route_hooks = Graph.route_hooks(graph)
 
     for template <- graph.templates,
         %Node.Element{} = element <- Walker.elements(template.root),
         not Enum.any?(element.attrs, &(&1.name == :root)),
         click = %{element | attrs: Enum.filter(element.attrs, &(&1.name in @click_attrs))},
-        %{event: {:literal, event}} = emitter <- Events.element_emitters(click, js_helpers),
+        original <- Events.element_emitters(click, js_helpers),
+        {:ok, site, %{event: {:literal, event}} = emitter} <-
+          Events.expand(template, original, render_index),
         {:ok, sent} <- [payload(element, emitter, metadata)],
-        {:ok, receivers} <- [Events.receivers(template, emitter, render_index)],
+        {:ok, receivers} <- [Events.receivers(site, emitter, render_index)],
         receiver <- receivers,
         {:ok, missing} <- [missing(receiver, event, sent, route_hooks)] do
       Diagnostic.new(__MODULE__, emitter.span, message(emitter, event, receiver, missing, sent),
-        anchor: Anchors.for_template(graph, template, emitter.span)
+        anchor: Anchors.for_template(graph, site, emitter.span)
       )
     end
   end

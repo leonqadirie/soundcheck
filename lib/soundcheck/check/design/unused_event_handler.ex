@@ -40,7 +40,6 @@ defmodule Soundcheck.Check.Design.UnusedEventHandler do
   alias Soundcheck.Analysis.Events
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Analysis.Hooks
-  alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.NameFilter
@@ -58,62 +57,35 @@ defmodule Soundcheck.Check.Design.UnusedEventHandler do
   # emitter in the project does not resolve.
   defp reached_events(graph) do
     render_index = Graph.render_index(graph)
-    js_helpers = Graph.js_helpers(graph)
-
-    expanded =
-      for template <- graph.templates,
-          emitter <- Events.emitters(template, js_helpers),
-          result <- Events.expand(template, emitter, render_index),
-          do: result
-
-    # Pushes from helper classes (`this.hook.pushEvent(...)`) sit outside
-    # any hook object, so no receiver resolves for them.
-    if Enum.any?(expanded, &match?({:unverifiable, _reason}, &1)) or
-         Enum.any?(graph.js, fn facts -> Enum.any?(facts.pushes, &(&1.event == :dynamic)) end) do
+    # Helper classes can push outside any hook object.
+    if Enum.any?(graph.js, fn facts -> Enum.any?(facts.pushes, &(&1.event == :dynamic)) end) do
       :open_world
     else
-      emitters = for {:ok, template, emitter} <- expanded, do: {template, emitter}
-
-      with {:ok, reached} <- add_emitters(emitters, MapSet.new(), render_index),
-           do: with_hook_pushes(graph, reached, render_index)
+      with {:ok, reached} <- add_emitters(Events.sites(graph), MapSet.new(), render_index) do
+        add_emitters(Hooks.push_emitters(graph), reached, render_index)
+      end
     end
   end
 
-  defp with_hook_pushes(graph, reached, render_index) do
-    registry = Hooks.registry(graph)
-
-    Enum.reduce_while(Hooks.usages(graph), {:ok, reached}, fn usage, {:ok, acc} ->
-      with {:ok, definition} <- Map.fetch(registry.names, usage.name),
-           {:ok, %{pushes: pushes}} <- Hooks.events(registry, definition),
-           emitters = Enum.map(pushes, &{usage.template, push_emitter(&1)}),
-           {:ok, acc} <- add_emitters(emitters, acc, render_index) do
-        {:cont, {:ok, acc}}
-      else
-        _unresolved -> {:halt, :open_world}
-      end
-    end)
-  end
-
-  defp push_emitter(push) do
-    target = if push.kind == :push_event, do: :none, else: push.target
-    %Events.Emitter{event: push.event, target: target, via: "hook", span: push.span}
-  end
-
   defp add_emitters(emitters, reached, render_index) do
-    Enum.reduce_while(emitters, {:ok, reached}, fn {template, emitter}, {:ok, acc} ->
-      case {emitter.event, Events.receivers(template, emitter, render_index)} do
-        {{:literal, event}, {:ok, modules}} ->
-          {:cont, {:ok, Enum.into(modules, acc, &{&1, event})}}
+    Enum.reduce_while(emitters, {:ok, reached}, fn
+      {:ok, source, %{event: {:literal, event}} = emitter}, {:ok, acc} ->
+        case Events.receivers(template(source), emitter, render_index) do
+          {:ok, modules} -> {:cont, {:ok, Enum.into(modules, acc, &{&1, event})}}
+          {:unverifiable, _reason} -> {:halt, :open_world}
+        end
 
-        _unresolved ->
-          {:halt, :open_world}
-      end
+      _unresolved, _acc ->
+        {:halt, :open_world}
     end)
   end
+
+  defp template(%Hooks.Usage{template: template}), do: template
+  defp template(template), do: template
 
   defp unused(graph, reached, ignore) do
     literals = MapSet.union(string_literals(graph), js_push_names(graph))
-    route_hooks = MountHooks.route_hooks(Graph.routes(graph))
+    route_hooks = Graph.route_hooks(graph)
 
     for {entry, _kind} <- Graph.live_modules(graph),
         {:ok, set} <- [Handlers.handler_set(entry.name, :handle_event, route_hooks)],

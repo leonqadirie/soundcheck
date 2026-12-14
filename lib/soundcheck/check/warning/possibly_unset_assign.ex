@@ -61,7 +61,7 @@ defmodule Soundcheck.Check.Warning.PossiblyUnsetAssign do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, params) do
-    route_hooks = MountHooks.route_hooks(Graph.routes(graph))
+    route_hooks = Graph.route_hooks(graph)
     assumed = MapSet.new(Keyword.fetch!(params, :assume_set))
 
     for {entry, :view} <- Graph.live_modules(graph),

@@ -12,6 +12,7 @@ defmodule Soundcheck.Analysis.Events do
   alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
+  alias Soundcheck.Graph
   alias Soundcheck.Heex.KeywordAttrs
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template
@@ -47,6 +48,32 @@ defmodule Soundcheck.Analysis.Events do
 
   @type receivers :: Diagnostic.resolved([module()])
 
+  @type site ::
+          {:ok, Template.t(), emitter()}
+          | {:unverifiable, Template.t(), emitter(), Diagnostic.reason()}
+
+  @doc """
+  Streams expanded template emitters in source order. When forwarding
+  fails, keeps the original template and emitter for diagnostics.
+  Needs `:render_index` and `:js_helpers`.
+  """
+  @spec sites(Graph.t()) :: Enumerable.t(site())
+  def sites(%Graph{} = graph) do
+    index = Graph.render_index(graph)
+    helpers = Graph.js_helpers(graph)
+
+    Stream.flat_map(graph.templates, fn template ->
+      Stream.flat_map(emitters(template, helpers), &expanded_sites(template, &1, index))
+    end)
+  end
+
+  defp expanded_sites(template, emitter, index) do
+    Enum.map(expand(template, emitter, index), fn
+      {:ok, _template, _emitter} = site -> site
+      {:unverifiable, reason} -> {:unverifiable, template, emitter, reason}
+    end)
+  end
+
   @doc """
   Returns the event emitters in `template`: its elements' in source order,
   then those of keyword attributes (`link(..., phx_click: "x")`, see
@@ -66,8 +93,8 @@ defmodule Soundcheck.Analysis.Events do
   `JS.toggle/2`. A template expression calling one emits no server event.
   Arities include those that default arguments allow.
   """
-  @spec js_helpers(Soundcheck.Graph.t()) :: MapSet.t({atom(), arity()})
-  def js_helpers(%Soundcheck.Graph{modules: modules}) do
+  @spec js_helpers(Graph.t()) :: MapSet.t({atom(), arity()})
+  def js_helpers(%Graph{modules: modules}) do
     for entry <- modules,
         {{name, arity}, clauses} <- entry.functions,
         Enum.all?(clauses, &push_free_js?(&1.body)),

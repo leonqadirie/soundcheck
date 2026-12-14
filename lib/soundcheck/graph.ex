@@ -38,7 +38,7 @@ defmodule Soundcheck.Graph do
           templates_by_owner: %{{module(), atom()} => [Template.t()]},
           templates_by_module: %{module() => [Template.t()]},
           live_modules: [{ModuleIndex.Entry.t(), :view | :component}] | :not_linked,
-          routes: [route()] | :not_linked,
+          routes: %{routes: [route()], hooks: route_hooks()} | :not_linked,
           render_index: render_index() | :not_linked,
           js_helpers: MapSet.t({atom(), arity()}) | :not_linked,
           live_hosts: live_hosts() | :not_linked
@@ -48,6 +48,9 @@ defmodule Soundcheck.Graph do
   # these links, so it names their structs without their types.
   @typedoc "A live route, a `Soundcheck.Beam.Introspect.Route`."
   @type route :: struct()
+
+  @typedoc "A `Soundcheck.Analysis.MountHooks.RouteHooks`."
+  @type route_hooks :: struct()
 
   @typedoc "A `Soundcheck.Analysis.Components.Index`."
   @type render_index :: struct()
@@ -151,7 +154,11 @@ defmodule Soundcheck.Graph do
 
   @doc "Returns the live routes of every router in the graph. Needs `:routes`."
   @spec routes(t()) :: [route()]
-  def routes(%__MODULE__{} = graph), do: linked!(graph, :routes)
+  def routes(%__MODULE__{} = graph), do: linked!(graph, :routes).routes
+
+  @doc "Returns live session mount hooks grouped by LiveView. Needs `:routes`."
+  @spec route_hooks(t()) :: route_hooks()
+  def route_hooks(%__MODULE__{} = graph), do: linked!(graph, :routes).hooks
 
   @doc """
   Returns the render index: component call sites by callee, and the
