@@ -26,6 +26,31 @@ defmodule Soundcheck.GraphTest do
   end
 
   @tag :tmp_dir
+  test "scans a js_path under vendor but skips vendor dirs inside a js_path", %{tmp_dir: tmp_dir} do
+    files = %{
+      "assets/js/app.js" => "export const Hooks = {}\n",
+      "assets/js/vendor/topbar.js" => "export default {}\n",
+      "assets/js/node_modules/lib/index.js" => "export default {}\n",
+      "assets/vendor/hooks/chart.js" => "export default {}\n",
+      "assets/vendor/hooks/vendor/dep.js" => "export default {}\n",
+      "assets/vendor/hooks/charts/vendor/dep.js" => "export default {}\n",
+      "assets/vendor/other.js" => "export default {}\n"
+    }
+
+    for {relative, source} <- files do
+      path = Path.join(tmp_dir, relative)
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, source)
+    end
+
+    js_paths = Enum.map(["assets/js", "assets/vendor/hooks"], &Path.join(tmp_dir, &1))
+    graph = Graph.build([], js_paths: js_paths)
+
+    assert graph.js |> Enum.map(&Path.relative_to(&1.file, tmp_dir)) |> Enum.sort() ==
+             ["assets/js/app.js", "assets/vendor/hooks/chart.js"]
+  end
+
+  @tag :tmp_dir
   test "names an embedded template's owner after its file", %{tmp_dir: tmp_dir} do
     file = Path.join(tmp_dir, "pages.ex")
 

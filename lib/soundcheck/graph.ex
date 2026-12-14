@@ -287,11 +287,23 @@ defmodule Soundcheck.Graph do
     |> parallel_flat_map(&js_file_facts/1)
   end
 
-  defp js_files(path) do
-    path
+  # Skips `node_modules` and `vendor` directories inside `root`, but not the
+  # ones above it, so an explicitly listed root such as
+  # `assets/vendor/hooks` is still scanned.
+  defp js_files(root) do
+    expanded_root = Path.expand(root)
+
+    root
     |> Path.join("**/*.{js,ts,mjs}")
     |> Path.wildcard()
-    |> Enum.reject(&String.contains?(&1, ["/node_modules/", "/vendor/"]))
+    |> Enum.reject(fn file ->
+      file
+      |> Path.expand()
+      |> Path.relative_to(expanded_root)
+      |> Path.dirname()
+      |> Path.split()
+      |> Enum.any?(&(&1 in ["node_modules", "vendor"]))
+    end)
   end
 
   defp js_file_facts(file), do: with_source(file, &Extractor.extract(&1, file: file))
