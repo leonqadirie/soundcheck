@@ -6,6 +6,8 @@
   # MapSet.member?/2 and MapSet.put/2 reproduces both warnings.
   {"lib/soundcheck/analysis/events.ex", :call_without_opaque},
   {"lib/soundcheck/analysis/events.ex", :call_with_opaque},
+  {"lib/soundcheck/analysis/render_reach.ex", :call_without_opaque},
+  {"lib/soundcheck/analysis/render_reach.ex", :call_with_opaque},
   {"lib/soundcheck/js/extractor.ex", :call_without_opaque},
   {"lib/soundcheck/js/extractor.ex", :call_with_opaque},
   {"lib/soundcheck/runner.ex", :call_without_opaque}

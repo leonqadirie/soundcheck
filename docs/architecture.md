@@ -139,6 +139,7 @@ lib/
       stored_link.ex                     # references before link resolution
     analysis/
       events.ex                          # event emitters and their receivers
+      render_reach.ex                    # rendering LiveViews and guards along each path
       handlers.ex                        # callback clauses from compiled modules
       hooks.ex                           # JS hook registry, usages, pushed events
       components.ex                      # call site -> definition

@@ -41,9 +41,9 @@ defmodule Soundcheck.Check.Warning.UnhandledInfoMessage do
       ]
     ]
 
-  alias Soundcheck.Analysis.Events
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Analysis.LiveModules
+  alias Soundcheck.Analysis.RenderReach
   alias Soundcheck.Graph
 
   @impl Soundcheck.Rule
@@ -70,7 +70,7 @@ defmodule Soundcheck.Check.Warning.UnhandledInfoMessage do
   defp receivers(module, :view, _render_index), do: [module]
 
   defp receivers(module, :component, render_index) do
-    case Events.parent_views(module, render_index) do
+    case RenderReach.parent_views(module, render_index) do
       {:ok, parents} -> parents
       {:unverifiable, _reason} -> []
     end
