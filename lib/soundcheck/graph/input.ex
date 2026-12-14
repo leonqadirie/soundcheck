@@ -13,21 +13,23 @@ defmodule Soundcheck.Graph.Input do
 
   @doc """
   The globs of the Elixir sources a graph is built from when nothing
-  names them: `mix soundcheck` without `--path`, and checks that run
-  without the plugin.
+  names them: `mix soundcheck` without `--path` or the plugin's `paths`,
+  and checks that run without the plugin.
   """
   @spec default_globs() :: [String.t()]
   def default_globs, do: @default_globs
 
   @doc """
   Reads and parses, in parallel, every file the `globs` match. Returns the
-  inputs in path order and the paths of the files that do not parse.
+  inputs in path order and the paths of the files that do not parse. A
+  file that several globs match, such as a relative and an absolute one,
+  is read once, under the first path that names it.
   """
   @spec load([String.t()]) :: {[t()], unparsable :: [Path.t()]}
   def load(globs) do
     globs
     |> Enum.flat_map(&Path.wildcard/1)
-    |> Enum.uniq()
+    |> Enum.uniq_by(&Path.expand/1)
     |> Enum.sort()
     |> Task.async_stream(&{&1, parse(&1, File.read!(&1))}, ordered: true, timeout: :infinity)
     |> Enum.reduce({[], []}, fn

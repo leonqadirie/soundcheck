@@ -179,7 +179,8 @@ defmodule Mix.Tasks.SoundcheckTest do
 
       for {params, message} <- [
             {~s(js_paths: ["nope"]), ~s(JavaScript path "nope" has no)},
-            {~s(paths: ["nope/**/*.ex"]), ~s(Elixir path "nope/**/*.ex" matches no files)}
+            {~s(paths: ["nope/**/*.ex"]), ~s(Elixir path "nope/**/*.ex" matches no files)},
+            {~s(paths: []), "the Soundcheck plugin's paths is empty"}
           ] do
         File.write!(config, """
         %{configs: [%{name: "default", plugins: [{Soundcheck, [#{params}]}]}]}
@@ -323,13 +324,14 @@ defmodule Mix.Tasks.SoundcheckTest do
       {0, _output} = run_task(@write)
       in_lib = Baseline.entries(Baseline.default_path())
 
-      # The sources move out of the default lib and assets/js, and a decoy
-      # stays in lib that would add findings if the defaults still applied.
+      # The sources move out of the default lib and assets/js, and decoys
+      # stay in both that would add findings if the defaults still applied.
       File.rename!("lib", "src")
       File.mkdir_p!("lib")
       File.cp!("src/events.ex", "lib/events.ex")
       File.mkdir_p!("assets/vendor")
       File.rename!("assets/js", "assets/vendor/hooks")
+      File.cp_r!("assets/vendor/hooks", "assets/js")
 
       File.write!(".credo.exs", """
       %{configs: [%{name: "default", plugins: [{Soundcheck, [
@@ -348,6 +350,21 @@ defmodule Mix.Tasks.SoundcheckTest do
 
       assert {0, output} = run_task(["--all", "--no-compile"])
       assert output =~ "0 findings"
+
+      # Each option replaces its own setting and leaves the other in place.
+      for {args, dirs} <- [
+            {["--path", "src/events.ex"], ["src/", "assets/vendor/hooks/"]},
+            {["--js-path", "assets/js"], ["src/", "assets/js/"]}
+          ] do
+        {1, output} =
+          run_task(["--all", "--no-compile", "--no-baseline", "--format", "json" | args])
+
+        files =
+          for %{"location" => %{"file" => file}} <- JSON.decode!(output), uniq: true, do: file
+
+        assert Enum.all?(files, &String.starts_with?(&1, dirs))
+        for dir <- dirs, do: assert(Enum.any?(files, &String.starts_with?(&1, dir)))
+      end
     end)
   end
 

@@ -18,12 +18,12 @@ defmodule Mix.Tasks.Soundcheck do
   JavaScript files that cannot be read. It names each skipped file.
 
   A typo must not pass as a clean run, so the task stops with an error when
-  a `--path` glob (or a `paths` entry in the config) matches no file, a
-  `--js-path` directory (or a `js_paths` entry in the config) holds no
-  readable JavaScript, `--only` names no check, an argument is left over
-  (quote `--path` globs so the shell does not expand them), or a
-  `--config-file` or `--config-name` given on the command line does not
-  exist.
+  the config's `paths` is empty, a `--path` glob (or a `paths` entry in the
+  config) matches no file, a `--js-path` directory (or a `js_paths` entry
+  in the config) holds no readable JavaScript, `--only` names no check, an
+  argument is left over (quote `--path` globs so the shell does not expand
+  them), or a `--config-file` or `--config-name` given on the command line
+  does not exist.
 
   Text output on a terminal is coloured, and each check id links to the
   check's documentation. Setting `NO_COLOR` turns both off.
@@ -190,8 +190,16 @@ defmodule Mix.Tasks.Soundcheck do
   end
 
   # A glob or directory that names nothing is most likely a typo, and the
-  # run would pass while checking nothing.
+  # run would pass while checking nothing. An empty `paths` would check no
+  # Elixir; an empty `js_paths` is how a project without hooks opts out.
   defp ensure_matched!(runner_opts) do
+    if runner_opts[:paths] == [],
+      do:
+        Mix.raise(
+          "soundcheck: the Soundcheck plugin's paths is empty; " <>
+            "list your Elixir globs or remove it to use the defaults"
+        )
+
     case Runner.unmatched(runner_opts) do
       [] ->
         :ok

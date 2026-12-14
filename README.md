@@ -169,7 +169,7 @@ On a terminal, the text output is coloured and each check id links to the check'
 
 The task reads check parameters, enabled and disabled checks, and the plugin's `paths` and `js_paths` from `.credo.exs` (see [Sources mix soundcheck analyzes](#sources-mix-soundcheck-analyzes)). It reads Elixir sources from `--path` or `paths`, not from Credo's `files` setting. `--all` and `--only` override check selection while retaining configured parameters. It exits with status 1 if it reports any finding that is not unverifiable, and with status 2 if it skipped a file: an Elixir file that does not parse, or a template or JavaScript file it cannot read. It names each skipped file.
 
-So that a typo cannot pass as a clean run, the task stops with an error when a `--path` glob or configured `paths` entry matches no file, a `--js-path` directory or configured `js_paths` entry holds no readable `.js`, `.ts`, or `.mjs` file, `--only` names no check, an argument is left over (quote `--path` globs so the shell does not expand them), or a `--config-file` or `--config-name` given on the command line does not exist.
+So that a typo cannot pass as a clean run, the task stops with an error when the configured `paths` is empty, a `--path` glob or configured `paths` entry matches no file, a `--js-path` directory or configured `js_paths` entry holds no readable `.js`, `.ts`, or `.mjs` file, `--only` names no check, an argument is left over (quote `--path` globs so the shell does not expand them), or a `--config-file` or `--config-name` given on the command line does not exist.
 
 ### Command options
 
@@ -303,7 +303,9 @@ Paths are relative to the directory Credo runs in. A project inside a directory 
 plugins: [{Soundcheck, [paths: ["src/**/*.ex"], js_paths: ["assets/js", "assets/vendor/hooks"]]}]
 ```
 
-`--path` and `--js-path` replace these settings for one run. `--write-baseline` refuses both, so a baseline always comes from the full configured scope. Under `mix credo`, `paths` has no effect: Credo's `files` setting decides which Elixir files it loads.
+`js_paths: []` analyzes no JavaScript, for a project without hooks. An empty `paths` stops the run, because it would check no Elixir.
+
+`--path` and `--js-path` each replace their setting for one run. `--write-baseline` refuses both, so a baseline always comes from the full configured scope. Under `mix credo`, `paths` has no effect: Credo's `files` setting decides which Elixir files it loads.
 
 ### Shared check parameters
 

@@ -35,7 +35,7 @@ Only high-confidence checks run by default. Don't guess check names: the checks 
 
 ## Which files are covered
 
-Under `mix credo`, soundcheck leaves test directories out of its analysis (the plugin's `graph_excluded_paths` param) and each check reports nothing in them (the check's `excluded_paths` param). To analyze LiveViews under `test/`, set both to `[]`. `mix soundcheck` uses neither: it analyzes the plugin's `paths` globs (default `lib` and `web`) and `js_paths` directories, or the `--path` and `--js-path` a run names. Set `paths` when the Elixir sources live elsewhere; `--write-baseline` refuses `--path` and `--js-path`.
+Under `mix credo`, soundcheck leaves test directories out of its analysis (the plugin's `graph_excluded_paths` param) and each check reports nothing in them (the check's `excluded_paths` param). To analyze LiveViews under `test/`, set both to `[]`. `mix soundcheck` uses neither: it analyzes the plugin's `paths` globs and `js_paths` directories, or the `--path` and `--js-path` a run names. Without either, it reads `{lib,web}/**/*.ex` and `apps/*/{lib,web}/**/*.ex`, and JavaScript under `assets/js`. Set `paths` when the Elixir sources live elsewhere; `--write-baseline` refuses `--path` and `--js-path`.
 
 ## Reading a finding
 
