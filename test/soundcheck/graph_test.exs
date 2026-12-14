@@ -33,6 +33,7 @@ defmodule Soundcheck.GraphTest do
       "assets/js/node_modules/lib/index.js" => "export default {}\n",
       "assets/vendor/hooks/chart.js" => "export default {}\n",
       "assets/vendor/hooks/vendor/dep.js" => "export default {}\n",
+      "assets/vendor/hooks/charts/vendor/dep.js" => "export default {}\n",
       "assets/vendor/other.js" => "export default {}\n"
     }
 
