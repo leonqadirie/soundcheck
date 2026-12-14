@@ -152,6 +152,13 @@ defmodule Soundcheck.Analysis.HandlersTest do
       end
     end
 
+    test "a cycle that attaches a non-literal stage and reaches an unreadable helper opens every stage for both reasons" do
+      for stage <- [:handle_event, :handle_info, :handle_params] do
+        assert Handlers.attach_hook_reasons(SoundcheckFixtures.CycleMixedLive, stage, hooks()) ==
+                 [:attach_hook, :hook_module_unreadable]
+      end
+    end
+
     test "attach_hook in a live_session on_mount hook opens the set" do
       {:ok, routes} = Introspect.live_routes(SoundcheckFixtures.SessionHookRouter)
 

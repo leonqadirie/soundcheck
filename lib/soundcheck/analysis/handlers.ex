@@ -87,6 +87,29 @@ defmodule Soundcheck.Analysis.Handlers do
           }
   end
 
+  defmodule Summary do
+    @moduledoc false
+    # What one function does itself: the stages it attaches hooks to (`:any`
+    # for a stage that is not a literal atom) and the functions it calls or
+    # captures. Cached per module.
+    defstruct stages: MapSet.new(), callees: []
+
+    @type t :: %__MODULE__{
+            stages: MapSet.t(atom()),
+            callees: [{module(), {atom(), arity()}}]
+          }
+  end
+
+  defmodule Reach do
+    @moduledoc false
+    # What a function attaches through every function it reaches: the
+    # union of their stages, and `unreadable?` when the walk reached a
+    # project module without debug info. Cached per function.
+    defstruct stages: MapSet.new(), unreadable?: false
+
+    @type t :: %__MODULE__{stages: MapSet.t(atom()), unreadable?: boolean()}
+  end
+
   @type handler_set :: HandlerSet.t()
 
   @stages %{handle_event: 3, handle_info: 2, handle_async: 3}
@@ -297,7 +320,7 @@ defmodule Soundcheck.Analysis.Handlers do
 
   defp attach_reasons(module, stage) do
     case attached_stages(module) do
-      {:ok, %{stages: stages, unreadable?: unreadable?}} ->
+      {:ok, %Reach{stages: stages, unreadable?: unreadable?}} ->
         attached =
           if MapSet.member?(stages, stage) or MapSet.member?(stages, :any),
             do: [:attach_hook],
@@ -352,7 +375,7 @@ defmodule Soundcheck.Analysis.Handlers do
     walk = %{sums: %{}, next: 0, index: %{}, low: %{}, stack: [], open: %{}, done: %{}}
 
     {result, _walk} =
-      Enum.reduce(starts, {nothing(), walk}, fn function, {result, walk} ->
+      Enum.reduce(starts, {%Reach{}, walk}, fn function, {result, walk} ->
         # The stack is empty here, so the visit closes every component it
         # opens, the start's included.
         {:done, reached, walk} = visit(function, walk)
@@ -378,7 +401,7 @@ defmodule Soundcheck.Analysis.Handlers do
 
     case functions do
       :unreadable ->
-        {:done, %{nothing() | unreadable?: true}, walk}
+        {:done, %Reach{unreadable?: true}, walk}
 
       %{^name_arity => summary} ->
         case Once.fetch(reached_key(function)) do
@@ -387,11 +410,11 @@ defmodule Soundcheck.Analysis.Handlers do
         end
 
       _not_followed ->
-        {:done, nothing(), walk}
+        {:done, %Reach{}, walk}
     end
   end
 
-  defp connect(function, summary, walk) do
+  defp connect(function, %Summary{} = summary, walk) do
     index = walk.next
 
     walk = %{
@@ -400,7 +423,7 @@ defmodule Soundcheck.Analysis.Handlers do
         index: Map.put(walk.index, function, index),
         low: Map.put(walk.low, function, index),
         stack: [function | walk.stack],
-        open: Map.put(walk.open, function, %{nothing() | stages: summary.stages})
+        open: Map.put(walk.open, function, %Reach{stages: summary.stages})
     }
 
     walk =
@@ -424,7 +447,7 @@ defmodule Soundcheck.Analysis.Handlers do
   defp close(function, walk) do
     {above, [^function | stack]} = Enum.split_while(walk.stack, &(&1 != function))
     members = [function | above]
-    result = Enum.reduce(members, nothing(), &merge(&2, Map.fetch!(walk.open, &1)))
+    result = Enum.reduce(members, %Reach{}, &merge(&2, Map.fetch!(walk.open, &1)))
     for member <- members, do: Once.put(reached_key(member), result)
 
     walk = %{
@@ -439,10 +462,8 @@ defmodule Soundcheck.Analysis.Handlers do
 
   defp reached_key(function), do: {__MODULE__, :reached, function}
 
-  defp nothing, do: %{stages: MapSet.new(), unreadable?: false}
-
-  defp merge(left, right) do
-    %{
+  defp merge(%Reach{} = left, %Reach{} = right) do
+    %Reach{
       stages: MapSet.union(left.stages, right.stages),
       unreadable?: left.unreadable? or right.unreadable?
     }
@@ -466,7 +487,7 @@ defmodule Soundcheck.Analysis.Handlers do
     end
   end
 
-  # `%{{name, arity} => %{stages: MapSet, callees: [{module, {name, arity}}]}}`
+  # `%{{name, arity} => Summary.t()}`
   defp function_summaries(module) do
     Once.run({__MODULE__, :function_summaries, module}, fn ->
       with {:ok, %DebugInfo.Info{definitions: definitions}} <- DebugInfo.definitions(module) do
@@ -479,9 +500,7 @@ defmodule Soundcheck.Analysis.Handlers do
   end
 
   defp summarize(clauses, module) do
-    empty = %{stages: MapSet.new(), callees: []}
-
-    Enum.reduce(clauses, empty, fn {_meta, _args, _guards, body}, summary ->
+    Enum.reduce(clauses, %Summary{}, fn {_meta, _args, _guards, body}, summary ->
       {_body, summary} = Macro.prewalk(body, summary, &collect(&1, &2, module))
       summary
     end)
