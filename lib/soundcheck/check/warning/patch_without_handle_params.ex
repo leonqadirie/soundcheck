@@ -45,7 +45,7 @@ defmodule Soundcheck.Check.Warning.PatchWithoutHandleParams do
       """
     ]
 
-  alias Soundcheck.Analysis.Handlers
+  alias Soundcheck.Analysis.AttachHooks
   alias Soundcheck.Analysis.Navigation
   alias Soundcheck.Analysis.Routes
   alias Soundcheck.Beam.Introspect
@@ -112,7 +112,7 @@ defmodule Soundcheck.Check.Warning.PatchWithoutHandleParams do
   # A `handle_params` hook that halts keeps LiveView from calling the
   # callback, so the patch may be valid without one.
   defp hook_resolution(modules, route_hooks) do
-    case Enum.flat_map(modules, &Handlers.attach_hook_reasons(&1, :handle_params, route_hooks)) do
+    case Enum.flat_map(modules, &AttachHooks.reasons(&1, :handle_params, route_hooks)) do
       [] -> :resolved
       [reason | _] -> {:unverifiable, reason}
     end
