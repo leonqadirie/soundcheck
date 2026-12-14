@@ -6,7 +6,14 @@
     application: "Soundcheck.Application",
     cache: ["Soundcheck.Cache", "Soundcheck.Once"],
     orchestration: ["Soundcheck.Credo.*", "Soundcheck.Check", "Soundcheck.Rule"],
-    graph: ["Soundcheck.Graph", "Soundcheck.Graph.Input", "Soundcheck.Graph.StoredLink"],
+    graph: [
+      "Soundcheck.Graph",
+      "Soundcheck.Graph.Input",
+      "Soundcheck.Graph.JS",
+      "Soundcheck.Graph.Load",
+      "Soundcheck.Graph.StoredLink",
+      "Soundcheck.Graph.Templates"
+    ],
     linker: ["Soundcheck.Graph.Link", "Soundcheck.Graph.Current"],
     runner: ["Soundcheck.Runner", "Soundcheck.Runner.*"],
     output: "Soundcheck.Output.*",
@@ -55,7 +62,7 @@
          "List.to_atom",
          ":erlang.binary_to_atom",
          ":erlang.list_to_atom"
-       ], except: ["Soundcheck.Graph"]},
+       ], except: ["Soundcheck.Graph.Templates"]},
       # Route link construction through Graph.Link so checks never read
       # stored identifiers in place of graph entries.
       {"Soundcheck.*", ["Soundcheck.Graph.Link.compute", "Soundcheck.Graph.Link.resolve"],
@@ -98,7 +105,7 @@
       # Reach can attribute functions after a nested `defmodule` to that
       # module. Include Facts, Entry and Sigil alongside their parents.
       {"Soundcheck.Heex.Parser",
-       ["Soundcheck.Elixir.Sigils", "Soundcheck.Elixir.Sigils.*", "Soundcheck.Graph"]},
+       ["Soundcheck.Elixir.Sigils", "Soundcheck.Elixir.Sigils.*", "Soundcheck.Graph.Templates"]},
       {"Soundcheck.Heex.OffsetMap",
        [
          "Soundcheck.Heex.Parser",

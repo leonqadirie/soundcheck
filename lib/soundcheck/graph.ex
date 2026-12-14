@@ -6,8 +6,10 @@ defmodule Soundcheck.Graph do
 
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Graph.Input
+  alias Soundcheck.Graph.JS
+  alias Soundcheck.Graph.Load
   alias Soundcheck.Graph.StoredLink
-  alias Soundcheck.Heex.Parser
+  alias Soundcheck.Graph.Templates
   alias Soundcheck.Heex.Template
   alias Soundcheck.JS.Extractor
 
@@ -99,12 +101,12 @@ defmodule Soundcheck.Graph do
 
     modules =
       inputs
-      |> parallel_map(&ModuleIndex.modules(&1.ast, &1.source, &1.file))
+      |> Load.parallel_map(&ModuleIndex.modules(&1.ast, &1.source, &1.file))
       |> Enum.concat()
 
-    {heex, unreadable_heex} = heex_templates(modules)
+    {heex, unreadable_heex} = Templates.load(modules)
     templates = Enum.flat_map(modules, & &1.templates) ++ heex
-    {js, unreadable_js} = js_facts(Keyword.fetch!(opts, :js_paths))
+    {js, unreadable_js} = JS.load(Keyword.fetch!(opts, :js_paths))
 
     %__MODULE__{
       modules: modules,
@@ -201,135 +203,4 @@ defmodule Soundcheck.Graph do
   @spec templates_of(t(), module()) :: [Template.t()]
   def templates_of(%__MODULE__{templates_by_module: templates}, module),
     do: Map.get(templates, module, [])
-
-  # Phoenix resolves `embed_templates` roots relative to the caller. A
-  # LiveView without `render/1` can instead use a colocated template named
-  # after the last segment of its module.
-
-  # Two modules can embed one file, and each renders it against its own
-  # assigns and handlers. The graph parses the file once and keeps one
-  # template per distinct owner, in the order the modules list the file.
-  defp heex_templates(modules) do
-    listings = modules |> Enum.flat_map(&heex_files/1) |> Enum.uniq()
-
-    owners =
-      Enum.group_by(listings, fn {file, _owner} -> file end, fn {_file, owner} -> owner end)
-
-    listings
-    |> Enum.map(fn {file, _owner} -> file end)
-    |> Enum.uniq()
-    |> parallel_map(fn file ->
-      with_source(file, fn source ->
-        template = Parser.parse(source, file: file)
-        Enum.map(owners[file], &%{template | owner: &1})
-      end)
-    end)
-    |> split_unreadable()
-  end
-
-  defp heex_files(%ModuleIndex.Entry{name: nil}), do: []
-
-  defp heex_files(%ModuleIndex.Entry{} = module) do
-    dir = Path.dirname(module.file)
-
-    embedded =
-      for %ModuleIndex.EmbedTemplates{pattern: pattern, root: root, suffix: suffix} <-
-            module.embed_templates,
-          file <- Path.wildcard(Path.join(embed_root(dir, root), pattern <> ".heex")),
-          do: {file, {module.name, function_name(file, suffix)}}
-
-    embedded ++ colocated(module, dir)
-  end
-
-  # Keep template paths relative when the owning module's path is relative.
-  defp embed_root(dir, nil), do: dir
-
-  defp embed_root(dir, root) do
-    expanded = Path.expand(root, dir)
-    if Path.type(dir) == :absolute, do: expanded, else: Path.relative_to_cwd(expanded)
-  end
-
-  defp colocated(%ModuleIndex.Entry{kind: :live_view} = module, dir) do
-    name = colocated_filename(module.name)
-
-    # Listing the directory keeps a broken symlink, which `File.regular?/1`
-    # would drop, so the build reports it as unreadable.
-    with false <- Map.has_key?(module.functions, {:render, 1}),
-         {:ok, names} <- File.ls(dir),
-         true <- name in names do
-      [{Path.join(dir, name), {module.name, :render}}]
-    else
-      _absent -> []
-    end
-  end
-
-  defp colocated(_module, _dir), do: []
-
-  defp colocated_filename(module_name) do
-    [last | _] = module_name |> Module.split() |> Enum.reverse()
-    Macro.underscore(last) <> ".html.heex"
-  end
-
-  # Match the function name `embed_templates/2` creates at compile time.
-  # Each file and suffix pair contributes at most one atom.
-  defp function_name(file, suffix) do
-    name = file |> Path.basename() |> Path.rootname() |> Path.rootname()
-    # reach:disable-next-line unsafe_atom_creation
-    String.to_atom(name <> suffix)
-  end
-
-  # Overlapping roots can list the same file twice. Keep its first path.
-  defp js_facts(paths) do
-    paths
-    |> Enum.flat_map(&js_files/1)
-    |> Enum.uniq_by(&Path.expand/1)
-    |> parallel_map(&js_file_facts/1)
-    |> split_unreadable()
-  end
-
-  @doc """
-  Lists the JavaScript sources under `root` that a graph reads. Skips
-  `node_modules` and `vendor` directories inside `root`, but not the ones
-  above it, so an explicitly listed root such as `assets/vendor/hooks` is
-  still scanned.
-  """
-  @spec js_files(Path.t()) :: [Path.t()]
-  def js_files(root) do
-    expanded_root = Path.expand(root)
-
-    root
-    |> Path.join("**/*.{js,ts,mjs}")
-    |> Path.wildcard()
-    |> Enum.reject(fn file ->
-      file
-      |> Path.expand()
-      |> Path.relative_to(expanded_root)
-      |> Path.dirname()
-      |> Path.split()
-      |> Enum.any?(&(&1 in ["node_modules", "vendor"]))
-    end)
-  end
-
-  defp js_file_facts(file), do: with_source(file, &[Extractor.extract(&1, file: file)])
-
-  # Record unreadable paths and keep building so the task can report every
-  # skipped file.
-  defp with_source(file, fun) do
-    case File.read(file) do
-      {:ok, source} -> {:ok, fun.(source)}
-      {:error, _reason} -> {:unreadable, file}
-    end
-  end
-
-  defp split_unreadable(results) do
-    read = for {:ok, items} <- results, item <- items, do: item
-    unreadable = for {:unreadable, file} <- results, do: file
-    {read, unreadable}
-  end
-
-  defp parallel_map(items, fun) do
-    items
-    |> Task.async_stream(fun, ordered: true, timeout: :infinity)
-    |> Enum.map(fn {:ok, result} -> result end)
-  end
 end
