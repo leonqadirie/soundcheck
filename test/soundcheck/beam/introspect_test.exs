@@ -36,6 +36,19 @@ defmodule Soundcheck.Beam.IntrospectTest do
       assert attrs |> Enum.map(& &1.name) |> Enum.sort() == [:icon, :title]
     end
 
+    test "rejects an improper attrs list" do
+      attrs = [%{name: :title, opts: []} | nil]
+      components = Macro.escape(%{card: %{kind: :def, line: 1, attrs: attrs, slots: []}})
+
+      Module.create(
+        __MODULE__.ImproperAttrs,
+        quote(do: def(__components__, do: unquote(components))),
+        __ENV__
+      )
+
+      assert {:error, :unexpected_shape} = Introspect.components(__MODULE__.ImproperAttrs)
+    end
+
     test "rejects attrs without a name or keyword opts" do
       for attr <- [%{}, %{name: :title, opts: nil}, %{name: "title", opts: []}] do
         module = Module.concat(__MODULE__, "Attr#{System.unique_integer([:positive])}")

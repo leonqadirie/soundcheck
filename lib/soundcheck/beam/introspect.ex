@@ -264,11 +264,15 @@ defmodule Soundcheck.Beam.Introspect do
   defp mount_hooks(_hooks), do: {:error, :unexpected_shape}
 
   defp component?({name, %{kind: kind, attrs: attrs, slots: slots}})
-       when is_atom(name) and kind in [:def, :defp] and is_list(attrs) and is_list(slots),
-       do: Enum.all?(attrs, &attr?/1)
+       when is_atom(name) and kind in [:def, :defp] and is_list(slots), do: attrs?(attrs)
 
   defp component?(_entry), do: false
 
-  defp attr?(%{name: name, opts: opts}) when is_atom(name), do: Keyword.keyword?(opts)
-  defp attr?(_attr), do: false
+  # Walks the list itself: `Enum` raises on an improper list.
+  defp attrs?([]), do: true
+
+  defp attrs?([%{name: name, opts: opts} | rest]) when is_atom(name),
+    do: Keyword.keyword?(opts) and attrs?(rest)
+
+  defp attrs?(_attrs), do: false
 end
