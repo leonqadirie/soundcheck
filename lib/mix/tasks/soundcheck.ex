@@ -13,9 +13,9 @@ defmodule Mix.Tasks.Soundcheck do
 
   The task compiles the project first, because semantic checks read
   compiled modules. It exits with status 1 when it reports any finding that
-  is not unverifiable, and with status 2 when it skipped Elixir files that
-  do not parse, since those files went unchecked. Template and JavaScript
-  files that cannot be read are reported as warnings.
+  is not unverifiable, and with status 2 when it skipped files, since those
+  went unchecked: Elixir files that do not parse, and template and
+  JavaScript files that cannot be read. It names each skipped file.
 
   A typo must not pass as a clean run, so the task stops with an error when
   a `--path` glob matches no file, a `--js-path` directory (or a `js_paths`
@@ -193,12 +193,12 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
-  # 2 when Elixir files went unchecked because they do not parse, so CI
-  # can tell an incomplete run from one with findings; else 1 for a
-  # finding that is not unverifiable.
+  # 2 when files went unchecked because they do not parse or cannot be
+  # read, so CI can tell an incomplete run from one with findings; else 1
+  # for a finding that is not unverifiable.
   defp exit_status(result) do
     cond do
-      result.unparsable != [] -> 2
+      result.unparsable != [] or result.unreadable != [] -> 2
       Enum.any?(result.diagnostics, &(not Diagnostic.unverifiable?(&1))) -> 1
       true -> 0
     end

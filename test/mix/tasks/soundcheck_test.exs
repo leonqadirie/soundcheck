@@ -201,7 +201,7 @@ defmodule Mix.Tasks.SoundcheckTest do
     end
 
     @tag :tmp_dir
-    test "warns about a broken colocated template and keeps the baseline",
+    test "exits 2 on a broken colocated template and keeps the baseline",
          %{tmp_dir: tmp_dir} do
       in_project(tmp_dir, fn ->
         {0, _output} = run_task(@write)
@@ -217,12 +217,13 @@ defmodule Mix.Tasks.SoundcheckTest do
         assert_raise Mix.Error, ~r/fix the skipped files/, fn -> run_task(@write) end
         assert_received {:mix_shell, :error, ["soundcheck: skipped " <> warning]}
         assert warning =~ "page_live.html.heex: it cannot be read"
+        assert {2, _output} = run_task(["--all", "--no-compile"])
         assert File.read!(Baseline.default_path()) == recorded
       end)
     end
 
     @tag :tmp_dir
-    test "warns about an unreadable JavaScript file",
+    test "exits 2 when a JavaScript file cannot be read, even without findings",
          %{tmp_dir: tmp_dir} do
       js_dir = Path.join(tmp_dir, "js")
       File.cp_r!(@js_dir, js_dir)
@@ -230,7 +231,8 @@ defmodule Mix.Tasks.SoundcheckTest do
       File.mkdir_p!(Path.join(js_dir, "unreadable.js"))
       args = @fixture_args -- ["--js-path", @js_dir]
 
-      assert {0, _output} = run_task(["--only", "SC104", "--js-path", js_dir | args])
+      assert {2, output} = run_task(["--only", "SC104", "--js-path", js_dir | args])
+      assert output =~ "0 findings"
       assert_received {:mix_shell, :error, ["soundcheck: skipped " <> warning]}
       assert warning =~ "unreadable.js: it cannot be read"
     end

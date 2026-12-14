@@ -167,7 +167,7 @@ SC101 warning: `phx-click="add-trak"` has no matching `handle_event/3` clause in
 
 On a terminal, the text output is coloured and each check id links to the check's documentation. Output written with `--output` or piped to another program is plain, as is any run with `NO_COLOR` set. `--color` and `--no-color` override all of these, for example to colour a CI log.
 
-The task reads check parameters, enabled and disabled checks, and the plugin's `js_paths` from `.credo.exs`. It reads Elixir sources from `--path`, not from Credo's `files` setting. `--all` and `--only` override check selection while retaining configured parameters. It exits with status 1 if it reports any finding that is not unverifiable, and with status 2 if it skipped an Elixir file that does not parse. Template and JavaScript files it cannot read print a warning.
+The task reads check parameters, enabled and disabled checks, and the plugin's `js_paths` from `.credo.exs`. It reads Elixir sources from `--path`, not from Credo's `files` setting. `--all` and `--only` override check selection while retaining configured parameters. It exits with status 1 if it reports any finding that is not unverifiable, and with status 2 if it skipped a file: an Elixir file that does not parse, or a template or JavaScript file it cannot read. It names each skipped file.
 
 So that a typo cannot pass as a clean run, the task stops with an error when a `--path` glob matches no file, a `--js-path` directory or configured `js_paths` entry holds no readable `.js`, `.ts`, or `.mjs` file, `--only` names no check, an argument is left over (quote `--path` globs so the shell does not expand them), or a `--config-file` or `--config-name` given on the command line does not exist.
 
