@@ -156,7 +156,7 @@ defmodule Mix.Tasks.SoundcheckTest do
       File.mkdir_p!(Path.join(js_dir, "fake.js"))
 
       for {args, message} <- [
-            {["--path", "nope/**/*.ex"], ~s(--path "nope/**/*.ex" matches no files)},
+            {["--path", "nope/**/*.ex"], ~s(Elixir path "nope/**/*.ex" matches no files)},
             {["--js-path", "nope"], ~s(JavaScript path "nope" has no)},
             {["--js-path", js_dir], "has no .js, .ts, or .mjs files"},
             {["--config-file", "nope.exs"], ~s(config file "nope.exs" does not exist)},
@@ -174,15 +174,21 @@ defmodule Mix.Tasks.SoundcheckTest do
     end
 
     @tag :tmp_dir
-    test "stops when the config's js_paths hold no JavaScript", %{tmp_dir: tmp_dir} do
+    test "stops when the config's paths or js_paths match nothing", %{tmp_dir: tmp_dir} do
       config = Path.join(tmp_dir, "credo.exs")
 
-      File.write!(config, """
-      %{configs: [%{name: "default", plugins: [{Soundcheck, [js_paths: ["nope"]]}]}]}
-      """)
+      for {params, message} <- [
+            {~s(js_paths: ["nope"]), ~s(JavaScript path "nope" has no)},
+            {~s(paths: ["nope/**/*.ex"]), ~s(Elixir path "nope/**/*.ex" matches no files)},
+            {~s(paths: []), "the Soundcheck plugin's paths is empty"}
+          ] do
+        File.write!(config, """
+        %{configs: [%{name: "default", plugins: [{Soundcheck, [#{params}]}]}]}
+        """)
 
-      assert_raise Mix.Error, ~r/JavaScript path "nope" has no/, fn ->
-        run_task(["--config-file", config | @fixture_args -- ["--js-path", @js_dir]])
+        assert_raise Mix.Error, Regex.compile!(Regex.escape(message)), fn ->
+          run_task(["--config-file", config, "--no-compile"])
+        end
       end
     end
 
@@ -293,15 +299,72 @@ defmodule Mix.Tasks.SoundcheckTest do
       # A run over lib/connected.ex alone misses the template in
       # lib/events.ex that uses the Chart and InfiniteScroll hooks, so it
       # would record both as unused. A --path naming every file looks the same
-      # to the task, so it is refused too.
-      for paths <- [["lib/connected.ex"], ["lib/events.ex", "lib/connected.ex"]] do
-        args = @write ++ Enum.flat_map(paths, &["--path", &1])
-        assert_raise Mix.Error, ~r/remove --path/, fn -> run_task(args) end
+      # to the task, so it is refused too, and so is --js-path.
+      for args <- [
+            ["--path", "lib/connected.ex"],
+            ["--path", "lib/events.ex", "--path", "lib/connected.ex"],
+            ["--js-path", "assets/js"]
+          ] do
+        assert_raise Mix.Error, ~r/remove --path and --js-path/, fn ->
+          run_task(@write ++ args)
+        end
+
         assert File.read!(Baseline.default_path()) == seeded
       end
 
       {0, _output} = run_task(@write)
       assert File.read!(Baseline.default_path()) == recorded
+    end)
+  end
+
+  @tag :tmp_dir
+  test "configured paths and js_paths replace the defaults, also for --write-baseline",
+       %{tmp_dir: tmp_dir} do
+    in_project(tmp_dir, fn ->
+      {0, _output} = run_task(@write)
+      in_lib = Baseline.entries(Baseline.default_path())
+
+      # The sources move out of the default lib and assets/js, and decoys
+      # stay in both that would add findings if the defaults still applied.
+      File.rename!("lib", "src")
+      File.mkdir_p!("lib")
+      File.cp!("src/events.ex", "lib/events.ex")
+      File.mkdir_p!("assets/vendor")
+      File.rename!("assets/js", "assets/vendor/hooks")
+      File.cp_r!("assets/vendor/hooks", "assets/js")
+
+      File.write!(".credo.exs", """
+      %{configs: [%{name: "default", plugins: [{Soundcheck, [
+        paths: ["src/**/*.ex"], js_paths: ["assets/vendor/hooks"]
+      ]}]}]}
+      """)
+
+      {0, _output} = run_task(@write)
+      in_src = Baseline.entries(Baseline.default_path())
+
+      assert in_src != []
+      assert Enum.map(in_src, &elem(&1, 0)) == Enum.map(in_lib, &elem(&1, 0))
+
+      for {_id, file, _fingerprint} <- in_src,
+          do: assert(String.starts_with?(file, ["src/", "assets/vendor/hooks/"]))
+
+      assert {0, output} = run_task(["--all", "--no-compile"])
+      assert output =~ "0 findings"
+
+      # Each option replaces its own setting and leaves the other in place.
+      for {args, dirs} <- [
+            {["--path", "src/events.ex"], ["src/", "assets/vendor/hooks/"]},
+            {["--js-path", "assets/js"], ["src/", "assets/js/"]}
+          ] do
+        {1, output} =
+          run_task(["--all", "--no-compile", "--no-baseline", "--format", "json" | args])
+
+        files =
+          for %{"location" => %{"file" => file}} <- JSON.decode!(output), uniq: true, do: file
+
+        assert Enum.all?(files, &String.starts_with?(&1, dirs))
+        for dir <- dirs, do: assert(Enum.any?(files, &String.starts_with?(&1, dir)))
+      end
     end)
   end
 

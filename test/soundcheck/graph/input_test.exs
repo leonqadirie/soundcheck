@@ -44,12 +44,14 @@ defmodule Soundcheck.Graph.InputTest do
 
   describe "load/1" do
     @tag :tmp_dir
-    test "reports the files that do not parse and reads a file two globs match once",
+    test "reports the files that do not parse and reads a file several globs match once",
          %{tmp_dir: tmp_dir} do
       write(tmp_dir, [{"lib/a.ex", @module}, {"lib/broken.ex", "defmodule A do"}])
 
       {inputs, unparsable} =
-        File.cd!(tmp_dir, fn -> Input.load(["lib/**/*.ex", "lib/a.ex"]) end)
+        File.cd!(tmp_dir, fn ->
+          Input.load(["lib/**/*.ex", "lib/a.ex", Path.expand("lib/a.ex")])
+        end)
 
       assert [%Input{file: "lib/a.ex", source: @module}] = inputs
       assert unparsable == ["lib/broken.ex"]
