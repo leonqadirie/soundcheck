@@ -25,6 +25,9 @@ defmodule Soundcheck do
 
     * `js_paths` - directories scanned for `.js`, `.ts`, and `.mjs` hook
       sources (default `["assets/js"]`).
+    * `paths` - globs of the Elixir sources `mix soundcheck` analyzes
+      (default `["{lib,web}/**/*.ex", "apps/*/{lib,web}/**/*.ex"]`). Under
+      `mix credo`, Credo's `files` setting decides instead.
     * `graph_excluded_paths` - Elixir files Credo loaded that soundcheck
       leaves out of its analysis (default `[~r"/test/", "test"]`, the
       test directories). A file left out gets no findings and influences

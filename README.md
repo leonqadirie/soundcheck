@@ -167,9 +167,9 @@ SC101 warning: `phx-click="add-trak"` has no matching `handle_event/3` clause in
 
 On a terminal, the text output is coloured and each check id links to the check's documentation. Output written with `--output` or piped to another program is plain, as is any run with `NO_COLOR` set. `--color` and `--no-color` override all of these, for example to colour a CI log.
 
-The task reads check parameters, enabled and disabled checks, and the plugin's `js_paths` from `.credo.exs`. It reads Elixir sources from `--path`, not from Credo's `files` setting. `--all` and `--only` override check selection while retaining configured parameters. It exits with status 1 if it reports any finding that is not unverifiable, and with status 2 if it skipped a file: an Elixir file that does not parse, or a template or JavaScript file it cannot read. It names each skipped file.
+The task reads check parameters, enabled and disabled checks, and the plugin's `paths` and `js_paths` from `.credo.exs` (see [Sources mix soundcheck analyzes](#sources-mix-soundcheck-analyzes)). It reads Elixir sources from `--path` or `paths`, not from Credo's `files` setting. `--all` and `--only` override check selection while retaining configured parameters. It exits with status 1 if it reports any finding that is not unverifiable, and with status 2 if it skipped a file: an Elixir file that does not parse, or a template or JavaScript file it cannot read. It names each skipped file.
 
-So that a typo cannot pass as a clean run, the task stops with an error when a `--path` glob matches no file, a `--js-path` directory or configured `js_paths` entry holds no readable `.js`, `.ts`, or `.mjs` file, `--only` names no check, an argument is left over (quote `--path` globs so the shell does not expand them), or a `--config-file` or `--config-name` given on the command line does not exist.
+So that a typo cannot pass as a clean run, the task stops with an error when a `--path` glob or configured `paths` entry matches no file, a `--js-path` directory or configured `js_paths` entry holds no readable `.js`, `.ts`, or `.mjs` file, `--only` names no check, an argument is left over (quote `--path` globs so the shell does not expand them), or a `--config-file` or `--config-name` given on the command line does not exist.
 
 ### Command options
 
@@ -181,14 +181,14 @@ So that a typo cannot pass as a clean run, the task stops with an error when a `
 | `--format text\|json\|sarif` | Output format; defaults to `text` |
 | `--output FILE` | Write output to a file instead of standard output |
 | `--color`, `--no-color` | Style the text output or leave it plain; defaults to styling on a terminal unless `NO_COLOR` is set or `--output` names a file |
-| `--path GLOB` | Elixir source glob; repeatable; defaults to `{lib,web}/**/*.ex` and `apps/*/{lib,web}/**/*.ex` |
-| `--js-path DIR` | JavaScript source directory; repeatable; overrides configured `js_paths` |
+| `--path GLOB` | Elixir source glob; repeatable; overrides configured `paths`, which default to `{lib,web}/**/*.ex` and `apps/*/{lib,web}/**/*.ex` |
+| `--js-path DIR` | JavaScript source directory; repeatable; overrides configured `js_paths`, which default to `assets/js` |
 | `--config-file FILE` | Credo configuration file; defaults to `.credo.exs` |
 | `--config-name NAME` | Named Credo configuration; defaults to `default` |
 | `--no-compile` | Use the existing build without recompiling |
 | `--baseline FILE` | Use a specific baseline file |
 | `--no-baseline` | Report findings even if they are in the baseline |
-| `--write-baseline` | Record current findings in the baseline and exit with status 0; analyzes the default Elixir globs and refuses `--path`; abort without writing when a file does not parse or cannot be read |
+| `--write-baseline` | Record current findings in the baseline and exit with status 0; analyzes the configured `paths` and `js_paths` and refuses `--path` and `--js-path`; abort without writing when a file does not parse or cannot be read |
 
 ## Configuration
 
@@ -293,7 +293,17 @@ plugins: [{Soundcheck, [graph_excluded_paths: [~r"/test/", "test", "lib/my_app_w
 
 Paths are relative to the directory Credo runs in. A project inside a directory named `test`, analyzed from above it, must override both parameters.
 
-`mix soundcheck` uses neither parameter: it analyzes the globs `--path` names and reports every finding in them.
+`mix soundcheck` uses neither parameter: it analyzes the files below and reports every finding in them.
+
+### Sources mix soundcheck analyzes
+
+`mix soundcheck` does not read Credo's `files` setting. It analyzes the Elixir files that match `{lib,web}/**/*.ex` and `apps/*/{lib,web}/**/*.ex`, and the JavaScript under `assets/js`. If your sources live elsewhere, set the plugin's `paths` (Elixir globs) and `js_paths` (JavaScript directories). Each replaces its default for every run, so list every location:
+
+```elixir
+plugins: [{Soundcheck, [paths: ["src/**/*.ex"], js_paths: ["assets/js", "assets/vendor/hooks"]]}]
+```
+
+`--path` and `--js-path` replace these settings for one run. `--write-baseline` refuses both, so a baseline always comes from the full configured scope. Under `mix credo`, `paths` has no effect: Credo's `files` setting decides which Elixir files it loads.
 
 ### Shared check parameters
 
@@ -370,7 +380,7 @@ mix soundcheck --all --write-baseline
 
 Commit the generated `.soundcheck_baseline.exs`. Both `mix credo` and `mix soundcheck` use it automatically.
 
-Baseline fingerprints use the rule, file, and message, so moving a finding to another line does not make it new. Changing the finding itself does. Run the baseline command again after fixing findings to remove resolved entries. A run narrowed with `--only` preserves the entries of the other checks. The command analyzes the default Elixir globs and refuses `--path`: checks read across files, so a run over part of the project reports different findings for the files it covers, and for the templates and JavaScript they share. The command writes nothing while a source file does not parse or cannot be read, because a partial analysis would drop entries that still apply.
+Baseline fingerprints use the rule, file, and message, so moving a finding to another line does not make it new. Changing the finding itself does. Run the baseline command again after fixing findings to remove resolved entries. A run narrowed with `--only` preserves the entries of the other checks. The command analyzes the configured `paths` and `js_paths` (see [Sources mix soundcheck analyzes](#sources-mix-soundcheck-analyzes)) and refuses `--path` and `--js-path`: checks read across files, so a run over part of the project reports different findings for the files it covers, and for the templates and JavaScript they share. The command writes nothing while a source file does not parse or cannot be read, because a partial analysis would drop entries that still apply.
 
 Use `mix soundcheck --no-baseline` to see all findings, or `--baseline FILE` to use a different baseline file.
 

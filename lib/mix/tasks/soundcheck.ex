@@ -18,11 +18,12 @@ defmodule Mix.Tasks.Soundcheck do
   JavaScript files that cannot be read. It names each skipped file.
 
   A typo must not pass as a clean run, so the task stops with an error when
-  a `--path` glob matches no file, a `--js-path` directory (or a `js_paths`
-  entry in the config) holds no readable JavaScript, `--only` names no
-  check, an argument is left over (quote `--path` globs so the shell does
-  not expand them), or a `--config-file` or
-  `--config-name` given on the command line does not exist.
+  a `--path` glob (or a `paths` entry in the config) matches no file, a
+  `--js-path` directory (or a `js_paths` entry in the config) holds no
+  readable JavaScript, `--only` names no check, an argument is left over
+  (quote `--path` globs so the shell does not expand them), or a
+  `--config-file` or `--config-name` given on the command line does not
+  exist.
 
   Text output on a terminal is coloured, and each check id links to the
   check's documentation. Setting `NO_COLOR` turns both off.
@@ -38,9 +39,11 @@ defmodule Mix.Tasks.Soundcheck do
     * `--all` - run every check, not only the default ones
     * `--only` - comma-separated check ids to run, such as `SC101,SC1002`
     * `--strict` - also report unverifiable findings
-    * `--path` - a glob of Elixir sources, repeatable (default: `lib` and
-      `web`, also under `apps/*` in an umbrella)
-    * `--js-path` - a JavaScript directory, repeatable (default `assets/js`)
+    * `--path` - a glob of Elixir sources, repeatable (default: the
+      plugin's `paths`, else `lib` and `web`, also under `apps/*` in an
+      umbrella)
+    * `--js-path` - a JavaScript directory, repeatable (default: the
+      plugin's `js_paths`, else `assets/js`)
     * `--no-compile` - do not compile; load the existing build as it is
     * `--config-file` - the Credo config to read (default `.credo.exs`)
     * `--config-name` - the config within it (default `default`)
@@ -49,16 +52,21 @@ defmodule Mix.Tasks.Soundcheck do
     * `--no-baseline` - report every finding
     * `--write-baseline` - record the current findings in the baseline file
       and exit 0. Entries of checks that did not run stay in the file. It
-      analyzes the default Elixir globs and cannot be combined with
-      `--path`, because a run over part of the project reports different
-      findings for the files it covers. It refuses to write when any file
-      did not parse or could not be read.
+      analyzes the scope `.credo.exs` configures and cannot be combined
+      with `--path` or `--js-path`, because a run over part of the project
+      reports different findings for the files it covers. It refuses to
+      write when any file did not parse or could not be read.
 
   Checks run with the parameters `.credo.exs` sets for them, as in
   `mix credo`, and the checks that file enables or disables are added to or
   removed from the defaults. `--only` and `--all` select checks regardless
-  of the file. The `Soundcheck` plugin's `js_paths` param applies unless
-  `--js-path` is given.
+  of the file.
+
+  The `Soundcheck` plugin's `paths` and `js_paths` params set the files
+  every run analyzes, in place of the defaults, for projects whose sources
+  live elsewhere. `--path` and `--js-path` replace them for one run:
+
+      plugins: [{Soundcheck, [paths: ["src/**/*.ex"], js_paths: ["assets/vendor/hooks"]]}]
   """
 
   use Mix.Task
@@ -104,7 +112,7 @@ defmodule Mix.Tasks.Soundcheck do
 
     config = config(opts)
     checks = checks(opts, config)
-    paths = with [] <- Keyword.get_values(opts, :path), do: nil
+    paths = with [] <- Keyword.get_values(opts, :path), do: config.plugin[:paths]
     js_paths = with [] <- Keyword.get_values(opts, :js_path), do: config.plugin[:js_paths]
 
     # Runner and Graph own the path defaults; only paths the command line or
@@ -156,16 +164,19 @@ defmodule Mix.Tasks.Soundcheck do
   #
   # Checks read across files, so leaving files out changes the findings of
   # the files left in, and of the templates and JavaScript they share. The
-  # task cannot tell a `--path` that names the whole project from one that
-  # names part of it, so `--write-baseline` refuses `--path`.
+  # task cannot tell a `--path` or `--js-path` that names the whole project
+  # from one that names part of it, so `--write-baseline` refuses both and
+  # analyzes the scope `.credo.exs` configures.
   defp parse!(argv) do
     case OptionParser.parse!(argv, strict: @switches) do
       {opts, []} ->
-        if opts[:write_baseline] && opts[:path],
+        if opts[:write_baseline] && (opts[:path] || opts[:js_path]),
           do:
             Mix.raise(
-              "soundcheck: baseline not written: checks read across files; " <>
-                "remove --path to analyze the default Elixir globs"
+              "soundcheck: baseline not written: checks read across files, so a baseline " <>
+                "comes from the full configured scope; remove --path and --js-path, and " <>
+                "set the Soundcheck plugin's paths and js_paths in .credo.exs if the " <>
+                "defaults miss your sources"
             )
 
         opts
@@ -186,7 +197,7 @@ defmodule Mix.Tasks.Soundcheck do
         :ok
 
       [{:paths, glob} | _rest] ->
-        Mix.raise("soundcheck: --path #{inspect(glob)} matches no files")
+        Mix.raise("soundcheck: Elixir path #{inspect(glob)} matches no files")
 
       [{:js_paths, dir} | _rest] ->
         Mix.raise("soundcheck: JavaScript path #{inspect(dir)} has no .js, .ts, or .mjs files")
