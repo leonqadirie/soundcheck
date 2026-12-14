@@ -91,12 +91,14 @@ defmodule Soundcheck.Analysis.Handlers do
     @moduledoc false
     # What one function does itself: the stages it attaches hooks to (`:any`
     # for a stage that is not a literal atom) and the functions it calls or
-    # captures. Cached per module.
+    # captures. Cached per module. A callee's count is the argument count of
+    # the call node, which for AST forms such as `__block__` can exceed the
+    # 255 an arity allows.
     defstruct stages: MapSet.new(), callees: []
 
     @type t :: %__MODULE__{
             stages: MapSet.t(atom()),
-            callees: [{module(), {atom(), arity()}}]
+            callees: [{module(), {atom(), non_neg_integer()}}]
           }
   end
 

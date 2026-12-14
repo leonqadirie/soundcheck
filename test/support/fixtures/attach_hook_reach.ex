@@ -127,6 +127,24 @@ defmodule SoundcheckFixtures.CycleTail do
   def leaf(socket), do: attach_hook(socket, :tail, :handle_info, fn _m, s -> {:cont, s} end)
 end
 
+defmodule SoundcheckFixtures.CycleTailEnterLive do
+  @moduledoc false
+  use Phoenix.LiveView
+
+  def mount(_params, _session, socket), do: {:ok, SoundcheckFixtures.CycleTail.enter(socket)}
+  def render(assigns), do: ~H'<button phx-click="x">x</button>'
+  def handle_event("x", _params, socket), do: {:noreply, socket}
+end
+
+defmodule SoundcheckFixtures.CycleTailBackLive do
+  @moduledoc false
+  use Phoenix.LiveView
+
+  def mount(_params, _session, socket), do: {:ok, SoundcheckFixtures.CycleTail.back(socket)}
+  def render(assigns), do: ~H'<button phx-click="x">x</button>'
+  def handle_event("x", _params, socket), do: {:noreply, socket}
+end
+
 # `attach/2` and `call_out/2` call each other: one attaches a hook to a stage
 # that is not a literal, the other reaches a helper without debug info, so
 # the whole cycle opens every stage for both reasons.
@@ -143,7 +161,7 @@ defmodule SoundcheckFixtures.CycleMixed do
   end
 end
 
-defmodule SoundcheckFixtures.CycleMixedLive do
+defmodule SoundcheckFixtures.CycleMixedOutLive do
   @moduledoc false
   use Phoenix.LiveView
 
@@ -154,20 +172,13 @@ defmodule SoundcheckFixtures.CycleMixedLive do
   def handle_event("x", _params, socket), do: {:noreply, socket}
 end
 
-defmodule SoundcheckFixtures.CycleTailEnterLive do
+defmodule SoundcheckFixtures.CycleMixedAttachLive do
   @moduledoc false
   use Phoenix.LiveView
 
-  def mount(_params, _session, socket), do: {:ok, SoundcheckFixtures.CycleTail.enter(socket)}
-  def render(assigns), do: ~H'<button phx-click="x">x</button>'
-  def handle_event("x", _params, socket), do: {:noreply, socket}
-end
+  def mount(_params, _session, socket),
+    do: {:ok, SoundcheckFixtures.CycleMixed.attach(socket, :handle_info)}
 
-defmodule SoundcheckFixtures.CycleTailBackLive do
-  @moduledoc false
-  use Phoenix.LiveView
-
-  def mount(_params, _session, socket), do: {:ok, SoundcheckFixtures.CycleTail.back(socket)}
   def render(assigns), do: ~H'<button phx-click="x">x</button>'
   def handle_event("x", _params, socket), do: {:noreply, socket}
 end

@@ -153,8 +153,14 @@ defmodule Soundcheck.Analysis.HandlersTest do
     end
 
     test "a cycle that attaches a non-literal stage and reaches an unreadable helper opens every stage for both reasons" do
-      for stage <- [:handle_event, :handle_info, :handle_params] do
-        assert Handlers.attach_hook_reasons(SoundcheckFixtures.CycleMixedLive, stage, hooks()) ==
+      # The second LiveView enters the cycle at the other function and reads
+      # the result the first walk stored.
+      for live <- [
+            SoundcheckFixtures.CycleMixedOutLive,
+            SoundcheckFixtures.CycleMixedAttachLive
+          ],
+          stage <- [:handle_event, :handle_info, :handle_params] do
+        assert Handlers.attach_hook_reasons(live, stage, hooks()) ==
                  [:attach_hook, :hook_module_unreadable]
       end
     end
