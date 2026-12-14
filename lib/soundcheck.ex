@@ -37,7 +37,8 @@ defmodule Soundcheck do
   Each check also takes `excluded_paths`, with the same default. It names
   the files that check does not report in; those files still feed the
   analysis. A file gets a finding when it is in the graph and outside the
-  check's `excluded_paths`.
+  check's `excluded_paths`. `mix soundcheck` ignores
+  `graph_excluded_paths` and applies `excluded_paths` only where it is set.
 
   See `docs/architecture.md` for the design.
   """

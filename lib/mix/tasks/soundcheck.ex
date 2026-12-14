@@ -60,7 +60,9 @@ defmodule Mix.Tasks.Soundcheck do
   Checks run with the parameters `.credo.exs` sets for them, as in
   `mix credo`, and the checks that file enables or disables are added to or
   removed from the defaults. `--only` and `--all` select checks regardless
-  of the file.
+  of the file. A check's `excluded_paths` hides findings only when
+  `.credo.exs` sets it: unlike under Credo, it does not default to the
+  test directories, and the plugin's `graph_excluded_paths` does not apply.
 
   The `Soundcheck` plugin's `paths` and `js_paths` params set the files
   every run analyzes, in place of the defaults, for projects whose sources
@@ -73,12 +75,12 @@ defmodule Mix.Tasks.Soundcheck do
 
   alias Soundcheck.Baseline
   alias Soundcheck.Cache
-  alias Soundcheck.Checks
   alias Soundcheck.Config
   alias Soundcheck.Diagnostic
   alias Soundcheck.Output.JSON
   alias Soundcheck.Output.SARIF
   alias Soundcheck.Output.Text
+  alias Soundcheck.Plan
   alias Soundcheck.Runner
 
   @switches [
@@ -109,23 +111,9 @@ defmodule Mix.Tasks.Soundcheck do
     {:ok, _started} = Application.ensure_all_started(:soundcheck)
     Cache.clear()
 
-    config = config(opts)
-    checks = checks(opts, config)
-    paths = with [] <- Keyword.get_values(opts, :path), do: config.plugin[:paths]
-    js_paths = with [] <- Keyword.get_values(opts, :js_path), do: config.plugin[:js_paths]
-
-    runner_opts =
-      [
-        checks: checks,
-        check_params: Map.new(checks, &{&1, Config.params(config, &1)}),
-        strict: Keyword.get(opts, :strict, false),
-        baseline: baseline_path(opts)
-      ]
-      |> put_globs(:paths, paths)
-      |> put_globs(:js_paths, js_paths)
-
-    ensure_matched!(runner_opts)
-    result = Runner.run(runner_opts)
+    plan = plan!(config(opts), opts)
+    ensure_matched!(plan)
+    result = Runner.run(plan)
 
     for file <- result.unparsable,
         do: Mix.shell().error("soundcheck: skipped #{file}: it does not parse")
@@ -133,7 +121,7 @@ defmodule Mix.Tasks.Soundcheck do
     for file <- result.unreadable,
         do: Mix.shell().error("soundcheck: skipped #{file}: it cannot be read")
 
-    if opts[:write_baseline] do
+    if plan.write_baseline do
       # A skipped file can change findings elsewhere. Never replace the
       # baseline with partial results.
       if result.unparsable != [] or result.unreadable != [],
@@ -142,10 +130,10 @@ defmodule Mix.Tasks.Soundcheck do
             "soundcheck: baseline not written: fix the skipped files listed above and rerun"
           )
 
-      write_baseline(result.diagnostics, opts, checks)
+      write_baseline(result.diagnostics, plan)
     else
       result.diagnostics
-      |> render(Keyword.get(opts, :format, "text"), checks, color?(opts))
+      |> render(Keyword.get(opts, :format, "text"), plan.checks, color?(opts))
       |> write(opts[:output])
 
       case exit_status(result) do
@@ -184,15 +172,15 @@ defmodule Mix.Tasks.Soundcheck do
 
   # An empty Elixir scope would pass without checking anything. Projects
   # without hooks can opt out with `js_paths: []`.
-  defp ensure_matched!(runner_opts) do
-    if runner_opts[:paths] == [],
+  defp ensure_matched!(plan) do
+    if plan.paths == [],
       do:
         Mix.raise(
           "soundcheck: the Soundcheck plugin's paths is empty; " <>
             "list your Elixir globs or remove it to use the defaults"
         )
 
-    case Runner.unmatched(runner_opts) do
+    case Runner.unmatched(plan) do
       [] ->
         :ok
 
@@ -236,8 +224,9 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
-  defp write_baseline(diagnostics, opts, checks) do
-    path = opts[:baseline] || Baseline.default_path()
+  # The diagnostics carry the fingerprints `Soundcheck.Reporting` computed
+  # before `excluded_paths` hid any finding, so Credo matches them.
+  defp write_baseline(diagnostics, %Plan{write_baseline: path, checks: checks}) do
     kept = path |> Baseline.entries() |> Baseline.outside(Enum.map(checks, & &1.id()))
     File.write!(path, Baseline.render(diagnostics, kept))
 
@@ -247,34 +236,36 @@ defmodule Mix.Tasks.Soundcheck do
     )
   end
 
-  # Writing a baseline must see every finding, so it ignores the old one.
-  defp baseline_path(opts) do
-    if !(opts[:no_baseline] || opts[:write_baseline]),
-      do: opts[:baseline] || Baseline.default_path()
-  end
+  defp plan!(config, opts) do
+    cli = [
+      only: only_ids(opts[:only]),
+      all: opts[:all],
+      strict: Keyword.get(opts, :strict, false),
+      paths: Keyword.get_values(opts, :path),
+      js_paths: Keyword.get_values(opts, :js_path),
+      baseline: opts[:baseline],
+      no_baseline: opts[:no_baseline],
+      write_baseline: opts[:write_baseline]
+    ]
 
-  defp checks(opts, config) do
-    all = Checks.all()
-
-    cond do
-      only = opts[:only] ->
-        ids = only |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
-        if ids == [], do: Mix.raise("soundcheck: --only names no check ids")
-        selected = Enum.filter(all, &(&1.id() in ids))
-        unknown = ids -- Enum.map(selected, & &1.id())
-        if unknown != [], do: Mix.raise("Unknown check ids: #{Enum.join(unknown, ", ")}")
-        selected
-
-      opts[:all] ->
-        all
-
-      true ->
-        Config.selected(config, Checks.defaults())
+    case Plan.resolve(config, cli) do
+      {:ok, plan} -> plan
+      {:error, {:unknown_checks, ids}} -> Mix.raise("Unknown check ids: #{Enum.join(ids, ", ")}")
     end
   end
 
-  defp put_globs(opts, _key, nil), do: opts
-  defp put_globs(opts, key, globs), do: Keyword.put(opts, key, globs)
+  defp only_ids(nil), do: nil
+
+  defp only_ids(only) do
+    only
+    |> String.split(",")
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> case do
+      [] -> Mix.raise("soundcheck: --only names no check ids")
+      ids -> ids
+    end
+  end
 
   defp render(diagnostics, "text", _checks, color?), do: Text.render(diagnostics, color: color?)
 

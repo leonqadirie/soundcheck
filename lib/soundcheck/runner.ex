@@ -1,13 +1,16 @@
 defmodule Soundcheck.Runner do
   @moduledoc false
-  # The Mix task owns configuration and exit codes. Return skipped files
-  # alongside findings so even an empty report can signal an incomplete run.
+  # Executes a `Soundcheck.Plan`. The Mix task owns configuration and exit
+  # codes. Return skipped files alongside findings so even an empty report
+  # can signal an incomplete run.
 
   alias Soundcheck.Baseline
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Input
   alias Soundcheck.Graph.JS
   alias Soundcheck.Graph.Linker
+  alias Soundcheck.Plan
+  alias Soundcheck.Reporting
   alias Soundcheck.Rule
 
   defmodule Result do
@@ -26,50 +29,35 @@ defmodule Soundcheck.Runner do
   @type result :: Result.t()
 
   @doc """
-  Options:
-
-    * `:paths` - globs of Elixir sources (default
-      `Soundcheck.Graph.Input.default_globs/0`)
-    * `:js_paths` - JavaScript directories (default: `Soundcheck.Graph.build/2`'s)
-    * `:checks` - check modules to run (default `Soundcheck.Checks.defaults/0`)
-    * `:check_params` - a map from check module to params that override its
-      defaults (default `%{}`)
-    * `:strict` - keep unverifiable findings (default `false`)
-    * `:baseline` - a baseline file whose findings are dropped, or `nil`
-      (default `Soundcheck.Baseline.default_path/0`)
+  Runs `plan`, or the plan `Soundcheck.Plan.new/1` builds from `opts`.
   """
-  @spec run(keyword()) :: result()
-  def run(opts \\ []) do
-    {graph_opts, opts} = Keyword.split(opts, [:js_paths])
+  @spec run(Plan.t() | keyword()) :: result()
+  def run(plan_or_opts \\ [])
 
-    opts =
-      Keyword.validate!(opts,
-        paths: Input.default_globs(),
-        checks: Soundcheck.Checks.defaults(),
-        check_params: %{},
-        strict: false,
-        baseline: Baseline.default_path()
-      )
+  def run(opts) when is_list(opts), do: opts |> Plan.new() |> run()
 
-    {inputs, unparsable} = Input.load(Keyword.fetch!(opts, :paths))
-    checks = Keyword.fetch!(opts, :checks)
-    graph = Graph.build(inputs, graph_opts)
-    links = Linker.link(graph, Rule.needs(checks))
-    strict? = Keyword.fetch!(opts, :strict)
-    overrides = Keyword.fetch!(opts, :check_params)
+  def run(%Plan{} = plan) do
+    {inputs, unparsable} = Input.load(plan.paths || Input.default_globs())
+    graph = Graph.build(inputs, graph_opts(plan))
+    links = Linker.link(graph, plan.needs)
 
     diagnostics =
-      for check <- checks,
-          params = check_params(check, Map.get(overrides, check, []), strict?),
-          diagnostic <- Rule.run(check, graph, links, params) do
+      for check <- plan.checks,
+          diagnostic <- Rule.run(check, graph, links, Map.fetch!(plan.params, check)) do
         diagnostic
       end
 
+    # One report over every check's findings loads each file's directives
+    # once.
+    reported =
+      Reporting.report(diagnostics,
+        baseline: baseline(plan.baseline),
+        excluded_paths:
+          Map.new(plan.params, fn {check, params} -> {check, params[:excluded_paths]} end)
+      )
+
     %Result{
-      diagnostics:
-        diagnostics
-        |> Rule.drop_silenced(baseline(Keyword.fetch!(opts, :baseline)))
-        |> Enum.sort_by(&{&1.primary.file, &1.primary.start, &1.id}),
+      diagnostics: Enum.sort_by(reported, &{&1.primary.file, &1.primary.start, &1.id}),
       graph: Graph.summary(graph),
       unparsable: unparsable,
       unreadable: graph.unreadable
@@ -77,26 +65,21 @@ defmodule Soundcheck.Runner do
   end
 
   @doc """
-  Returns the `:paths` globs in `opts` that match no file and the
-  `:js_paths` directories that hold no readable JavaScript file, in that
+  Returns the `paths` globs of `plan` that match no file and the
+  `js_paths` directories that hold no readable JavaScript file, in that
   order.
   The defaults are not checked: a project may have no JavaScript.
   """
-  @spec unmatched(keyword()) :: [{:paths | :js_paths, String.t()}]
-  def unmatched(opts) do
-    for(glob <- Keyword.get(opts, :paths, []), Path.wildcard(glob) == [], do: {:paths, glob}) ++
-      for dir <- Keyword.get(opts, :js_paths, []),
+  @spec unmatched(Plan.t()) :: [{:paths | :js_paths, String.t()}]
+  def unmatched(%Plan{} = plan) do
+    for(glob <- plan.paths || [], Path.wildcard(glob) == [], do: {:paths, glob}) ++
+      for dir <- plan.js_paths || [],
           not Enum.any?(JS.files(dir), &File.regular?/1),
           do: {:js_paths, dir}
   end
 
-  # A command-line `--strict` enables strict mode for every check. Its
-  # absence preserves each check's setting.
-  defp check_params(check, overrides, strict?) do
-    check.param_defaults()
-    |> Keyword.merge(overrides)
-    |> Keyword.update(:strict, strict?, &(&1 or strict?))
-  end
+  defp graph_opts(%Plan{js_paths: nil}), do: []
+  defp graph_opts(%Plan{js_paths: js_paths}), do: [js_paths: js_paths]
 
   defp baseline(nil), do: MapSet.new()
   defp baseline(path), do: Baseline.load(path)
