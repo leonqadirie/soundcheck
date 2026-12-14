@@ -152,6 +152,7 @@ lib/
       events/targets.ex                  # explicit targets and forwarded target attrs
       render_reach.ex                    # rendering LiveViews and guards along each path
       handlers.ex                        # callback clauses from compiled modules
+      attach_hooks.ex                    # attach_hook calls reachable per lifecycle stage
       hooks.ex                           # JS hook registry, usages, pushed events
       components.ex                      # call site -> definition
       live_modules.ex                    # source modules paired with compiled forms
@@ -564,10 +565,10 @@ Consider a LiveComponent `Row` with a function component `remove_button`:
 
 #### 6.1.3 Handler matching
 
-`Analysis.Handlers` compares the message with callback patterns, including literal event names, prefixes and catchalls. A missing clause alone does not prove a crash: a lifecycle hook can intercept the message. The scan includes module and live-session mount hooks and follows calls and captures into project helpers.
+`Analysis.Handlers` compares the message with callback patterns, including literal event names, prefixes and catchalls. A missing clause alone does not prove a crash: a lifecycle hook can intercept the message. `Analysis.AttachHooks` scans the module and its live-session mount hooks and follows calls and captures into project helpers. SC703 uses the same scan for `:handle_params`.
 
-- `Handlers.Summary` records a function's direct hook stages and callees. A nonliteral stage counts as `:any`.
-- `Handlers.Reach` combines stages across reachable functions and records whether the walk reached an unreadable project module. Mutually recursive functions share the result for their cycle.
+- `AttachHooks.Summary` records a function's direct hook stages and callees. A nonliteral stage counts as `:any`.
+- `AttachHooks.Reach` combines stages across reachable functions and records whether the walk reached an unreadable project module. Mutually recursive functions share the result for their cycle.
 - `Handlers.HandlerSet` pairs callback patterns with the reasons the set may be incomplete. A relevant hook or unreadable hook code can make a missing match unverifiable. A closed set with no match supports a resolved finding.
 
 | Pattern in a callback head | What it can accept |
