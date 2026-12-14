@@ -45,19 +45,20 @@ defmodule Soundcheck.Check.Refactor.NavigateAcrossLiveSession do
   alias Soundcheck.Analysis.Routes
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, links, params) do
     routes =
       Enum.reject(
-        Graph.routes(graph),
+        Links.routes(links),
         &(&1.live_session in Keyword.fetch!(params, :ignore_sessions))
       )
 
     index = Routes.index(routes)
     by_view = Enum.group_by(routes, & &1.live_view)
 
-    for {entry, :view} <- Graph.live_modules(graph),
+    for {entry, :view} <- Links.live_modules(links),
         origin = by_view |> Map.get(entry.name, []) |> sessions(),
         origin != [],
         {path, span, anchor} <- Navigation.targets(graph, entry, :navigate),

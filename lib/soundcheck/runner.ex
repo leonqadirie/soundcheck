@@ -7,7 +7,7 @@ defmodule Soundcheck.Runner do
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Input
   alias Soundcheck.Graph.JS
-  alias Soundcheck.Graph.Link
+  alias Soundcheck.Graph.Linker
   alias Soundcheck.Rule
 
   defmodule Result do
@@ -53,14 +53,15 @@ defmodule Soundcheck.Runner do
 
     {inputs, unparsable} = Input.load(Keyword.fetch!(opts, :paths))
     checks = Keyword.fetch!(opts, :checks)
-    graph = inputs |> Graph.build(graph_opts) |> Link.link(Rule.needs(checks))
+    graph = Graph.build(inputs, graph_opts)
+    links = Linker.link(graph, Rule.needs(checks))
     strict? = Keyword.fetch!(opts, :strict)
     overrides = Keyword.fetch!(opts, :check_params)
 
     diagnostics =
       for check <- checks,
           params = check_params(check, Map.get(overrides, check, []), strict?),
-          diagnostic <- Rule.run(check, graph, params) do
+          diagnostic <- Rule.run(check, graph, links, params) do
         diagnostic
       end
 

@@ -51,7 +51,7 @@ defmodule Soundcheck.Check.Warning.LiveViewCallbackInComponent do
   ]
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     called = remote_calls(graph)
 
     for %{kind: :live_component, name: module} = entry <- graph.modules,

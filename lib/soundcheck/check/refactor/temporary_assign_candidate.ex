@@ -39,7 +39,7 @@ defmodule Soundcheck.Check.Refactor.TemporaryAssignCandidate do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     layout_reads = AssignUse.layout_reads(graph)
 
     for %{kind: :live_view} = entry <- graph.modules,

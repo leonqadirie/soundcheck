@@ -43,7 +43,7 @@ defmodule Soundcheck.Check.Warning.UnhandledServerPushEvent do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     registry = Hooks.registry(graph)
     listened = Hooks.listened_events(graph, registry)
 

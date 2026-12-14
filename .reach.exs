@@ -14,10 +14,10 @@
       "Soundcheck.Graph.Load",
       "Soundcheck.Graph.RenderIndex",
       "Soundcheck.Graph.RouteHooks",
-      "Soundcheck.Graph.StoredLink",
+      "Soundcheck.Graph.Links",
       "Soundcheck.Graph.Templates"
     ],
-    linker: ["Soundcheck.Graph.Link", "Soundcheck.Graph.Current"],
+    linker: ["Soundcheck.Graph.Linker", "Soundcheck.Graph.Current"],
     runner: ["Soundcheck.Runner", "Soundcheck.Runner.*"],
     output: "Soundcheck.Output.*",
     checks: "Soundcheck.Check.*",
@@ -67,17 +67,21 @@
          ":erlang.binary_to_atom",
          ":erlang.list_to_atom"
        ], except: ["Soundcheck.Graph.Templates"]},
-      # Route link construction through Graph.Link so checks never read
+      # Route link construction through Graph.Linker so checks never read
       # stored identifiers in place of graph entries.
-      {"Soundcheck.*", ["Soundcheck.Graph.Link.compute", "Soundcheck.Graph.Link.resolve"],
-       except: ["Soundcheck.Graph.Link", "Soundcheck.Graph.Current"]},
+      {"Soundcheck.*",
+       [
+         "Soundcheck.Graph.Linker.compute",
+         "Soundcheck.Graph.Linker.resolve",
+         "Soundcheck.Graph.Linker.resolve_into"
+       ], except: ["Soundcheck.Graph.Linker", "Soundcheck.Graph.Current"]},
       {"Soundcheck.*",
        [
          "Soundcheck.Analysis.Components.render_index",
          "Soundcheck.Analysis.Components.resolve_index",
          "Soundcheck.Analysis.LiveModules.kinds",
          "Soundcheck.Analysis.LiveModules.entries"
-       ], except: ["Soundcheck.Graph.Link"]},
+       ], except: ["Soundcheck.Graph.Linker"]},
       {"Soundcheck.*", ["System.cmd", "System.shell", "Port.open", ":os.cmd"]},
       # Keep shared run state in the cache. Only the cache may manage ETS
       # and persistent terms.
@@ -167,7 +171,7 @@
       cache: [:pure, :unknown, :exception, :read, :write, :io, :send, :receive],
       # `use Soundcheck.Check` rejects missing options at compile time.
       orchestration: [:pure, :unknown, :exception],
-      # Link accessors raise when a check reads an undeclared link.
+      # Graph.Links accessors raise when a check reads an undeclared link.
       graph: [:pure, :unknown, :read, :exception],
       linker: [:pure, :unknown, :read],
       # The registry calls each check's `default?/0` dynamically.

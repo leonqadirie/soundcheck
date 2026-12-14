@@ -51,6 +51,7 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Walker
 
@@ -60,11 +61,11 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
   @value_tags ~w(button data input li meter option output param progress select textarea)
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
-    render_index = Graph.render_index(graph)
-    js_helpers = Graph.js_helpers(graph)
+  def analyze(%Graph{} = graph, links, params) do
+    render_index = Links.render_index(links)
+    js_helpers = Links.js_helpers(links)
     metadata = MapSet.new(Keyword.fetch!(params, :metadata_keys), &to_string/1)
-    route_hooks = Graph.route_hooks(graph)
+    route_hooks = Links.route_hooks(links)
 
     for template <- graph.templates,
         %Node.Element{} = element <- Walker.elements(template.root),

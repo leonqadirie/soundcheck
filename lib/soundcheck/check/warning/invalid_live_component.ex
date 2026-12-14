@@ -45,7 +45,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveComponent do
   alias Soundcheck.Heex.Walker
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         %Node.Element{tag: ".live_component", attrs: attrs} = element <-
           Walker.elements(template.root),

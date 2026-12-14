@@ -61,7 +61,7 @@ defmodule Soundcheck.Check.Warning.BlockingCallInHandler do
   @handlers [{:handle_event, 3}, {:handle_info, 2}, {:handle_params, 3}]
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     for %{kind: kind} = entry <- graph.modules,
         kind in [:live_view, :live_component],
         {name, arity} = handler <- @handlers,

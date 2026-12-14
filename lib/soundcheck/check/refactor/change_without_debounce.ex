@@ -43,7 +43,7 @@ defmodule Soundcheck.Check.Refactor.ChangeWithoutDebounce do
   @rate_limits ["phx-debounce", "phx-throttle"]
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     for template <- graph.templates,
         %Node.Element{} = form <- Walker.elements(template.root),
         form?(form),

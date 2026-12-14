@@ -35,7 +35,7 @@ defmodule Soundcheck.Check.Warning.HookWithoutId do
   alias Soundcheck.Heex.Walker
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         %Node.Element{kind: :html, attrs: attrs} = element <-
           Walker.elements(template.root) ++ KeywordAttrs.elements(template.root),

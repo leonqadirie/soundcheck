@@ -44,12 +44,13 @@ defmodule Soundcheck.Check.Warning.UnhandledAsyncResult do
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Analysis.LiveModules
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
-    route_hooks = Graph.route_hooks(graph)
+  def analyze(%Graph{}, links, _params) do
+    route_hooks = Links.route_hooks(links)
 
-    for {entry, _kind} <- Graph.live_modules(graph),
+    for {entry, _kind} <- Links.live_modules(links),
         {:ok, starts} <- [Handlers.async_starts(entry.name)],
         {:ok, handlers} <- [Handlers.handler_set(entry.name, :handle_async, route_hooks)],
         start <- starts,

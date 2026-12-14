@@ -68,14 +68,15 @@ defmodule Soundcheck.Check.Warning.UnhandledEvent do
   alias Soundcheck.Analysis.Suggest
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
   alias Soundcheck.NameFilter
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
-    index = %{render: Graph.render_index(graph), route_hooks: Graph.route_hooks(graph)}
+  def analyze(%Graph{} = graph, links, params) do
+    index = %{render: Links.render_index(links), route_hooks: Links.route_hooks(links)}
     ignore = Keyword.fetch!(params, :ignore_events)
 
-    for site <- Events.sites(graph),
+    for site <- Events.sites(graph, links),
         not ignored?(site, ignore),
         diagnostic <- check(graph, site, index),
         do: diagnostic

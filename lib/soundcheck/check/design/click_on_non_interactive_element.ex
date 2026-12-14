@@ -42,7 +42,7 @@ defmodule Soundcheck.Check.Design.ClickOnNonInteractiveElement do
   @accessible ["role", "tabindex", "phx-keydown", "phx-keyup", "phx-window-keydown", :root]
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     for template <- graph.templates,
         %Node.Element{kind: :html, tag: tag, attrs: attrs} = element <-
           Walker.elements(template.root),

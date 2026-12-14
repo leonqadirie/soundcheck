@@ -42,26 +42,27 @@ defmodule Soundcheck.Check.Design.UnusedEventHandler do
   alias Soundcheck.Analysis.Hooks
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
   alias Soundcheck.NameFilter
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
-    case reached_events(graph) do
-      {:ok, reached} -> unused(graph, reached, Keyword.fetch!(params, :ignore_events))
+  def analyze(%Graph{} = graph, links, params) do
+    case reached_events(graph, links) do
+      {:ok, reached} -> unused(graph, links, reached, Keyword.fetch!(params, :ignore_events))
       :open_world -> []
     end
   end
 
   # Every `{module, event}` some emitter reaches, or `:open_world` when any
   # emitter in the project does not resolve.
-  defp reached_events(graph) do
-    render_index = Graph.render_index(graph)
+  defp reached_events(graph, links) do
+    render_index = Links.render_index(links)
     # Helper classes can push outside any hook object.
     if Enum.any?(graph.js, fn facts -> Enum.any?(facts.pushes, &(&1.event == :dynamic)) end) do
       :open_world
     else
-      with {:ok, reached} <- add_emitters(Events.sites(graph), MapSet.new(), render_index) do
+      with {:ok, reached} <- add_emitters(Events.sites(graph, links), MapSet.new(), render_index) do
         add_emitters(Hooks.push_emitters(graph), reached, render_index)
       end
     end
@@ -83,11 +84,11 @@ defmodule Soundcheck.Check.Design.UnusedEventHandler do
   defp template(%Hooks.Usage{template: template}), do: template
   defp template(template), do: template
 
-  defp unused(graph, reached, ignore) do
+  defp unused(graph, links, reached, ignore) do
     literals = MapSet.union(string_literals(graph), js_push_names(graph))
-    route_hooks = Graph.route_hooks(graph)
+    route_hooks = Links.route_hooks(links)
 
-    for {entry, _kind} <- Graph.live_modules(graph),
+    for {entry, _kind} <- Links.live_modules(links),
         {:ok, set} <- [Handlers.handler_set(entry.name, :handle_event, route_hooks)],
         set.closed?,
         {:literal, event} <- set.patterns,

@@ -35,7 +35,7 @@ defmodule Soundcheck.Check.Warning.StreamConsumedOutsideFor do
   alias Soundcheck.Graph
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         read <- Streams.enumerations(template) do
       Diagnostic.new(

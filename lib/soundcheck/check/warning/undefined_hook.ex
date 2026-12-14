@@ -50,7 +50,7 @@ defmodule Soundcheck.Check.Warning.UndefinedHook do
   alias Soundcheck.Graph
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     registry = Hooks.registry(graph)
     external = Keyword.fetch!(params, :external_hooks)
     known = Map.keys(registry.names) ++ external

@@ -37,7 +37,7 @@ defmodule Soundcheck.Check.Consistency.Configuration do
   @live_kinds [:live_view, :live_component]
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{modules: modules}, _params) do
+  def analyze(%Graph{modules: modules}, _links, _params) do
     live = Enum.filter(modules, &(&1.kind in @live_kinds and &1.name != nil))
 
     cond do

@@ -8,20 +8,24 @@ defmodule Soundcheck.Graph.Current do
 
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Input
-  alias Soundcheck.Graph.Link
+  alias Soundcheck.Graph.Linker
+  alias Soundcheck.Graph.Links
   alias Soundcheck.Once
 
-  @doc "Returns this run's graph with the links in `needs`."
-  @spec get([Graph.link()]) :: Graph.t()
+  @doc "Returns this run's graph and the links in `needs`."
+  @spec get([Links.link()]) :: {Graph.t(), Links.t()}
   def get(needs) do
     graph = Once.run_shared({__MODULE__, :graph}, fn -> Graph.build(discover()) end)
 
-    needs
-    |> Enum.uniq()
-    |> Enum.reduce(graph, fn link, acc ->
-      stored = Once.run_shared({__MODULE__, link}, fn -> Link.compute(link, graph) end)
-      Map.put(acc, link, Link.resolve(stored, graph))
-    end)
+    links =
+      needs
+      |> Enum.uniq()
+      |> Enum.reduce(%Links{}, fn link, acc ->
+        stored = Once.run_shared({__MODULE__, link}, fn -> Linker.compute(link, graph) end)
+        Linker.resolve_into(acc, link, stored, graph)
+      end)
+
+    {graph, links}
   end
 
   @doc """

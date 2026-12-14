@@ -39,7 +39,7 @@ defmodule Soundcheck.Check.Warning.StreamContainerWithoutPhxUpdate do
   alias Soundcheck.Heex.Node
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         %{element: element, parent: %Node.Element{kind: :html} = parent, stream: stream} <-
           Streams.loops(template),

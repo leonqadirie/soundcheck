@@ -50,7 +50,7 @@ defmodule Soundcheck.Check.Warning.UndefinedUpload do
   }
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for %SocketNames.Undefined{
           entry: entry,
           name: name,

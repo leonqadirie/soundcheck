@@ -20,26 +20,29 @@ defmodule Soundcheck.Rule do
   @doc "One line on what the check catches, as the README's check table shows it."
   @callback summary() :: String.t()
 
-  @doc "The graph links `analyze/2` reads, from `Soundcheck.Graph.links/0`."
-  @callback needs() :: [Soundcheck.Graph.link()]
+  @doc "The links `analyze/3` reads, from `Soundcheck.Graph.Links.all/0`."
+  @callback needs() :: [Soundcheck.Graph.Links.link()]
 
-  @callback analyze(Soundcheck.Graph.t(), params :: keyword()) :: [Soundcheck.Diagnostic.t()]
+  @callback analyze(Soundcheck.Graph.t(), Soundcheck.Graph.Links.t(), params :: keyword()) :: [
+              Soundcheck.Diagnostic.t()
+            ]
 
-  @doc "The union of the graph links `checks` need."
-  @spec needs([module()]) :: [Soundcheck.Graph.link()]
+  @doc "The union of the links `checks` need."
+  @spec needs([module()]) :: [Soundcheck.Graph.Links.link()]
   def needs(checks), do: checks |> Enum.flat_map(& &1.needs()) |> Enum.uniq()
 
   @doc """
-  Runs `check` over `graph` and returns its diagnostics without duplicates,
+  Runs `check` over `graph` and `links` and returns its diagnostics without duplicates,
   sorted by location. `params` must hold `:strict`; unverifiable
   diagnostics are kept only when it is `true`.
   """
-  @spec run(module(), Soundcheck.Graph.t(), keyword()) :: [Diagnostic.t()]
-  def run(check, graph, params) do
+  @spec run(module(), Soundcheck.Graph.t(), Soundcheck.Graph.Links.t(), keyword()) ::
+          [Diagnostic.t()]
+  def run(check, graph, links, params) do
     strict? = Keyword.fetch!(params, :strict)
 
     graph
-    |> check.analyze(params)
+    |> check.analyze(links, params)
     |> Diagnostic.normalize()
     |> Enum.reject(&(Diagnostic.unverifiable?(&1) and not strict?))
   end

@@ -37,11 +37,12 @@ Credo.BuildGraphTask.inputs/2                 Graph.Input.load/1
                              |
                  source facts and lookup indexes
                              |
-        Graph.Current.get/1  or  Graph.Link.link/2
+        Graph.Current.get/1  or  Graph.Linker.link/2
                              |                ^
-                             |           compiled modules
-                             v           and source analyses
-                     Rule.run/3 per check
+                    Graph + Graph.Links   compiled modules
+                             |           and source analyses
+                             v
+                     Rule.run/4 per check
                              |
             normalization, strict mode, suppressions, baseline
                              |
@@ -188,7 +189,7 @@ lib/
 
 ### Key behaviours
 
-Both entry points use `Soundcheck.Checks` as the registry. Each module under [check/](../lib/soundcheck/check) uses `Soundcheck.Check` to implement the Credo adapter and the metadata callbacks of `Soundcheck.Rule`. The module supplies `analyze/2`. To add a check, declare its metadata and graph dependencies there, register it in `Checks` and regenerate the README table with `mix lint.readme_checks --write`. Keeping examples in check explanations also makes them available through `mix credo explain`.
+Both entry points use `Soundcheck.Checks` as the registry. Each module under [check/](../lib/soundcheck/check) uses `Soundcheck.Check` to implement the Credo adapter and the metadata callbacks of `Soundcheck.Rule`. The module supplies `analyze/3`. To add a check, declare its metadata and graph dependencies there, register it in `Checks` and regenerate the README table with `mix lint.readme_checks --write`. Keeping examples in check explanations also makes them available through `mix credo explain`.
 
 The analysis interface in [rule.ex](../lib/soundcheck/rule.ex) is small:
 
@@ -197,11 +198,12 @@ The analysis interface in [rule.ex](../lib/soundcheck/rule.ex) is small:
 @callback tier() :: tier()
 @callback default?() :: boolean()
 @callback summary() :: String.t()
-@callback needs() :: [Soundcheck.Graph.link()]
-@callback analyze(Soundcheck.Graph.t(), params :: keyword()) :: [Soundcheck.Diagnostic.t()]
+@callback needs() :: [Soundcheck.Graph.Links.link()]
+@callback analyze(Soundcheck.Graph.t(), Soundcheck.Graph.Links.t(), params :: keyword()) ::
+            [Soundcheck.Diagnostic.t()]
 ```
 
-Credo supplies the check ID. `use Soundcheck.Check` requires `:confidence`, `:tier`, `:default` and `:summary` in addition to Credo's options. It validates link names against `Graph.links/0` at compile time. `:tier_note` can explain a mixed check: SC311 can see a missing attribute in source but needs compiled code to confirm the module kind.
+Credo supplies the check ID. `use Soundcheck.Check` requires `:confidence`, `:tier`, `:default` and `:summary` in addition to Credo's options. It validates link names against `Graph.Links.all/0` at compile time. `:tier_note` can explain a mixed check: SC311 can see a missing attribute in source but needs compiled code to confirm the module kind.
 
 `use Soundcheck.Check` injects `use Credo.Check` with the rule's Credo options and overrides `run_on_all_source_files/3`, which Credo calls once per check and run:
 
@@ -220,7 +222,7 @@ end
 
 The generated `run/2` supports callers that hold a single `Credo.SourceFile`, including tests. It returns that file's anchored issues. Only the whole-project adapter has a place to append issues for JavaScript files with no Elixir anchor.
 
-The [Reach policy](../.reach.exs) makes these dependency choices explicit. For example, graph accessors expose links without depending on the analyses that construct them. `Graph.Link` can depend on both. The registry names checks, so a check that needs the full list of known IDs (SC001) reads the application specification instead of calling back into the registry.
+The [Reach policy](../.reach.exs) makes these dependency choices explicit. For example, graph accessors expose links without depending on the analyses that construct them. `Graph.Linker` can depend on both. The registry names checks, so a check that needs the full list of known IDs (SC001) reads the application specification instead of calling back into the registry.
 
 ## 4. Front end
 
@@ -462,7 +464,7 @@ The graph is an immutable struct. It has no generic node table or global edge ID
 
 ### 5.2 Links between files
 
-Each check declares its shared links in `needs:`. [Graph.Link](../lib/soundcheck/graph/link.ex) computes only the requested links:
+Each check declares its shared links in `needs:`. [Graph.Linker](../lib/soundcheck/graph/linker.ex) computes only the requested links into a [Graph.Links](../lib/soundcheck/graph/links.ex) struct, which `analyze/3` receives beside the graph. The graph holds source facts only and never changes after `Graph.build/2`. Each link reads the graph alone, never another link, so links compute in any order:
 
 | Link | What checks look up |
 |---|---|
@@ -474,27 +476,27 @@ Each check declares its shared links in `needs:`. [Graph.Link](../lib/soundcheck
 
 For example, SC101 asks for `[:routes, :render_index, :js_helpers]`. Routes supply session hooks that may intercept the event. The render index connects a template with callers. The helper set prevents a client-only JS command from looking like a dynamic server event. Other relationships, such as whether a particular handler matches, depend on the query and the check's parameters. Checks compute them rather than storing one edge per possible finding.
 
-`Graph.routes/1` and `Graph.route_hooks/1` read the same link. The linker loads a list of `Soundcheck.Route` structs and groups their mount hooks by LiveView module in a `Graph.RouteHooks` struct. Both accessors share one router scan.
+`Graph.Links.routes/1` and `Graph.Links.route_hooks/1` read the same link. The linker loads a list of `Soundcheck.Route` structs and groups their mount hooks by LiveView module in a `Graph.RouteHooks` struct. Both accessors share one router scan.
 
 ### 5.3 Storage
 
 `Soundcheck.Cache` owns a named ETS table for results such as per-module facts. ETS copies a value on read. To avoid copying the entire project into each Credo task, `Once.run_shared/2` shares the graph and stored links through `:persistent_term`. The table tracks the keys to erase on clear.
 
-Publishing a persistent term or sending a task result can copy every referenced template. `Graph.StoredLink` therefore uses identifiers for large graph entries. `Link.resolve/2` replaces them with the graph's own terms in the reader. Accessors reject unresolved stored links.
+Publishing a persistent term or sending a task result can copy every referenced template. `Linker.compute/2` therefore returns a stored form that uses identifiers for large graph entries. `Linker.resolve/3` replaces them with the graph's own terms in the reader. The stored form lives only in `Once` storage and task results; `Graph.Links` holds resolved values only.
 
 `Graph.RenderIndex` has `sites` and `delegators`. A callee key distinguishes `{:function, module, fun}` from `{:live_component, module}`. A stored call site identifies the caller module and function, the template's position among that owner's templates, and the element position. The resolved form holds `{template, element}`. Two identical-looking buttons in one template still have distinct positions.
 
-`live_modules` likewise stores kinds before resolving them to `{entry, kind}` pairs. Routes, JS helper names and hosts need no such substitution. The stored wrapper makes the storage boundary visible even when the underlying value already has the shape a check consumes.
+`live_modules` likewise stores kinds before resolving them to `{entry, kind}` pairs. Routes, JS helper names and hosts need no such substitution, so their stored and resolved forms are the same term.
 
 ### 5.4 Build algorithm
 
 1. Stream or parse the selected Elixir inputs. Run `ModuleIndex.modules/3` per input and concatenate the entries in input order.
 2. Collect inline templates and discover file templates. Group the latter by path for parsing, then retain distinct owners. The final list puts inline templates before file templates.
 3. Discover JS files under the configured roots, deduplicate overlapping paths and extract facts. Keep failed reads separate from successfully parsed files with empty results.
-4. Build lookup maps. Leave each link field at `:not_linked` until requested.
-5. Compute the selected links and resolve stored references against this same graph. Never reuse positional references against a different ordering of the templates.
+4. Build lookup maps. The graph is complete at this point; links live outside it.
+5. Compute the selected links into a `Graph.Links` and resolve stored references against this same graph. Never reuse positional references against a different ordering of the templates.
 
-`Runner` computes the union of the selected checks' needs in parallel before analysis. Under Credo, `Graph.Current.get/1` computes each link when a check first asks for it. A missing link stays `:not_linked`. Accessors raise on that value so a missing dependency fails visibly instead of looking like an empty result.
+`Runner` computes the union of the selected checks' needs in parallel before analysis. Under Credo, `Graph.Current.get/1` computes each link when a check first asks for it. A link no check requested stays `:not_linked` in `Graph.Links`. Its accessor raises on that value so a missing dependency fails visibly instead of looking like an empty result.
 
 ### 5.5 Caching and invalidation
 
@@ -1284,7 +1286,7 @@ The [test support directory](../test/support) includes fixtures and helpers for 
 
 ### 11.3 Entry points and shared state
 
-The [plugin integration test](../test/integration/plugin_test.exs) exercises Credo's pipeline. [Mix task tests](../test/mix) cover the standalone interface. The two paths meet at `Rule`, but a test of `analyze/2` alone cannot catch a missing JS filename, a stale cache, or a baseline write that accepted a partial graph.
+The [plugin integration test](../test/integration/plugin_test.exs) exercises Credo's pipeline. [Mix task tests](../test/mix) cover the standalone interface. The two paths meet at `Rule`, but a test of `analyze/3` alone cannot catch a missing JS filename, a stale cache, or a baseline write that accepted a partial graph.
 
 The [Once tests](../test/soundcheck/once_test.exs) cover coordination apart from analysis. The important distinction is between waiting on the same key and making progress on a different one. A cache that serializes every computation can produce correct answers and still defeat Credo's parallelism.
 
@@ -1307,7 +1309,7 @@ The [local benchmarks](../bench/README.md) compile a generated LiveView applicat
 |---|---|---|
 | `e2e` | `Runner.run/1` with every check | Cold clears the Soundcheck cache. Warm can reuse BEAM facts. Both rebuild source facts. |
 | `stages` | Individual stages such as parsing, indexing and extraction | Isolates the cost of a front-end change |
-| `checks` | One `analyze/2` on a prebuilt graph | Excludes graph construction and adapter work |
+| `checks` | One `analyze/3` on a prebuilt graph and links | Excludes graph construction and adapter work |
 | `credo` | In-process Credo with Soundcheck checks and no built-in checks | Includes plugin overhead. Without Credo strict mode, low-priority checks can drop out. |
 
 The generated sizes contain 20, 100 and 400 LiveViews. The generator seeds each size and introduces violations so checks exercise their diagnostic paths. A corpus fingerprint prevents comparison with different inputs. Adding a check still changes the amount of work in the all-check run.

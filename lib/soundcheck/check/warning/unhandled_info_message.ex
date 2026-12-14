@@ -45,13 +45,14 @@ defmodule Soundcheck.Check.Warning.UnhandledInfoMessage do
   alias Soundcheck.Analysis.LiveModules
   alias Soundcheck.Analysis.RenderReach
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
-    render_index = Graph.render_index(graph)
-    route_hooks = Graph.route_hooks(graph)
+  def analyze(%Graph{}, links, _params) do
+    render_index = Links.render_index(links)
+    route_hooks = Links.route_hooks(links)
 
-    for {entry, kind} <- Graph.live_modules(graph),
+    for {entry, kind} <- Links.live_modules(links),
         {:ok, [_ | _] = sends} <- [Handlers.self_sends(entry.name)],
         receiver <- receivers(entry.name, kind, render_index),
         {:ok, handlers} <- [Handlers.handler_set(receiver, :handle_info, route_hooks)],

@@ -1,9 +1,10 @@
-defmodule Soundcheck.Graph.LinkTest do
+defmodule Soundcheck.Graph.LinkerTest do
   use ExUnit.Case, async: true
 
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Input
-  alias Soundcheck.Graph.Link
+  alias Soundcheck.Graph.Linker
+  alias Soundcheck.Graph.Links
 
   defp fixture_graph do
     inputs =
@@ -31,8 +32,8 @@ defmodule Soundcheck.Graph.LinkTest do
       graph_words = :erts_debug.size(graph)
 
       sharing =
-        for link <- Graph.links(),
-            stored = Link.compute(link, graph),
+        for link <- Links.all(),
+            stored = Linker.compute(link, graph),
             apart = graph_words + :erts_debug.size(stored) + tuple_words(2),
             shared = apart - :erts_debug.size({graph, stored}),
             shared > 0,
@@ -40,13 +41,13 @@ defmodule Soundcheck.Graph.LinkTest do
 
       assert sharing == [],
              "stored links share words with the graph: #{inspect(sharing)}; " <>
-               "store names or positions and look them up in `Link.resolve/2`"
+               "store names or positions and look them up in `Linker.resolve/3`"
     end
   end
 
-  describe "resolve/2" do
+  describe "resolve/3" do
     test "the render index's call sites are the graph's own templates", %{graph: graph} do
-      index = Graph.render_index(Link.link(graph, [:render_index]))
+      index = Links.render_index(Linker.link(graph, [:render_index]))
       sites = index.sites |> Map.values() |> List.flatten()
 
       assert sites != []
@@ -58,14 +59,14 @@ defmodule Soundcheck.Graph.LinkTest do
     end
 
     test "a call site's element keeps its children", %{graph: graph} do
-      index = Graph.render_index(Link.link(graph, [:render_index]))
+      index = Links.render_index(Linker.link(graph, [:render_index]))
       sites = index.sites |> Map.values() |> List.flatten()
 
       assert Enum.any?(sites, fn {_template, element} -> element.children != [] end)
     end
 
     test "the live modules are the graph's own entries", %{graph: graph} do
-      live_modules = Graph.live_modules(Link.link(graph, [:live_modules]))
+      live_modules = Links.live_modules(Linker.link(graph, [:live_modules]))
 
       assert live_modules != []
 

@@ -35,7 +35,7 @@ defmodule Soundcheck.Check.Refactor.BareAssignsInTemplate do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         expression <- Reads.expressions(template),
         meta <- bare_assigns(expression) do

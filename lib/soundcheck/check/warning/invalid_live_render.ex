@@ -42,7 +42,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveRender do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     in_templates =
       for template <- graph.templates,
           {owner, _fun} <- [template.owner],

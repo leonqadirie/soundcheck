@@ -8,7 +8,7 @@ defmodule Soundcheck.CheckCase do
   alias Soundcheck.Cache
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Input
-  alias Soundcheck.Graph.Link
+  alias Soundcheck.Graph.Linker
 
   defmacro __using__(opts) do
     async? = Keyword.get(opts, :async, true)
@@ -45,14 +45,10 @@ defmodule Soundcheck.CheckCase do
   JavaScript).
   """
   def analyze(check, sources, params \\ [], graph_opts \\ []) do
-    graph =
-      sources
-      |> inputs()
-      |> Graph.build(Keyword.merge([js_paths: []], graph_opts))
-      |> Link.link(check.needs())
-
+    graph = sources |> inputs() |> Graph.build(Keyword.merge([js_paths: []], graph_opts))
+    links = Linker.link(graph, check.needs())
     params = Keyword.merge(check.param_defaults(), params)
-    graph |> check.analyze(params) |> Soundcheck.Diagnostic.normalize()
+    graph |> check.analyze(links, params) |> Soundcheck.Diagnostic.normalize()
   end
 
   @doc "Runs `check` through Credo's `run/2` on the file `file` of `sources`."
