@@ -7,12 +7,14 @@ defmodule Mix.Tasks.SoundcheckTest do
   alias Mix.Tasks.Soundcheck, as: SoundcheckTask
   alias Soundcheck.Baseline
 
+  @js_dir "test/support/fixtures/assets/js"
+
   @fixture_args [
     "--no-compile",
     "--path",
     "test/support/fixtures/events.ex",
     "--js-path",
-    "test/support/fixtures/assets/js"
+    @js_dir
   ]
 
   defp run_task(args) do
@@ -140,6 +142,117 @@ defmodule Mix.Tasks.SoundcheckTest do
   end
 
   @write ["--all", "--no-compile", "--write-baseline"]
+
+  describe "a run that would check less than asked" do
+    @tag :tmp_dir
+    test "stops when a path or config the command line names does not exist",
+         %{tmp_dir: tmp_dir} do
+      config = Path.join(tmp_dir, "credo.exs")
+      File.write!(config, ~s(%{configs: [%{name: "default", checks: []}]}))
+      js_dir = Path.join(tmp_dir, "no_js")
+      File.mkdir_p!(Path.join(js_dir, "sub"))
+      File.write!(Path.join(js_dir, "sub/app.css"), "")
+      # A directory named like a source file is not JavaScript.
+      File.mkdir_p!(Path.join(js_dir, "fake.js"))
+
+      for {args, message} <- [
+            {["--path", "nope/**/*.ex"], ~s(--path "nope/**/*.ex" matches no files)},
+            {["--js-path", "nope"], ~s(JavaScript path "nope" has no)},
+            {["--js-path", js_dir], "has no .js, .ts, or .mjs files"},
+            {["--config-file", "nope.exs"], ~s(config file "nope.exs" does not exist)},
+            {["--config-file", config, "--config-name", "nope"], ~s(no config named "nope")},
+            {["--config-name", "nope"], ~s(".credo.exs" has no config named "nope")},
+            # What an unquoted glob becomes after shell expansion.
+            {["test/support/fixtures/connected.ex"], "unexpected arguments"},
+            {["--only", ""], "--only names no check ids"},
+            {["--only", ","], "--only names no check ids"}
+          ] do
+        assert_raise Mix.Error, Regex.compile!(Regex.escape(message)), fn ->
+          run_task(@fixture_args ++ args)
+        end
+      end
+    end
+
+    @tag :tmp_dir
+    test "stops when the config's js_paths hold no JavaScript", %{tmp_dir: tmp_dir} do
+      config = Path.join(tmp_dir, "credo.exs")
+
+      File.write!(config, """
+      %{configs: [%{name: "default", plugins: [{Soundcheck, [js_paths: ["nope"]]}]}]}
+      """)
+
+      assert_raise Mix.Error, ~r/JavaScript path "nope" has no/, fn ->
+        run_task(["--config-file", config | @fixture_args -- ["--js-path", @js_dir]])
+      end
+    end
+
+    @tag :tmp_dir
+    test "exits 2 when a file does not parse, even without findings", %{tmp_dir: tmp_dir} do
+      broken = Path.join(tmp_dir, "broken.ex")
+      File.write!(broken, "defmodule Broken do")
+
+      assert {2, output} = run_task(["--only", "SC104", "--path", broken | @fixture_args])
+      assert output =~ "0 findings"
+      assert_received {:mix_shell, :error, ["soundcheck: skipped " <> _ = warning]}
+      assert warning =~ "does not parse"
+
+      assert {2, output} = run_task(["--only", "SC101", "--path", broken | @fixture_args])
+      assert output =~ "SC101"
+    end
+
+    @tag :tmp_dir
+    test "exits 2 on a broken colocated template and keeps the baseline",
+         %{tmp_dir: tmp_dir} do
+      in_project(tmp_dir, fn ->
+        {0, _output} = run_task(@write)
+        recorded = File.read!(Baseline.default_path())
+
+        File.write!(
+          "lib/page_live.ex",
+          "defmodule Demo.PageLive do\n  use Phoenix.LiveView\nend\n"
+        )
+
+        File.ln_s!("missing.heex", "lib/page_live.html.heex")
+
+        assert_raise Mix.Error, ~r/fix the skipped files/, fn -> run_task(@write) end
+        assert_received {:mix_shell, :error, ["soundcheck: skipped " <> warning]}
+        assert warning =~ "page_live.html.heex: it cannot be read"
+        assert {2, _output} = run_task(["--all", "--no-compile"])
+        assert File.read!(Baseline.default_path()) == recorded
+      end)
+    end
+
+    @tag :tmp_dir
+    test "exits 2 when a JavaScript file cannot be read, even without findings",
+         %{tmp_dir: tmp_dir} do
+      js_dir = Path.join(tmp_dir, "js")
+      File.cp_r!(@js_dir, js_dir)
+      # A directory named like a source file matches the scan but cannot be read.
+      File.mkdir_p!(Path.join(js_dir, "unreadable.js"))
+      args = @fixture_args -- ["--js-path", @js_dir]
+
+      assert {2, output} = run_task(["--only", "SC104", "--js-path", js_dir | args])
+      assert output =~ "0 findings"
+      assert_received {:mix_shell, :error, ["soundcheck: skipped " <> warning]}
+      assert warning =~ "unreadable.js: it cannot be read"
+    end
+
+    @tag :tmp_dir
+    test "--write-baseline leaves the baseline untouched when a file cannot be read",
+         %{tmp_dir: tmp_dir} do
+      in_project(tmp_dir, fn ->
+        {0, _output} = run_task(@write)
+        recorded = File.read!(Baseline.default_path())
+
+        File.mkdir_p!("assets/js/unreadable.js")
+
+        assert_raise Mix.Error, ~r/fix the skipped files/, fn -> run_task(@write) end
+        assert_received {:mix_shell, :error, ["soundcheck: skipped " <> warning]}
+        assert warning =~ "unreadable.js: it cannot be read"
+        assert File.read!(Baseline.default_path()) == recorded
+      end)
+    end
+  end
 
   @tag :tmp_dir
   test "a written baseline silences the recorded findings", %{tmp_dir: tmp_dir} do
