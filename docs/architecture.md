@@ -127,6 +127,7 @@ lib/
       keyword_attrs.ex                   # Phoenix.HTML helper attributes
     js/
       lexer.ex                           # JS/TS lexer (strings, templates, comments, regex)
+      tokens.ex                          # matched brackets and comma-separated arguments
       extractor.ex                       # hooks, pushEvent*, handleEvent, LiveSocket
     beam/
       debug_info.ex                      # :beam_lib + :elixir_v1 backend

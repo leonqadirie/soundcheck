@@ -6,6 +6,7 @@ defmodule Soundcheck.JS.Extractor do
   # colocated hooks.
 
   alias Soundcheck.JS.Lexer
+  alias Soundcheck.JS.Tokens
   alias Soundcheck.LineIndex
   alias Soundcheck.Span
 
@@ -314,8 +315,6 @@ defmodule Soundcheck.JS.Extractor do
   # binding inside a hook method. A nil result lets the next recognizer try
   # the same token.
 
-  @open_brackets ["(", "[", "{"]
-  @close_brackets [")", "]", "}"]
   @declarators ["const", "let", "var"]
   @hook_calls ["pushEvent", "pushEventTo", "handleEvent"]
 
@@ -462,7 +461,7 @@ defmodule Soundcheck.JS.Extractor do
   end
 
   defp object_assign(facts, ctx, call) do
-    case arguments(call) do
+    case Tokens.arguments(call) do
       {[[{:ident, target, _, _}] | sources], _last} ->
         refs = Enum.map(sources, &value_ref/1)
         facts = %{facts | object_assigns: [{target, refs} | facts.object_assigns]}
@@ -474,7 +473,7 @@ defmodule Soundcheck.JS.Extractor do
   end
 
   defp live_socket(facts, ctx, call, start) do
-    {args, last} = arguments(call)
+    {args, last} = Tokens.arguments(call)
     span = span(ctx, start, token_stop(last))
 
     case args do
@@ -493,7 +492,7 @@ defmodule Soundcheck.JS.Extractor do
   defp hooks_option(opts) do
     case value_ref(opts) do
       {:object, _id} ->
-        {items, _close} = arguments(opts)
+        {items, _close} = Tokens.arguments(opts)
         items |> entries() |> Enum.map(&elem(&1, 0)) |> hooks_entry()
 
       other ->
@@ -509,7 +508,7 @@ defmodule Soundcheck.JS.Extractor do
   end
 
   defp hook_call(facts, ctx, name, call, start) do
-    {args, last} = arguments(call)
+    {args, last} = Tokens.arguments(call)
     {first, second} = first_two(args)
     span = span(ctx, start, token_stop(last))
 
@@ -634,7 +633,7 @@ defmodule Soundcheck.JS.Extractor do
 
   defp export_decl(facts, [{:punct, "{", _, _} | _] = tokens, _ctx) do
     names =
-      case enclosed(tokens) do
+      case Tokens.enclosed(tokens) do
         {:ok, inner, _close, _rest} -> named_imports(inner, [])
         :error -> []
       end
@@ -675,7 +674,7 @@ defmodule Soundcheck.JS.Extractor do
   # Index nested object literals too. An unmatched opening brace spans only
   # itself and contributes no entries.
   defp register_objects(facts, [{:punct, "{", start, _} | _] = tokens, ctx) do
-    {items, close} = arguments(tokens)
+    {items, close} = Tokens.arguments(tokens)
     entries = entries(items)
     stop = token_stop(close)
 
@@ -710,62 +709,6 @@ defmodule Soundcheck.JS.Extractor do
 
   defp entry([{:ident, name, _, _}, {:punct, "(", _, _} | _]), do: {{:method, name}, []}
   defp entry(_tokens), do: {:computed, []}
-
-  # Only the innermost open bracket can match. Treat mismatched closers as
-  # ordinary tokens.
-
-  # An unmatched opener stands in for its own closer and yields no items.
-  defp arguments([open | _] = tokens) do
-    case enclosed(tokens) do
-      {:ok, inner, close, _rest} -> {split_commas(inner, [], []), close}
-      :error -> {[], open}
-    end
-  end
-
-  defp enclosed([{:punct, open, _, _} | rest]) when open in @open_brackets,
-    do: enclosed(rest, [open], [])
-
-  defp enclosed([], _stack, _inner), do: :error
-
-  defp enclosed([{:punct, open, _, _} = token | rest], stack, inner) when open in @open_brackets,
-    do: enclosed(rest, [open | stack], [token | inner])
-
-  defp enclosed([{:punct, close, _, _} = token | rest], [open | outer] = stack, inner)
-       when close in @close_brackets do
-    cond do
-      not pair?(open, close) -> enclosed(rest, stack, [token | inner])
-      outer == [] -> {:ok, Enum.reverse(inner), token, rest}
-      true -> enclosed(rest, outer, [token | inner])
-    end
-  end
-
-  defp enclosed([token | rest], stack, inner), do: enclosed(rest, stack, [token | inner])
-
-  defp pair?("(", ")"), do: true
-  defp pair?("[", "]"), do: true
-  defp pair?("{", "}"), do: true
-  defp pair?(_open, _close), do: false
-
-  # Split only at top-level commas. Preserve empty items between commas but
-  # ignore a trailing comma.
-  defp split_commas([], [], items), do: Enum.reverse(items)
-  defp split_commas([], item, items), do: Enum.reverse([Enum.reverse(item) | items])
-
-  defp split_commas([{:punct, ",", _, _} | rest], item, items),
-    do: split_commas(rest, [], [Enum.reverse(item) | items])
-
-  defp split_commas([{:punct, open, _, _} = token | rest] = tokens, item, items)
-       when open in @open_brackets do
-    case enclosed(tokens) do
-      {:ok, inner, close, rest} ->
-        split_commas(rest, [close | Enum.reverse(inner, [token | item])], items)
-
-      :error ->
-        split_commas(rest, [token | item], items)
-    end
-  end
-
-  defp split_commas([token | rest], item, items), do: split_commas(rest, [token | item], items)
 
   # Names bound to `this` anywhere in the file (`const self = this`).
   defp this_aliases(tokens) do
