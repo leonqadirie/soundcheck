@@ -7,50 +7,23 @@ defmodule Soundcheck.Analysis.Events do
   # call site.
 
   alias Soundcheck.Analysis.Components
+  alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Analysis.RenderReach
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
-  alias Soundcheck.Heex.KeywordAttrs
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template
-  alias Soundcheck.Heex.Walker
-  alias Soundcheck.Span
-
-  @event_attrs ~w(phx-click phx-click-away phx-submit phx-change phx-blur phx-focus
-                  phx-keydown phx-keyup phx-window-blur phx-window-focus
-                  phx-window-keydown phx-window-keyup phx-viewport-top phx-viewport-bottom)
-
-  @type target ::
-          :none | :myself | {:assign, atom()} | :self_el | {:selector, String.t()} | :dynamic
 
   @target_depth 4
-
-  defmodule Emitter do
-    @moduledoc false
-    # One event emitter: an event attribute or a `JS.push` call. `value` is
-    # the AST of a push's `:value` option, or `nil`.
-    @enforce_keys [:event, :target, :via, :span]
-    defstruct [:event, :target, :via, :span, :value]
-
-    @type t :: %__MODULE__{
-            event: {:literal, String.t()} | {:forward, atom()} | :dynamic,
-            target: Soundcheck.Analysis.Events.target() | nil,
-            via: String.t(),
-            span: Soundcheck.Span.t(),
-            value: Macro.t() | nil
-          }
-  end
-
-  @type emitter :: Emitter.t()
 
   @type receivers :: Diagnostic.resolved([module()])
 
   @type site ::
-          {:ok, Template.t(), emitter()}
-          | {:unverifiable, Template.t(), emitter(), Diagnostic.reason()}
+          {:ok, Template.t(), Emitter.t()}
+          | {:unverifiable, Template.t(), Emitter.t(), Diagnostic.reason()}
 
   @doc """
   Streams expanded template emitters in source order. When forwarding
@@ -63,7 +36,10 @@ defmodule Soundcheck.Analysis.Events do
     helpers = Graph.js_helpers(graph)
 
     Stream.flat_map(graph.templates, fn template ->
-      Stream.flat_map(emitters(template, helpers), &expanded_sites(template, &1, index))
+      Stream.flat_map(
+        Emitter.from_template(template, helpers),
+        &expanded_sites(template, &1, index)
+      )
     end)
   end
 
@@ -75,49 +51,12 @@ defmodule Soundcheck.Analysis.Events do
   end
 
   @doc """
-  Returns the event emitters in `template`: its elements' in source order,
-  then those of keyword attributes (`link(..., phx_click: "x")`, see
-  `Soundcheck.Heex.KeywordAttrs`). Events named `lv:...` are LiveView's
-  own (`lv:clear-flash`) and never appear.
-  """
-  @spec emitters(Template.t(), MapSet.t({atom(), arity()})) :: [emitter()]
-  def emitters(%Template{root: root}, js_helpers \\ MapSet.new()) do
-    (Walker.elements(root) ++ KeywordAttrs.elements(root))
-    |> Enum.flat_map(&element_emitters(&1, js_helpers))
-    |> Enum.reject(&match?(%Emitter{event: {:literal, "lv:" <> _}}, &1))
-  end
-
-  @doc """
-  Returns the `{name, arity}` of every project function that builds `JS`
-  commands without `JS.push`, such as a `toggle/2` helper around
-  `JS.toggle/2`. A template expression calling one emits no server event.
-  Arities include those that default arguments allow.
-  """
-  @spec js_helpers(Graph.t()) :: MapSet.t({atom(), arity()})
-  def js_helpers(%Graph{modules: modules}) do
-    for entry <- modules,
-        {{name, arity}, clauses} <- entry.functions,
-        Enum.all?(clauses, &push_free_js?(&1.body)),
-        callable <- callable_arities(clauses, arity),
-        into: MapSet.new(),
-        do: {name, callable}
-  end
-
-  defp push_free_js?(body),
-    do: js_command?(body, MapSet.new()) and js_pushes(body, "nofile") == []
-
-  defp callable_arities([%{args: args} | _], arity) do
-    defaults = Enum.count(args, &match?({:\\, _, [_, _]}, &1))
-    (arity - defaults)..arity
-  end
-
-  @doc """
   Resolves the modules that receive `emitter` from `template`, given the
   index from `Soundcheck.Analysis.Components.render_index/1`. A call
   site whose attrs rule out an `:if` guard around the emitter
   (`Soundcheck.Analysis.Guards`) renders no route to it.
   """
-  @spec receivers(Template.t(), emitter(), Components.Index.t()) :: receivers()
+  @spec receivers(Template.t(), Emitter.t(), Components.Index.t()) :: receivers()
   def receivers(%Template{} = template, emitter, index) do
     with {:ok, reach} <- receiver_reach(template, emitter, index),
          do: {:ok, reach |> Map.keys() |> Enum.sort()}
@@ -129,7 +68,7 @@ defmodule Soundcheck.Analysis.Events do
   `if`, `unless`, `case`, or `cond`) that no call site on the path proves.
   The emitter may never render for a guarded receiver.
   """
-  @spec receiver_reach(Template.t(), emitter(), Components.Index.t()) ::
+  @spec receiver_reach(Template.t(), Emitter.t(), Components.Index.t()) ::
           Diagnostic.resolved(%{module() => boolean()})
   def receiver_reach(
         %Template{} = template,
@@ -163,8 +102,8 @@ defmodule Soundcheck.Analysis.Events do
   `{:unverifiable, reason}` for paths that do not resolve. Emitters with a
   literal or dynamic event come back unchanged.
   """
-  @spec expand(Template.t(), emitter(), Components.Index.t()) ::
-          [{:ok, Template.t(), emitter()} | Diagnostic.unverifiable()]
+  @spec expand(Template.t(), Emitter.t(), Components.Index.t()) ::
+          [{:ok, Template.t(), Emitter.t()} | Diagnostic.unverifiable()]
   def expand(template, emitter, call_sites), do: expand(template, emitter, call_sites, 3)
 
   defp expand(template, %Emitter{event: {:forward, key}} = emitter, call_sites, depth) do
@@ -204,7 +143,8 @@ defmodule Soundcheck.Analysis.Events do
         name = Atom.to_string(key)
 
         for {caller, element} <- sites,
-            %Node.Attr{name: ^name, value: value} <- element.attrs,
+            %Node.Attr{name: attr, value: value} <- element.attrs,
+            attr == name,
             result <- forwarded_value(caller, value, via, call_sites, depth) do
           result
         end
@@ -215,7 +155,7 @@ defmodule Soundcheck.Analysis.Events do
     do: [{:ok, caller, %Emitter{event: {:literal, event}, target: :none, via: via, span: span}}]
 
   defp forwarded_value(caller, {:expr, ast, _source, span}, via, call_sites, depth) do
-    case {expr_event(ast), js_pushes(ast, span.file)} do
+    case {Emitter.expr_event(ast), Emitter.js_pushes(ast, span.file)} do
       {{:forward, key}, _pushes} ->
         expand(
           caller,
@@ -233,129 +173,6 @@ defmodule Soundcheck.Analysis.Events do
   end
 
   defp forwarded_value(_caller, nil, _via, _call_sites, _depth), do: []
-
-  @doc """
-  Returns the event emitters of one element, in attribute order, given
-  the push-free JS helpers from `js_helpers/1`.
-  """
-  @spec element_emitters(Node.Element.t(), MapSet.t({atom(), arity()})) :: [emitter()]
-  def element_emitters(%Node.Element{attrs: attrs}, js_helpers) do
-    target = attrs |> Enum.find(&(&1.name == "phx-target")) |> element_target()
-
-    for %Node.Attr{name: name} = attr <- attrs,
-        name in @event_attrs,
-        emitter <- attr_emitters(attr, target, js_helpers) do
-      emitter
-    end
-  end
-
-  defp attr_emitters(
-         %Node.Attr{name: name, value: {:string, event, _delimiter, span}},
-         target,
-         _helpers
-       ), do: [%Emitter{event: {:literal, event}, target: target, via: name, span: span}]
-
-  defp attr_emitters(
-         %Node.Attr{name: name, value: {:expr, {:error, _reason}, _source, span}},
-         target,
-         _helpers
-       ), do: [%Emitter{event: :dynamic, target: target, via: name, span: span}]
-
-  # A `JS` command chain emits server events only through `JS.push`; a chain
-  # without one (`JS.toggle(...)`) emits none. Any other expression is a
-  # dynamic event name.
-  defp attr_emitters(%Node.Attr{name: name, value: {:expr, ast, _source, span}}, target, helpers) do
-    case {js_pushes(ast, span.file), js_command?(ast, helpers)} do
-      {[], true} ->
-        []
-
-      {[], false} ->
-        [%Emitter{event: expr_event(ast), target: target, via: name, span: span}]
-
-      {pushes, _js?} ->
-        Enum.map(pushes, &Map.update!(&1, :target, fn push_target -> push_target || target end))
-    end
-  end
-
-  defp attr_emitters(%Node.Attr{}, _target, _helpers), do: []
-
-  # `phx-click={@event}` in a function component forwards the caller's attr;
-  # `expand/3` resolves it per call site.
-  defp expr_event({:@, _, [{key, _, context}]}) when is_atom(key) and is_atom(context),
-    do: {:forward, key}
-
-  defp expr_event(_ast), do: :dynamic
-
-  defp element_target(nil), do: :none
-
-  defp element_target(%Node.Attr{value: {:string, selector, _delimiter, _span}}),
-    do: {:selector, selector}
-
-  defp element_target(%Node.Attr{value: {:expr, ast, _source, _span}}), do: expr_target(ast)
-  defp element_target(%Node.Attr{}), do: :dynamic
-
-  defp expr_target({:@, _, [{:myself, _, context}]}) when is_atom(context), do: :myself
-
-  defp expr_target({:@, _, [{key, _, context}]}) when is_atom(key) and is_atom(context),
-    do: {:assign, key}
-
-  defp expr_target(selector) when is_binary(selector), do: {:selector, selector}
-  defp expr_target(_ast), do: :dynamic
-
-  # `JS.push` accepts a leading command chain, including through a pipe, and
-  # trailing options. Neither argument names the event.
-  defp js_pushes(ast, file) do
-    for {{:., _, [{:__aliases__, meta, alias}, :push]}, _meta, args} <- Macro.prewalker(ast),
-        alias in [[:JS], [:Phoenix, :LiveView, :JS]],
-        do: push(args, meta, Enum.join(alias ++ [:push], "."), file)
-  end
-
-  defp js_command?(ast, helpers) do
-    ast
-    |> Macro.prewalker()
-    |> Enum.any?(fn
-      {{:., _, [{:__aliases__, _, alias}, _command]}, _meta, _args}
-      when alias in [[:JS], [:Phoenix, :LiveView, :JS]] ->
-        true
-
-      {name, _meta, args} when is_atom(name) and is_list(args) ->
-        MapSet.member?(helpers, {name, length(args)})
-
-      _node ->
-        false
-    end)
-  end
-
-  defp push(args, meta, call, file) do
-    {event, opts} =
-      case args do
-        [event | rest] when is_binary(event) -> {{:literal, event}, List.first(rest)}
-        [_js, event | rest] when is_binary(event) -> {{:literal, event}, List.first(rest)}
-        _dynamic -> {:dynamic, nil}
-      end
-
-    span = Span.covering(file, meta, call)
-
-    %Emitter{
-      event: event,
-      target: push_target(opts),
-      via: "JS.push",
-      span: span,
-      value: push_value(opts)
-    }
-  end
-
-  defp push_target(opts) when is_list(opts) do
-    case Keyword.fetch(opts, :target) do
-      {:ok, target} -> expr_target(target)
-      :error -> nil
-    end
-  end
-
-  defp push_target(_opts), do: nil
-
-  defp push_value(opts) when is_list(opts), do: Keyword.get(opts, :value)
-  defp push_value(_opts), do: nil
 
   # Only `@myself` identifies a component in a socket render. In a function
   # component, trace the attr back to the caller.
@@ -425,7 +242,7 @@ defmodule Soundcheck.Analysis.Events do
          depth,
          seen
        ) do
-    case expr_target(ast) do
+    case Emitter.expr_target(ast) do
       :myself -> target_owner(owner, :myself, index, depth, seen)
       {:assign, key} -> target_owner(owner, key, index, depth, seen)
       _other -> {:unverifiable, :dynamic_target}

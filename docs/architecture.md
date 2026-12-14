@@ -141,6 +141,7 @@ lib/
       stored_link.ex                     # references before link resolution
     analysis/
       events.ex                          # event emitters and their receivers
+      events/emitter.ex                  # HEEx event attributes and JS.push expressions
       render_reach.ex                    # rendering LiveViews and guards along each path
       handlers.ex                        # callback clauses from compiled modules
       hooks.ex                           # JS hook registry, usages, pushed events
@@ -504,7 +505,7 @@ For SC101, `Analysis.Events` finds event attributes and `JS.push` calls. `Analys
 
 #### 6.1.1 Emitter extraction
 
-`Events.emitters/2` walks the template and collects an `Emitter` for each push it recognizes. The `via` field identifies the attribute. The span identifies the expression or literal, and `value` holds a push's value AST when present. The recognized families are:
+`Events.Emitter.from_template/2` walks the template and collects an `Emitter` for each push it recognizes. The `via` field identifies the attribute. The span identifies the expression or literal, and `value` holds a push's value AST when present. The recognized families are:
 
 - `phx-click`, `phx-click-away`, `phx-submit` and `phx-change`;
 - focus, blur, keydown and keyup, including their window variants;
