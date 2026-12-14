@@ -144,3 +144,41 @@ defmodule SoundcheckFixtures.CycleTailBackLive do
   def render(assigns), do: ~H'<button phx-click="x">x</button>'
   def handle_event("x", _params, socket), do: {:noreply, socket}
 end
+
+# `attach/2` and `call_out/2` call each other: one attaches a hook to a stage
+# that is not a literal, the other reaches a helper without debug info, so
+# the whole cycle opens every stage for both reasons.
+defmodule SoundcheckFixtures.CycleMixed do
+  @moduledoc false
+  import Phoenix.LiveView, only: [attach_hook: 4]
+
+  def attach(socket, stage) do
+    socket |> call_out(stage) |> attach_hook(:mixed, stage, fn _m, s -> {:cont, s} end)
+  end
+
+  def call_out(socket, stage) do
+    socket |> SoundcheckFixtures.UndebuggableHelper.attach() |> attach(stage)
+  end
+end
+
+defmodule SoundcheckFixtures.CycleMixedOutLive do
+  @moduledoc false
+  use Phoenix.LiveView
+
+  def mount(_params, _session, socket),
+    do: {:ok, SoundcheckFixtures.CycleMixed.call_out(socket, :handle_info)}
+
+  def render(assigns), do: ~H'<button phx-click="x">x</button>'
+  def handle_event("x", _params, socket), do: {:noreply, socket}
+end
+
+defmodule SoundcheckFixtures.CycleMixedAttachLive do
+  @moduledoc false
+  use Phoenix.LiveView
+
+  def mount(_params, _session, socket),
+    do: {:ok, SoundcheckFixtures.CycleMixed.attach(socket, :handle_info)}
+
+  def render(assigns), do: ~H'<button phx-click="x">x</button>'
+  def handle_event("x", _params, socket), do: {:noreply, socket}
+end
