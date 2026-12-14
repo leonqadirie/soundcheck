@@ -5,7 +5,6 @@ defmodule Soundcheck.Graph.LinkTest do
   alias Soundcheck.Graph.Input
   alias Soundcheck.Graph.Link
 
-  # The graph of every fixture module, so each link has entries to store.
   defp fixture_graph do
     inputs =
       for file <- Path.wildcard("test/support/fixtures/**/*.ex") do
@@ -21,13 +20,12 @@ defmodule Soundcheck.Graph.LinkTest do
   end
 
   describe "compute/2" do
-    # A persistent term and a task message copy every graph term a stored
-    # link holds, once per reference. `:erts_debug.size/1` counts a shared
-    # subterm once, so the pair is smaller than its parts when the stored
-    # link holds a term of the graph.
+    # `:erts_debug.size/1` counts shared terms once. If a link retains part
+    # of the graph, the pair takes fewer words than the sum of the two
+    # sizes.
     #
-    # The test builds its own graph: the copy `setup_all` sends shares no
-    # subterms, and measuring it takes several times as long.
+    # Build locally because sending the graph from `setup_all` destroys
+    # sharing and slows the measurement.
     test "no stored link holds a term of the graph" do
       graph = fixture_graph()
       graph_words = :erts_debug.size(graph)

@@ -139,8 +139,7 @@ defmodule Soundcheck.Check.UndefinedStreamTest do
           "@streams.board_lane"
         )
 
-      # The same typo, but the socket also leaves the project, so the
-      # module is skipped.
+      # The typo remains, but external code could register the missing name.
       skipped =
         typo
         |> String.replace("Demo.ShowLive", "Demo.OtherLive")

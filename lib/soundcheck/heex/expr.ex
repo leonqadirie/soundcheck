@@ -1,14 +1,8 @@
 defmodule Soundcheck.Heex.Expr do
   @moduledoc false
-  # Parses an expression embedded in a template into Elixir AST with file
-  # positions.
-  #
-  # The expression is parsed from its own line 1, column 1. Every position
-  # in the resulting metadata is then moved to where the expression starts
-  # in the template body and mapped through the template's
-  # `Soundcheck.Heex.OffsetMap`. `Code.string_to_quoted/2` takes `line:` and
-  # `column:` offsets, but Elixir 1.18 and earlier add the column offset to
-  # every line instead of the first one only.
+  # Parse from line 1, column 1 and map the metadata ourselves. Elixir 1.18
+  # applies a column offset to every line, but only the first line shares
+  # its prefix with the surrounding template.
 
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.OffsetMap

@@ -1,12 +1,8 @@
 defmodule Soundcheck.Diagnostic do
   @moduledoc false
-  # A soundcheck finding with every location it involves.
-  #
-  # Credo receives a single-location projection anchored at `anchor`, a span
-  # in a Credo-loaded `.ex` file. A finding located only in JavaScript has no
-  # anchor; Credo reports it against the JavaScript file without a line
-  # number. `mix soundcheck` and SARIF output render `primary` and `related`
-  # in full.
+  # Standalone reports use the primary and related spans. Credo needs one
+  # anchor in a parsed file. For JavaScript-only issues, put the location in
+  # the message so Credo never tries to read an unparsed line.
 
   alias Soundcheck.Span
 

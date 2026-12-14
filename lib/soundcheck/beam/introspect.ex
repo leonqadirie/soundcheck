@@ -1,18 +1,8 @@
 defmodule Soundcheck.Beam.Introspect do
   @moduledoc false
-  # Probes compiled modules for LiveView facts.
-  #
-  # Every probe loads the module on demand, validates the shape of what it
-  # reads, and computes once per module per run through `Soundcheck.Once`.
-  # Several sources are private LiveView or Phoenix API (marked below), so a
-  # shape that does not match what LiveView 1.1 and 1.2 produce returns
-  # `{:error, :unexpected_shape}` instead of a guess.
-  #
-  # Common errors:
-  #
-  #   * `{:error, :not_loadable}` - the module cannot be compiled or found.
-  #   * `{:error, :unexpected_shape}` - the module answered, but not in a
-  #     shape this version of soundcheck understands.
+  # Phoenix and LiveView generate private metadata that can change shape.
+  # Validate it at the boundary and return `:unexpected_shape` rather than
+  # guessing what a new format means.
 
   alias Mix.Project
   alias Soundcheck.Once
@@ -44,8 +34,6 @@ defmodule Soundcheck.Beam.Introspect do
 
   defmodule Route do
     @moduledoc false
-    # One live route of a router, with the `on_mount` hooks of its
-    # `live_session`.
     @enforce_keys [:path, :verb, :live_view, :action, :live_session, :on_mount]
     defstruct [:path, :verb, :live_view, :action, :live_session, :on_mount]
 
@@ -189,8 +177,8 @@ defmodule Soundcheck.Beam.Introspect do
 
   defp under?(file, dir), do: String.starts_with?(file, dir <> "/")
 
-  # `{included, excluded}` directories. Fetched dependencies are excluded by
-  # path because `deps` sits under the project's directory.
+  # Exclude fetched dependencies explicitly because `deps` sits inside the
+  # project root.
   defp project_dirs do
     Once.run({__MODULE__, :project_dirs}, fn ->
       root = Path.dirname(Project.project_file() || Path.join(File.cwd!(), "mix.exs"))
@@ -203,10 +191,8 @@ defmodule Soundcheck.Beam.Introspect do
     end)
   end
 
-  # Loads `module`, checks that it exports `fun/arity`, calls it, and hands
-  # the result to `decode`, whose last clause must return
-  # `{:error, :unexpected_shape}`. An undefined probe function returns
-  # `{:error, :undefined}` for the caller to rename.
+  # Each decoder must reject unknown shapes. Callers translate `:undefined`
+  # into the error for the missing probe.
   defp probe(key, module, fun, arity, decode) do
     Once.run({__MODULE__, key}, fn ->
       cond do
@@ -217,7 +203,6 @@ defmodule Soundcheck.Beam.Introspect do
     end)
   end
 
-  # Maps `fun` over `items`, stopping at the first error.
   defp collect(items, fun) do
     Enum.reduce_while(items, {:ok, []}, fn item, {:ok, acc} ->
       case fun.(item) do
@@ -268,7 +253,7 @@ defmodule Soundcheck.Beam.Introspect do
 
   defp component?(_entry), do: false
 
-  # Walks the list itself: `Enum` raises on an improper list.
+  # Walk cons cells directly because Enum raises on improper lists.
   defp attrs?([]), do: true
 
   defp attrs?([%{name: name, opts: opts} | rest]) when is_atom(name),

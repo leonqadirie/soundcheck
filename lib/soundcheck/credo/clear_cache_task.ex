@@ -1,9 +1,7 @@
 defmodule Soundcheck.Credo.ClearCacheTask do
   @moduledoc false
-  # Credo pipeline task appended to `:halt_execution` by `Soundcheck.init/1`.
-  # It empties the run cache after every Credo run so graph memory does not
-  # linger in long-lived VMs. `Soundcheck.init/1` also clears the cache at
-  # the start of each run, in case a previous run crashed before this task.
+  # Release graph memory in long-lived VMs. Plugin startup also clears the
+  # cache in case the previous run crashed before shutdown.
 
   use Credo.Execution.Task
 

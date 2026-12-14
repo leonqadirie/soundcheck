@@ -1,14 +1,8 @@
 defmodule Soundcheck.Elixir.ModuleIndex do
   @moduledoc false
-  # Per-file Elixir facts read from the source AST: every module the file
-  # defines, with what soundcheck needs from it before any compilation.
-  #
-  # The source AST must come from `Code.string_to_quoted/2` with
-  # `columns: true` and `token_metadata: true`, as Credo parses source files.
-  #
-  # Kinds come from `use` calls and are heuristic: `use Phoenix.LiveView`
-  # and `use MyAppWeb, :live_view` both mark a LiveView. The semantic tier
-  # confirms kinds through `Soundcheck.Beam.Introspect.live/1`.
+  # Parse with `columns: true, token_metadata: true` to match Credo. Source
+  # `use` calls only suggest a module's kind; `Beam.Introspect.live/1`
+  # checks the compiled module.
 
   alias Soundcheck.Elixir.Names
   alias Soundcheck.Elixir.Sigils
@@ -17,7 +11,6 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
   defmodule Entry do
     @moduledoc false
-    # Source facts for one `defmodule`.
     @enforce_keys [:name, :file, :span]
     defstruct [
       :name,
@@ -56,7 +49,6 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
   defmodule Clause do
     @moduledoc false
-    # One `def` or `defp` clause as written in source.
     @enforce_keys [:kind, :line, :column, :args, :guards, :body]
     defstruct [:kind, :line, :column, :args, :guards, :body]
 
@@ -74,7 +66,6 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
   defmodule Declaration do
     @moduledoc false
-    # One `attr` or `slot` declaration as written in source.
     @enforce_keys [:name, :line, :type, :opts]
     defstruct [:name, :line, :type, :opts]
 
@@ -88,10 +79,8 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
   defmodule Hook do
     @moduledoc false
-    # An `on_mount` hook the source declares: through `on_mount/1` in a
-    # LiveView or LiveComponent, or the `:on_mount` option of a router's
-    # `live_session`. `arg` is `:default` for a bare module, and the span
-    # covers the module alias.
+    # A bare mount hook implies `:default`. Keep the module alias as the
+    # span even when the caller passes a tuple.
     @enforce_keys [:module, :arg, :span]
     defstruct [:module, :arg, :span]
 
@@ -100,9 +89,7 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
   defmodule Declarations do
     @moduledoc false
-    # The `attr` and `slot` declarations of one function component, in
-    # source order. `line` is the line of the first one; it is `nil` only
-    # while `Soundcheck.Elixir.ModuleIndex` has collected none yet.
+    # `line` marks the first declaration and stays nil until we see one.
     defstruct attrs: [], slots: [], line: nil
 
     @type t :: %__MODULE__{
@@ -124,7 +111,6 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
   defmodule EmbedTemplates do
     @moduledoc false
-    # One `embed_templates` call with a literal pattern and literal options.
     @enforce_keys [:pattern, :root, :suffix, :line, :column]
     defstruct [:pattern, :root, :suffix, :line, :column]
 
@@ -189,11 +175,8 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   defp owned_by?(%Template{owner: {name, _fun}}, name) when not is_nil(name), do: true
   defp owned_by?(_template, _name), do: false
 
-  # ── Modules ──
-
-  # Each statement carries the lexical environment in force after it, so a
-  # nested module starts from the aliases its parent defined above it,
-  # including the alias `defmodule` itself defines for the nested module.
+  # Nested modules inherit earlier aliases, including the alias their own
+  # `defmodule` introduces.
 
   defp collect_scoped(scoped, parent, file, acc) do
     Enum.reduce(scoped, acc, fn {statement, env}, acc ->
@@ -254,10 +237,8 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   defp statements({:__block__, _meta, statements}), do: statements
   defp statements(statement), do: [statement]
 
-  # ── Aliases, uses, kinds ──
-
-  # Pairs each statement with the environment after it. `Macro.Env` keeps
-  # the aliases, so shadowing and prefix expansion follow the compiler.
+  # Let Macro.Env handle shadowing and prefix expansion as the compiler
+  # does.
   defp with_envs(statements, module_name, env) do
     Enum.map_reduce(statements, env, fn statement, env ->
       env = define(statement, env, module_name)
@@ -348,7 +329,6 @@ defmodule Soundcheck.Elixir.ModuleIndex do
     end
   end
 
-  # The environment's aliases keyed by their short name, as `expand/2` reads them.
   defp alias_map(env) do
     Map.new(env.aliases, fn {short, full} ->
       "Elixir." <> name = Atom.to_string(short)
@@ -400,9 +380,8 @@ defmodule Soundcheck.Elixir.ModuleIndex do
     end)
   end
 
-  # `embed_templates pattern, root: dir, suffix: text`. A call whose pattern
-  # or options are not literals is left out: source does not say where its
-  # templates are or what their functions are called.
+  # A dynamic pattern or option can change both the file path and the
+  # generated function name.
   defp embedded_templates(statements) do
     for {:embed_templates, meta, [pattern | rest]} <- statements,
         is_binary(pattern),
@@ -431,11 +410,8 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
   defp embed_options(_args), do: :error
 
-  # ── Router declarations ──
-  #
-  # `live` calls with literal paths, through `scope`, `live_session`, and
-  # any other block macro (`ash_authentication_live_session`), with the
-  # scope path prefixes applied as Phoenix applies them.
+  # Include surrounding scope prefixes, even through wrapper macros such as
+  # `ash_authentication_live_session`.
 
   defp live_declarations(statements, prefix) do
     Enum.flat_map(statements, fn
@@ -455,8 +431,6 @@ defmodule Soundcheck.Elixir.ModuleIndex do
         []
     end)
   end
-
-  # ── on_mount declarations ──
 
   defp hooks(:router, scoped, file),
     do: Enum.flat_map(scoped, fn {statement, env} -> router_hooks(statement, env, file) end)
@@ -520,11 +494,8 @@ defmodule Soundcheck.Elixir.ModuleIndex do
     end
   end
 
-  # ── Functions and component declarations ──
-  #
-  # `attr` and `slot` declarations accumulate and attach to the next `def`
-  # or `defp`, as Phoenix.Component attaches them. Declarations and clauses
-  # accumulate in reverse and are put back in source order at the end.
+  # Phoenix.Component attaches pending attrs and slots to the next `def` or
+  # `defp`. Restore source order after collecting them.
 
   defp functions(statements) do
     initial = {%{}, %{}, %Declarations{}}

@@ -64,7 +64,6 @@ defmodule Soundcheck.Check.Warning.OptionalAttrWithoutDefault do
     end
   end
 
-  # Optional attrs without a default that the body does not assign itself.
   defp risky_attrs(declarations, assigned) do
     for %{name: name, type: type, opts: opts} <- declarations.attrs,
         type != :global,

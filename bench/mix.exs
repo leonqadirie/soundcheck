@@ -1,9 +1,8 @@
 defmodule Bench.MixProject do
   use Mix.Project
 
-  # The bench project plays the host app: it compiles the generated corpus and
-  # loads soundcheck as a dependency, so soundcheck analyzes and introspects
-  # the corpus inside the corpus's VM, as it does in production.
+  # Compile the corpus as a host app so Soundcheck can inspect its modules
+  # in the same VM.
   def project do
     [
       app: :bench,
@@ -23,8 +22,7 @@ defmodule Bench.MixProject do
       {:soundcheck, path: System.get_env("SOUNDCHECK_PATH", "..")},
       {:benchee, "~> 1.3"},
       {:jason, "~> 1.4"},
-      # The same version the root project tests against, pinned so A/B runs
-      # analyze identical LiveView metadata.
+      # Pin LiveView so both sides of a comparison see the same metadata.
       {:phoenix_live_view, "1.2.12"}
     ]
   end

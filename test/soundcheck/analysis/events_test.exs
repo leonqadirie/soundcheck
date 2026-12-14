@@ -20,13 +20,10 @@ defmodule Soundcheck.Analysis.EventsTest do
     emitter
   end
 
-  # A template that `owner` renders. `EventComponents` is a compiled module
-  # that is neither a LiveView nor a LiveComponent, so any function name
-  # under it reads as a function component.
+  # `EventComponents` compiles without a LiveView kind, so any function
+  # under it can stand in for a function component.
   defp template(source, owner), do: Parser.parse(source, owner: owner, origin: :sigil)
 
-  # An index in which `template`'s `<.tag>` element is the only call site of
-  # `callee`.
   defp index(callee, template, tag),
     do: %Index{sites: %{callee => [{template, element(template.root, tag)}]}, delegators: %{}}
 
@@ -35,7 +32,6 @@ defmodule Soundcheck.Analysis.EventsTest do
       assert %Emitter{event: {:literal, "save"}, via: "JS.push"} =
                emitter(~S|<button phx-click={JS.push(%JS{}, "save")}>x</button>|)
 
-      # The span covers the qualified call name as written.
       assert %Emitter{event: {:literal, "save"}, span: %{start: {1, 20}, stop: {1, 44}}} =
                emitter(~S|<button phx-click={Phoenix.LiveView.JS.push("save")}>x</button>|)
     end
@@ -197,8 +193,8 @@ defmodule Soundcheck.Analysis.EventsTest do
       assert reach(index) == {:unverifiable, :dynamic_target}
     end
 
-    # `panel` rendered through a chain of function components, each passing
-    # `target` on, up to a LiveComponent's render that passes `@myself`.
+    # Each component forwards `target` until the outer LiveComponent
+    # supplies `@myself`.
     defp chain(components) do
       callers = tl(components) ++ [:render]
 

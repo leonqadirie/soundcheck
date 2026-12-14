@@ -79,10 +79,6 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
     end
   end
 
-  # ── Payload ──
-
-  # `{:ok, %{keys: keys, value?: maybe}}`, or `:error` when a push value
-  # is not a literal map.
   defp payload(element, emitter, metadata) do
     phx_values =
       for %Node.Attr{name: "phx-value-" <> key} <- element.attrs, do: String.downcase(key)
@@ -107,10 +103,8 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
 
   defp sends?(sent, key), do: key in sent.keys or (key == "value" and sent.value?)
 
-  # ── Handler clauses ──
-
-  # `{:ok, missing}` with the keys the closest clause lacks, when `module`
-  # names `event` in some clause and no clause for it accepts `sent`.
+  # Report the keys missing from the payload for the closest clause only if
+  # no clause accepts it.
   defp missing(module, event, sent, route_hooks) do
     with {:ok, %{closed?: true}} <- Handlers.handler_set(module, :handle_event, route_hooks),
          {:ok, heads} <- Handlers.event_heads(module),
@@ -122,9 +116,7 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
     end
   end
 
-  # The keys each clause that can receive `event` requires; a clause whose
-  # event pattern is not a literal can receive any event and requires
-  # nothing as far as the check can tell.
+  # Assume a nonliteral event pattern could accept any payload.
   defp required_keys(heads, event) do
     Enum.flat_map(heads, fn
       {^event, keys} -> [keys]
@@ -134,8 +126,6 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
   end
 
   defp closest(missing), do: Enum.min_by(missing, &length/1)
-
-  # ── Message ──
 
   defp message(emitter, event, receiver, missing, sent) do
     keys = Enum.map_join(missing, ", ", &inspect/1)

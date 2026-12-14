@@ -75,8 +75,8 @@ defmodule Soundcheck.Check.Warning.LiveViewCallbackInComponent do
   defp hint(:mount), do: "A LiveComponent's mount callback is `mount/1`."
   defp hint(_name), do: "The component runs in its parent LiveView's process."
 
-  # `{module, function, arity}` for every remote call in the project, with
-  # aliases expanded as each calling module expands them.
+  # Expand remote calls in the caller's alias environment, which can differ
+  # from the component's.
   defp remote_calls(graph) do
     for {entry, clause} <- Graph.clauses(graph),
         call <- calls_in(clause.body, entry.aliases),

@@ -1,4 +1,4 @@
-# The generated corpus under corpus/ is left as the generator writes it.
+# Keep the generated corpus byte-for-byte reproducible.
 [
   inputs: ["{mix,.formatter}.exs", "lib/**/*.{ex,exs}"]
 ]

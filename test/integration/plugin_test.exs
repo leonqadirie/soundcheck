@@ -81,9 +81,8 @@ defmodule Soundcheck.PluginIntegrationTest do
     assert first == second
   end
 
-  # Credo prints through a globally registered shell process, so CaptureIO
-  # cannot intercept it; `suppress_output/1` silences it and the exec comes
-  # back by message because the function returns the shell call's result.
+  # Credo's registered shell bypasses CaptureIO. Send the execution back by
+  # message because `suppress_output/1` returns the shell call's result.
   defp run_credo(args \\ ["--format", "oneline"]) do
     parent = self()
 
@@ -115,7 +114,7 @@ defmodule Soundcheck.PluginIntegrationTest do
     |> Enum.filter(&String.starts_with?(inspect(&1.check), "Soundcheck."))
   end
 
-  # Credo keys command pipelines by name (`suggest_command.ex:37`).
+  # Credo keys command pipelines by name.
   defp suggest_analysis_tasks(exec) do
     exec.pipeline_map
     |> Map.fetch!("suggest")
@@ -126,8 +125,8 @@ defmodule Soundcheck.PluginIntegrationTest do
     end)
   end
 
-  # Credo keys its main pipeline by the `Credo.Execution` module
-  # (`execution.ex:74`); the accessor is private, so the test reads the map.
+  # Credo keeps the main pipeline under `Credo.Execution` and exposes no
+  # public accessor.
   defp halt_tasks(exec) do
     exec.pipeline_map
     |> Map.fetch!(Credo.Execution)

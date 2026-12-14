@@ -78,8 +78,6 @@ defmodule Soundcheck.Check.Warning.InvalidLiveRender do
     end
   end
 
-  # `{args, span}` for every `live_render` call whose first argument is
-  # the socket.
   defp calls(ast, file) do
     for {:live_render, meta, [socket | _] = args} <-
           Calls.named(ast, [:live_render], remote: :any),

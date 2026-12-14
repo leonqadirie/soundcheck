@@ -403,7 +403,7 @@ Use [`mix soundcheck`](#running-with-mix-soundcheck) when you need every related
 
 ## Design
 
-See [docs/architecture.md](https://github.com/leonqadirie/soundcheck/blob/main/docs/architecture.md) for the architecture, planned rule catalog, and design decisions.
+See [docs/architecture.md](https://github.com/leonqadirie/soundcheck/blob/main/docs/architecture.md) for how Soundcheck builds the graph, runs checks, and reports findings.
 
 ## Contributing
 

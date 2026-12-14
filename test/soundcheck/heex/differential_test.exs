@@ -71,8 +71,6 @@ defmodule Soundcheck.Heex.DifferentialTest do
     end
   end
 
-  # ── Sources ──
-
   defp compare_paths(dirs) do
     results =
       for dir <- dirs,
@@ -86,8 +84,8 @@ defmodule Soundcheck.Heex.DifferentialTest do
      results |> Enum.reject(&(&1 == :skipped)) |> List.flatten()}
   end
 
-  # Skips dependency, build, and asset trees below a scanned directory; the
-  # directory itself may live under `deps/`, as LiveView's own `lib/` does.
+  # Skip dependencies and assets below the scan root. The root itself may
+  # sit under `deps`, as LiveView's `lib` does.
   defp vendored?(relative),
     do:
       String.starts_with?(relative, ["deps/", "_build/"]) or
@@ -125,8 +123,6 @@ defmodule Soundcheck.Heex.DifferentialTest do
         []
     end
   end
-
-  # ── Comparison ──
 
   defp compare(source, lv_opts) do
     case compare_template(%{

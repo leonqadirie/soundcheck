@@ -145,7 +145,7 @@ defmodule Soundcheck.Check.UnscopedLookupByClientParamTest do
         end
       """)
 
-    # MyApp.Blog is not among the analyzed sources: a dependency.
+    # Treat MyApp.Blog as a dependency by leaving it out of the graph.
     assert [] = analyze(UnscopedLookupByClientParam, source)
 
     ash_domain = """
@@ -154,7 +154,7 @@ defmodule Soundcheck.Check.UnscopedLookupByClientParamTest do
     end
     """
 
-    # Ash policies authorize code-interface calls.
+    # The check leaves Ash code-interface calls to Ash policies.
     assert [] =
              analyze(UnscopedLookupByClientParam, [
                {"lib/blog.ex", ash_domain},

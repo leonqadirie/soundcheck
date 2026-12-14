@@ -1,14 +1,8 @@
 defmodule Soundcheck.Analysis.Routes do
   @moduledoc false
-  # Matches paths written in source (`"/posts"`, `~p"/posts/#{post}/edit"`)
-  # against the project's live routes.
-  #
-  # Inside `~p`, an interpolation is one path segment: `~p` escapes slashes
-  # in the values it interpolates, so `~p"/posts/#{post}"` matches only
-  # two-segment routes. In a plain string the interpolated value can hold
-  # slashes (`"#{base_path}/edit"`), so a segment with an interpolation
-  # matches any number of route segments, none included. Either way a path
-  # can match several routes. The query string is ignored.
+  # `~p` escapes slashes in interpolated values, so `~p"/posts/#{post}"`
+  # matches two segments. Plain strings can interpolate a whole path or
+  # nothing at all. Ignore query strings in both cases.
 
   @type segment :: String.t() | :dynamic | :any
 
@@ -28,17 +22,9 @@ defmodule Soundcheck.Analysis.Routes do
 
   defmodule Index do
     @moduledoc false
-    # Live routes as a trie over their path segments. A node holds the
-    # routes that end there (`ends`), the routes whose next segment is a
-    # glob (`globs`), one child per literal next segment (`literals`), and
-    # one child for every parameter next segment (`param`). A route is its
-    # position among the indexed routes and the route itself.
-    #
-    # Matching a path walks only the children its segments allow, so the
-    # work follows the routes that share the path's prefix, not every
-    # route. Routes under one scope (`/admin/...`) or behind a leading
-    # parameter (`/:locale/...`) share their first segment, so an index on
-    # that segment alone would not narrow them.
+    # Index the full path because many routes share `/admin` or `/:locale`.
+    # Literal and parameter branches narrow the search at each segment. Keep
+    # each route's original position to restore router order after matching.
     defstruct ends: [], globs: [], literals: %{}, param: nil
 
     @type route :: {position :: non_neg_integer(), route :: map()}
@@ -91,7 +77,7 @@ defmodule Soundcheck.Analysis.Routes do
 
   defp collect(nil, _segments, found), do: found
 
-  # A glob matches whatever is left of the path, nothing included.
+  # A glob also matches an empty suffix.
   defp collect(%Index{globs: globs} = node, segments, found),
     do: walk(node, segments, Enum.into(globs, found))
 

@@ -1,10 +1,7 @@
 defmodule Soundcheck.Output.Encoder do
   @moduledoc false
-  # Encodes a term as indented JSON for the JSON and SARIF renderers.
-  #
-  # Elixir's `JSON` module encodes without whitespace. This module adds the
-  # layout: two spaces per level, one object entry or array element per
-  # line. `JSON` encodes every scalar and every key, so escaping is its.
+  # Handle indentation here and let Elixir's JSON encoder escape every key
+  # and scalar for both output formats.
 
   @doc "Encodes `term`: maps, lists, and whatever `JSON.encode!/1` accepts as a scalar."
   @spec encode(term()) :: String.t()

@@ -1,15 +1,8 @@
 defmodule Soundcheck.Analysis.SocketNames do
   @moduledoc false
-  # Names a LiveView or LiveComponent registers on its socket under one
-  # assign, such as streams under `@streams` or uploads under `@uploads`,
-  # and the places that use a name the module never registers.
-  #
-  # Definitions and uses are calls whose name argument is a literal atom:
-  # the first argument of a piped call, else the second. Uses come from the
-  # module's own functions. Definitions also come from the project functions
-  # the module calls, followed through remote calls and imports to any depth.
-  # Reads are `@assign.name` and `@assign[:name]` in the module's `render/1`
-  # template, colocated or inline.
+  # Streams and uploads share the same contract. Look for literal names in
+  # the module's calls and render template, but follow project helpers for
+  # definitions: a helper can register a name on the caller's socket.
 
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.Calls
@@ -24,8 +17,6 @@ defmodule Soundcheck.Analysis.SocketNames do
 
   defmodule Spec do
     @moduledoc false
-    # What a check looks for: the assign that holds the names (`:streams`),
-    # the functions that define a name, and the functions that use one.
     @enforce_keys [:assign, :defining, :using]
     defstruct [:assign, :defining, :using]
 
@@ -74,8 +65,7 @@ defmodule Soundcheck.Analysis.SocketNames do
     Enum.sort_by(undefined, &{&1.span.file, &1.span.start})
   end
 
-  # A module that uses no name has nothing to report, so its helpers are
-  # followed only when it has a use.
+  # Skip the helper walk until a use needs a definition.
   defp undefined_in(graph, entry, spec, summaries) do
     case uses(graph, entry, calls(entry, spec.using), spec) do
       [] ->
@@ -128,19 +118,11 @@ defmodule Soundcheck.Analysis.SocketNames do
     end
   end
 
-  # ── Helper definitions ──
+  # Mark functions visited when queuing them so cycles terminate. Stop if
+  # the socket reaches code we cannot inspect.
   #
-  # `reach/6` collects the definitions of the functions in `pending` and of
-  # every project function they call, to any depth. `visited` holds
-  # `{module, {fun, arity}}` for each function already pending or read, so
-  # cycles between helpers terminate. The walk fails when a function it
-  # reaches hands the socket to code the analysis cannot read.
-  #
-  # `summaries` holds what each function defines and calls. It outlives the
-  # walk: LiveViews share helpers, and one `undefined/2` call reads each
-  # function body once, however many modules reach it. The key holds the
-  # file and position of the function's `defmodule`, not the module's name:
-  # two modules can share a name, even within one file.
+  # Share summaries across views. Key them by file and `defmodule` position
+  # because one file can define the same module name twice.
 
   defp reach([], _graph, _defining, names, _visited, summaries), do: {{:ok, names}, summaries}
 
@@ -195,10 +177,8 @@ defmodule Soundcheck.Analysis.SocketNames do
     }
   end
 
-  # A call resolves to a project function to follow, to `:unresolved` when
-  # it hands the socket to code the analysis cannot read, or to `:ignore`.
-  # Local calls the module and its imports do not define come from
-  # Phoenix or a `use` macro and are ignored.
+  # An unresolved socket call may define a name. Ignore unknown local calls
+  # that Phoenix or a `use` macro could supply.
   defp resolve(graph, entry, {callee, socket?}) do
     case {Calls.resolve(callee, entry, graph), callee} do
       {{:ok, target, key}, _callee} ->
@@ -218,8 +198,7 @@ defmodule Soundcheck.Analysis.SocketNames do
     end
   end
 
-  # Phoenix and the Elixir and Erlang standard libraries take sockets
-  # without defining names the analysis cannot see.
+  # Assume Phoenix and standard library calls add no hidden definitions.
   defp library?(module) do
     String.starts_with?(Atom.to_string(module), "Elixir.Phoenix.") or
       match?(
@@ -228,9 +207,8 @@ defmodule Soundcheck.Analysis.SocketNames do
       )
   end
 
-  # `{callee, socket?}` for each call in `body`. Pipes are expanded, so the
-  # callee's arity counts the piped argument. `socket?` holds when an
-  # argument is `socket` or a call chain that starts at it.
+  # Count the piped argument in the arity. Follow a socket through call
+  # chains that start with `socket`.
   defp sites(body, entry) do
     body
     |> Calls.unpipe()
@@ -277,8 +255,6 @@ defmodule Soundcheck.Analysis.SocketNames do
     reads ++ used
   end
 
-  # ── Template reads ──
-
   defp reads(%Template{file: file} = template, assign) do
     for ast <- Reads.expressions(template),
         node <- Macro.prewalker(ast),
@@ -299,8 +275,6 @@ defmodule Soundcheck.Analysis.SocketNames do
        do: [{name, Span.covering(file, meta, "@#{assign}[:#{name}]")}]
 
   defp collect_read(_node, _assign, _file), do: []
-
-  # ── Calls ──
 
   # `{function, name, meta}` for every call to `functions` in the module's
   # functions; a name that is not a literal atom comes back as

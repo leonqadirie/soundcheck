@@ -1,6 +1,5 @@
 defmodule Soundcheck.Elixir.Names do
   @moduledoc false
-  # Module names as written in source.
 
   @doc """
   Returns the module a `defmodule` name AST defines inside `parent` (`nil`

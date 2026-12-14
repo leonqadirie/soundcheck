@@ -51,7 +51,6 @@ defmodule Soundcheck.Check.Refactor.BareAssignsInTemplate do
     end
   end
 
-  # Positions of `assigns` that are not the subject of `.key` or `[:key]`.
   defp bare_assigns(ast) do
     {_ast, found} =
       Macro.prewalk(ast, [], fn

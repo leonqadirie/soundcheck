@@ -1,7 +1,5 @@
 defmodule Soundcheck.Analysis.LiveModules do
   @moduledoc false
-  # Pairs the graph's source-indexed modules with what their compiled form
-  # says they are.
 
   alias Soundcheck.Analysis.Handlers.HandlerSet
   alias Soundcheck.Analysis.Handlers.Sender

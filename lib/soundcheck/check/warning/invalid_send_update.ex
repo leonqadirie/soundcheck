@@ -55,8 +55,8 @@ defmodule Soundcheck.Check.Warning.InvalidSendUpdate do
     end
   end
 
-  # The module and assigns ASTs: the module is the first argument that is
-  # an alias or `__MODULE__`, and the assigns follow it.
+  # An optional PID can precede the target module. Look for the alias or
+  # `__MODULE__` before reading assigns.
   defp target(args, entry) do
     case Enum.drop_while(args, &(not module_ast?(&1))) do
       [module, assigns | _] -> {expand(module, entry), assigns}

@@ -1,19 +1,10 @@
 defmodule Soundcheck.Graph.Current do
   @moduledoc false
-  # This run's graph, for the Credo checks.
+  # Credo prepares the graph before checks start. If the task never ran,
+  # fall back to the default Mix source globs.
   #
-  # `Soundcheck.Credo.BuildGraphTask` calls `prepare/2` with Credo's parsed
-  # source files before any check runs. `get/1` returns that graph with the
-  # links a check needs, and builds the graph from the Mix project's sources
-  # when the task did not run (checks enabled without the plugin).
-  #
-  # Each link computes once per run, when the first check that needs it
-  # asks; checks that ask meanwhile wait for that computation. Credo runs
-  # its checks concurrently, so a check that needs no link, or a link
-  # already computed, never waits for the others. The graph and each
-  # link's stored form live in persistent terms, so checks read them
-  # without copying, and `Soundcheck.Graph.Link.resolve/2` points each
-  # check's copy of a link at the graph's own terms.
+  # Compute links on demand so a slow link blocks only checks that need it.
+  # Share the stored form and resolve it against the graph in each reader.
 
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Input

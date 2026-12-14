@@ -1,6 +1,5 @@
 defmodule SoundcheckFixtures.AuthHooks do
   @moduledoc false
-  # on_mount/4 shapes for Soundcheck.Analysis.MountHooks.can_halt?/2.
 
   def on_mount(:loads, _params, _session, socket), do: {:cont, socket}
 

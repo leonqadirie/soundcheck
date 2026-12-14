@@ -1,31 +1,13 @@
 defmodule Soundcheck.Analysis.Handlers do
   @moduledoc false
-  # Reads LiveView callback handlers and message emitters from compiled
-  # modules' expanded ASTs.
+  # Read expanded callbacks so macro-generated handlers count. A lifecycle
+  # hook can intercept a message before the callback. Check the module, its
+  # mount hooks and the route's session hooks before reporting a missing
+  # handler.
   #
-  # A handler set is `closed?` when soundcheck can list every message the
-  # module accepts: the module carries debug info, and no `attach_hook/4` in
-  # the module or in its `on_mount` hooks, declared in the module or by the
-  # `live_session` of a route to it, targets the callback's stage. The scan
-  # follows calls into the project's own functions, so a helper that attaches
-  # the hook counts. Rules report an unhandled message only against a closed
-  # set.
-  #
-  # Each public function memoizes its AST walks per module per run through
-  # `Soundcheck.Once`: rules ask once per emitter, and every fresh answer
-  # walks the module's whole expanded AST.
-  #
-  # Expansion shapes these functions read (verified on LiveView 1.2 and
-  # Elixir 1.18 through 1.20):
-  #
-  #   * `"prefix" <> rest` in a head is `<<"prefix", rest::binary>>`;
-  #   * `when event in ["a", "b"]` is an `:erlang.orelse` chain of
-  #     `:erlang."=:="(event, "a")`;
-  #   * `start_async/3` is `Phoenix.LiveView.Async.start_async/4`;
-  #   * `send/2` and `Process.send/3` are `:erlang.send/2,3`, and `self()` is
-  #     `:erlang.self()`;
-  #   * `Process.send_after/3` stays as written on Elixir 1.20 and is
-  #     `:erlang.send_after(time, pid, message)` on Elixir 1.19 and earlier.
+  # Expansion turns prefix matches into bitstrings and literal membership
+  # guards into chains of `:erlang.orelse` comparisons. LiveView expands
+  # `start_async/3` to `Phoenix.LiveView.Async.start_async/4`.
 
   alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Beam.DebugInfo
@@ -45,9 +27,8 @@ defmodule Soundcheck.Analysis.Handlers do
 
   defmodule HandlerSet do
     @moduledoc false
-    # The messages one callback stage of a module accepts. `open_reasons`
-    # lists why the set may be incomplete (`:attach_hook`,
-    # `:hook_module_unreadable`); the set is `closed?` when it lists none.
+    # An empty `open_reasons` list means we can rule out handlers beyond the
+    # known patterns.
     @enforce_keys [:patterns, :closed?, :open_reasons]
     defstruct [:patterns, :closed?, :open_reasons]
 
@@ -72,10 +53,8 @@ defmodule Soundcheck.Analysis.Handlers do
 
   defmodule Sender do
     @moduledoc false
-    # A call that delivers a message to a callback: `start_async` to
-    # `handle_async/3`, `send` to `handle_info/2`. Macro-expanded calls
-    # (`start_async`) carry no column; `Soundcheck.Analysis.LiveModules.span/2`
-    # recovers it from source.
+    # Macro expansion can lose the column of a `start_async` call.
+    # `LiveModules.span/2` recovers it from source.
     @enforce_keys [:message, :line, :call]
     defstruct [:message, :line, :column, :call]
 
@@ -89,11 +68,9 @@ defmodule Soundcheck.Analysis.Handlers do
 
   defmodule Summary do
     @moduledoc false
-    # What one function does itself: the stages it attaches hooks to (`:any`
-    # for a stage that is not a literal atom) and the functions it calls or
-    # captures. Cached per module. A callee's count is the argument count of
-    # the call node, which for AST forms such as `__block__` can exceed the
-    # 255 an arity allows.
+    # Direct hook stages and calls or captures, before following callees. A
+    # dynamic stage counts as `:any`. AST nodes such as `__block__` can have
+    # more than 255 arguments, so the count need not fit an arity.
     defstruct stages: MapSet.new(), callees: []
 
     @type t :: %__MODULE__{
@@ -104,9 +81,8 @@ defmodule Soundcheck.Analysis.Handlers do
 
   defmodule Reach do
     @moduledoc false
-    # What a function attaches through every function it reaches: the
-    # union of their stages, and `unreadable?` when the walk reached a
-    # project module without debug info. Cached per function.
+    # Combine direct and indirect stages. An unreadable project module could
+    # attach a hook at any stage.
     defstruct stages: MapSet.new(), unreadable?: false
 
     @type t :: %__MODULE__{stages: MapSet.t(atom()), unreadable?: boolean()}
@@ -229,8 +205,6 @@ defmodule Soundcheck.Analysis.Handlers do
     end)
   end
 
-  # ── Handler patterns ──
-
   defp clause_patterns({_meta, [first | _], guards, _body}, :handle_event),
     do: event_patterns(first, guards)
 
@@ -257,8 +231,8 @@ defmodule Soundcheck.Analysis.Handlers do
 
   defp event_patterns(_pattern, _guards), do: [:any]
 
-  # A guard that is a chain of `var =:= "literal"` alternatives restricts the
-  # event to those literals; any other guard leaves the clause open.
+  # A chain of `var =:= "literal"` alternatives limits the event names. For
+  # other guards, assume any name could match.
   defp guard_literals([guard], var), do: or_literals(guard, var)
   defp guard_literals(_guards, _var), do: :error
 
@@ -298,8 +272,6 @@ defmodule Soundcheck.Analysis.Handlers do
   defp matches?({:tuple, size}, {:tagged, _tag, size}), do: true
   defp matches?(_pattern, _message), do: false
 
-  # ── attach_hook ──
-
   @doc """
   Why `stage` of `module` may run code soundcheck does not read:
   `attach_hook(socket, name, stage, fun)` adds a handler, and a hook that
@@ -328,8 +300,6 @@ defmodule Soundcheck.Analysis.Handlers do
             do: [:attach_hook],
             else: []
 
-        # A helper without debug info could attach any stage, so it opens
-        # every set the walk reaches it from.
         attached ++ if(unreadable?, do: [:hook_module_unreadable], else: [])
 
       {:error, _reason} ->
@@ -337,11 +307,8 @@ defmodule Soundcheck.Analysis.Handlers do
     end
   end
 
-  # The stages `module` attaches hooks to, itself or through the project
-  # functions it reaches; `:any` stands for a stage that is not a literal
-  # atom. `unreadable?` is set when the walk reached a project module without
-  # debug info, whose own calls are unknown. One walk answers every stage, so
-  # it is memoized per module; `reach_from/1` memoizes per function.
+  # One walk covers all stages for the module. `reach_from/1` also caches
+  # results per function so other modules can reuse them.
   defp attached_stages(module) do
     Once.run({__MODULE__, :attached_stages, module}, fn ->
       with {:ok, functions} <- function_summaries(module) do
@@ -350,36 +317,25 @@ defmodule Soundcheck.Analysis.Handlers do
     end)
   end
 
-  # What the functions in `starts` reach. The walk is Tarjan's strongly
-  # connected components algorithm: functions that call each other in a
-  # cycle reach the same hooks, so each component gets one result, the union
-  # of its members' own stages and of the results of the functions they
-  # call. The walk stores every finished function's result in the cache, and
-  # a walk from another module reads it instead of following the calls
-  # again, so a run follows each project function once.
+  # Tarjan's algorithm groups mutually recursive functions. Each group
+  # reaches the same hooks: combine the members' direct stages with the
+  # results of callees outside the group.
   #
-  # The walk reads and stores results with `Once.fetch/1` and `Once.put/2`,
-  # not `Once.run/2`: a walk that held a claim on one function while it
-  # waited for another would deadlock with a walk that entered the same
-  # cycle from the other side. Two walks that meet compute the same result
-  # twice.
+  # Cache only finished results. Holding a `Once.run/2` claim while
+  # following calls could deadlock two walks that enter a cycle from
+  # opposite sides. Concurrent walks can safely repeat work instead.
   #
-  # `walk` holds:
-  #
-  #   * `sums` - the summaries read so far (`nil` for a module not followed,
-  #     `:unreadable` for a project module without debug info), so a walk
-  #     reads each module once;
-  #   * `next`, `index`, `low`, `stack` - Tarjan's counter, visit order,
-  #     lowest order reached, and the functions whose component is open;
-  #   * `open` - what each function on the stack reaches so far;
-  #   * `done` - the final result of each function in a closed component.
+  # `sums` caches module summaries (`nil` outside the project, `:unreadable`
+  # for missing debug info). `index` records visit order and `low` the
+  # earliest reachable stack index. `open` holds partial results for stack
+  # members and `done` holds final results.
   defp reach_from(starts) do
     walk = %{sums: %{}, next: 0, index: %{}, low: %{}, stack: [], open: %{}, done: %{}}
 
     {result, _walk} =
       Enum.reduce(starts, {%Reach{}, walk}, fn function, {result, walk} ->
-        # The stack is empty here, so the visit closes every component it
-        # opens, the start's included.
+        # Each start enters with an empty stack, so the visit must close its
+        # own component.
         {:done, reached, walk} = visit(function, walk)
         {merge(result, reached), walk}
       end)
@@ -387,8 +343,7 @@ defmodule Soundcheck.Analysis.Handlers do
     result
   end
 
-  # `{:done, result, walk}` for a function whose result is final, and
-  # `{:open, walk}` for one on the stack, which calls back into a caller.
+  # An open function still depends on a caller on the stack.
   defp visit(function, walk) do
     case walk do
       %{done: %{^function => result}} -> {:done, result, walk}
@@ -444,8 +399,8 @@ defmodule Soundcheck.Analysis.Handlers do
     if Map.fetch!(walk.low, function) == index, do: close(function, walk), else: {:open, walk}
   end
 
-  # `function` is the first function the walk entered of its component: the
-  # stack holds the other members above it.
+  # The component's first visitor sits below all its other members on the
+  # stack.
   defp close(function, walk) do
     {above, [^function | stack]} = Enum.split_while(walk.stack, &(&1 != function))
     members = [function | above]
@@ -489,7 +444,6 @@ defmodule Soundcheck.Analysis.Handlers do
     end
   end
 
-  # `%{{name, arity} => Summary.t()}`
   defp function_summaries(module) do
     Once.run({__MODULE__, :function_summaries, module}, fn ->
       with {:ok, %DebugInfo.Info{definitions: definitions}} <- DebugInfo.definitions(module) do
@@ -517,9 +471,8 @@ defmodule Soundcheck.Analysis.Handlers do
     {node, %{summary | stages: MapSet.put(summary.stages, stage)}}
   end
 
-  # A capture (`&on_event/3`, `&Hooks.on_event/3`) names the function it
-  # calls; the walk stops there so the inner `Hooks.on_event()` is not read
-  # as a call with no arguments.
+  # Stop at `&Hooks.on_event/3` so the inner AST does not also count as a
+  # zero-argument call.
   defp collect({:&, _, [{:/, _, [{name, _, context}, arity]}]}, summary, module)
        when is_atom(name) and is_atom(context) and is_integer(arity),
        do: {nil, call(summary, module, name, arity)}
@@ -540,8 +493,6 @@ defmodule Soundcheck.Analysis.Handlers do
   defp call(summary, module, name, arity),
     do: %{summary | callees: [{module, {name, arity}} | summary.callees]}
 
-  # ── Senders ──
-
   defp collect_calls(module, fun) do
     with {:ok, %DebugInfo.Info{definitions: definitions}} <- DebugInfo.definitions(module) do
       emitters =
@@ -558,8 +509,8 @@ defmodule Soundcheck.Analysis.Handlers do
     for node <- Macro.prewalker(body), emitter = fun.(node), do: emitter
   end
 
-  # Only calls written in the module's own file carry no `:file` metadata;
-  # code injected by another module's macro may point elsewhere.
+  # Macro-generated calls can carry another file's location. Keep only calls
+  # we can place in this module's source.
   defp emitter(nil, _meta, _call), do: nil
 
   defp emitter(message, meta, call) do

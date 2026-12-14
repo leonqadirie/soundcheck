@@ -1,17 +1,9 @@
 defmodule Soundcheck.Analysis.Calls do
   @moduledoc false
-  # Calls in a function body, as written in source: the remote calls a body
-  # makes (`remote/3`), calls to named functions (`named/3`), pipes rewritten
-  # into calls (`unpipe/1`), and the project function a call reaches
-  # (`callee/2`, `resolve/3`).
-  #
-  # `remote/3` skips closures: their bodies run later, if at all (a function
-  # given to `assign_async/3` or `Task.async/1`). Closures given to `then/2`,
-  # `tap/2`, or an `Enum`, `Map`, `Keyword`, or `List` call run inline, so
-  # their calls count. With `guard: :connected`, `remote/3` also skips calls
-  # that only the connected run reaches: a branch of `if connected?(socket)`
-  # or of a compound such as `if connected?(socket) and flag?()`, and the
-  # operands after `connected?(socket) and`.
+  # `remote/3` skips closures that may run later, such as the function in
+  # `assign_async/3`. Count inline callbacks in `then`, `tap` and collection
+  # operations. With `guard: :connected`, keep only calls the disconnected
+  # mount could reach.
 
   alias Soundcheck.Analysis.Connected
   alias Soundcheck.Elixir.ModuleIndex
@@ -173,9 +165,8 @@ defmodule Soundcheck.Analysis.Calls do
     if key = function_key(target, fun, arity), do: {:ok, target, key}
   end
 
-  # The `{fun, arity}` key of the function a call with `arity` arguments
-  # reaches: the exact arity, else a longer head whose default arguments
-  # cover the difference.
+  # Prefer an exact arity before considering longer heads with default
+  # arguments.
   defp function_key(%Entry{functions: functions}, fun, arity)
        when is_map_key(functions, {fun, arity}), do: {fun, arity}
 

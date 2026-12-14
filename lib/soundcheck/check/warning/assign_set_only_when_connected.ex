@@ -79,9 +79,8 @@ defmodule Soundcheck.Check.Warning.AssignSetOnlyWhenConnected do
     end
   end
 
-  # Keys mount/3 may assign when connected but never when disconnected, minus
-  # what handle_params/3 and on_mount hooks assign, with the resolution. A
-  # disconnected mount that navigates away on every path never renders.
+  # Ignore disconnected mounts that always navigate away. A mount hook or
+  # `handle_params/3` can still supply a key before render.
   defp candidates(entry, route_hooks) do
     mount = Map.get(entry.functions, {:mount, 3}, [])
     connected = Assigns.mount(mount, true)

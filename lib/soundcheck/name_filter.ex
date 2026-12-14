@@ -1,6 +1,5 @@
 defmodule Soundcheck.NameFilter do
   @moduledoc false
-  # Shared matching for check params that mix exact names and regexes.
 
   @doc """
   Returns `true` when `name` matches any entry in `entries`.

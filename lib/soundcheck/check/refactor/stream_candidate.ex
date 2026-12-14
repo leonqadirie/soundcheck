@@ -79,7 +79,6 @@ defmodule Soundcheck.Check.Refactor.StreamCandidate do
 
   defp grows?(_write), do: false
 
-  # Whether `ast` appends to or prepends onto an operand `list?` accepts.
   defp extends?(ast, list?) do
     ast
     |> Macro.prewalker()

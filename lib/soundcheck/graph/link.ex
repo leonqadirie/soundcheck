@@ -1,22 +1,11 @@
 defmodule Soundcheck.Graph.Link do
   @moduledoc false
-  # Adds the links between files that several rules share to a graph built
-  # by `Soundcheck.Graph.build/2`.
+  # The runner builds independent links in parallel. Credo checks request
+  # them on demand through Graph.Current.
   #
-  # Each link reads compiled modules or walks every module, so a run
-  # computes each one once instead of once per check that needs it:
-  # `mix soundcheck` links its checks' needs up front through `link/2`, and
-  # `Soundcheck.Graph.Current` computes each link on first need for Credo's
-  # concurrent checks.
-  #
-  # A link has two forms. `compute/2` returns the stored form, which leaves
-  # the computing task as a message (`link/2`) or enters a persistent term
-  # (`Soundcheck.Graph.Current`). Both copy every graph term the value
-  # holds, once per reference, so the stored form names templates and
-  # modules by id. `resolve/2` runs in the process that reads the link and
-  # swaps the ids for the graph's own terms, which costs no copy. Checks
-  # read the resolved form. `Soundcheck.Graph.StoredLink` wraps the stored
-  # form, so neither passes for the other.
+  # Both task messages and persistent terms copy referenced data. Store
+  # identifiers instead of whole templates and modules, then resolve them in
+  # the reader so checks share the graph's original entries.
 
   alias Soundcheck.Analysis.Components
   alias Soundcheck.Analysis.Events

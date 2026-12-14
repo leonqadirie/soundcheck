@@ -77,11 +77,9 @@ defmodule Soundcheck.Check.Warning.PatchToForeignLiveView do
     end
   end
 
-  # LiveView compares the patch with the root view, which is the calling
-  # module or a LiveView that runs its code. The hosts found may miss a
-  # LiveView and may include one that only names the module, so a finding
-  # is resolved only for a module with its own route and no sign of a host
-  # on the patch's route: the patch raises whenever that module is the root.
+  # LiveView validates patches against the routed root. A possible host on
+  # the target route makes the result uncertain. A routed caller can also
+  # run as its own root, where a foreign patch raises.
   defp finding(hosts, module, targets) do
     from = "This patch from `#{inspect(module)}` goes to a route rendered by #{list(targets)}"
     routed? = LiveHosts.routed?(hosts, module)

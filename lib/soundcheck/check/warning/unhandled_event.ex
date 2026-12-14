@@ -120,9 +120,8 @@ defmodule Soundcheck.Check.Warning.UnhandledEvent do
     end
   end
 
-  # Another receiver handles the event, and conditions soundcheck cannot
-  # evaluate guard every path to each receiver that lacks it: the event
-  # may never render there.
+  # Another receiver handles the event. If every path to a missing handler
+  # has an unknown guard, the button may never render there.
   defp guarded?(reach, missing),
     do:
       map_size(reach) > length(missing) and

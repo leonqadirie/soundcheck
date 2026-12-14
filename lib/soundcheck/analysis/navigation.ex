@@ -1,9 +1,7 @@
 defmodule Soundcheck.Analysis.Navigation do
   @moduledoc false
-  # The paths a LiveView patches or navigates to: `push_patch` and
-  # `push_navigate` calls in its functions run on the server; `<.link patch>`,
-  # `<.link navigate>`, `JS.patch`, and `JS.navigate` in its `render/1`
-  # template or its functions run on the client.
+  # Distinguish server calls (`push_patch`, `push_navigate`) from links and
+  # JS commands. The client can navigate when a server patch would raise.
 
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.Calls
@@ -75,9 +73,7 @@ defmodule Soundcheck.Analysis.Navigation do
     Enum.sort_by(in_templates ++ code_js, fn {_path, span, _anchor} -> {span.file, span.start} end)
   end
 
-  # `JS.patch(path)` and `JS.navigate(path)`, also piped (`JS.patch(js,
-  # path)`) or with options; the path is the first argument that can be
-  # one.
+  # Skip a leading JS command chain when looking for the path.
   defp js_commands(ast, kind, file) do
     for {{:., _, [{:__aliases__, meta, alias}, ^kind]}, _, args} <- Macro.prewalker(ast),
         alias in [[:JS], [:Phoenix, :LiveView, :JS]] and is_list(args),

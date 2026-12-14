@@ -20,9 +20,8 @@ defmodule Soundcheck.Columns do
   defp skip(<<_::utf8, rest::binary>>, n), do: skip(rest, n - 1)
   defp skip(text, _n), do: text
 
-  # Probe the parser because Elixir versions can differ in how they advance
-  # columns across a string containing a multi-codepoint grapheme. The probe
-  # selects the definition at compile time, so neither branch is dead code.
+  # Elixir versions count multi-codepoint graphemes differently. Probe the
+  # parser at compile time to match its columns.
   {:__block__, _, [_, {:x, meta, _}]} = Code.string_to_quoted!("\"e\u0301\"; x", columns: true)
 
   @doc "Converts Elixir AST columns before applying any template offsets."

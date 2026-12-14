@@ -19,13 +19,12 @@ defmodule Bench.Corpus do
   # {live_views, component_modules, hooks, seed}
   @sizes [small: {20, 8, 5, 1}, medium: {100, 40, 25, 2}, large: {400, 150, 100, 3}]
   @sessions [:public, :app, :admin]
-  # Functions per context module; each calls the next in its module and the
-  # same function in the next module, so a LiveView reaches the rest of the
-  # chain from the module it enters.
+  # Each function calls the next and its counterpart in the next module.
+  # This lets a LiveView reach the rest of the chain from any entry point.
   @context_functions 6
   @violation_rate 0.05
-  # The first LiveViews and component modules each carry one violation kind,
-  # so every size exercises every kind on top of the random 5%.
+  # Seed each violation in an early view or component so even the smallest
+  # corpus covers every kind.
   @live_violations ~w(unhandled_event undefined_hook unguarded_subscribe missing_handle_info
                       missing_stream_id form_mismatch missing_handle_async foreign_patch)a
   @component_violations ~w(undeclared_attr optional_without_default)a
@@ -68,8 +67,6 @@ defmodule Bench.Corpus do
     |> Base.encode16(case: :lower)
   end
 
-  # Writes files whose contents differ and deletes files the generator no
-  # longer emits.
   defp sync(dir, files) do
     wanted = MapSet.new(files, fn {path, _contents} -> Path.join(dir, path) end)
 
@@ -87,8 +84,6 @@ defmodule Bench.Corpus do
       end
     end
   end
-
-  # ── One size ──
 
   defp size_files(size, {live_count, component_count, hook_count, seed}) do
     :rand.seed(:exsss, {seed, 17, 31})
@@ -137,16 +132,14 @@ defmodule Bench.Corpus do
   end
 
   defp chance(p), do: :rand.uniform() < p
-  # Draws from `:rand` even for seeded sites, so seeding a site leaves the
-  # draws of every later site unchanged.
+  # Always draw a random number so seeding one site leaves later draws
+  # unchanged.
   defp violation?(kinds, kind, index) do
     random? = chance(@violation_rate)
     random? or Enum.at(kinds, index) == kind
   end
 
   defp pick(list), do: Enum.at(list, :rand.uniform(length(list)) - 1)
-
-  # ── Elixir ──
 
   defp support(ns) do
     """
@@ -328,8 +321,6 @@ defmodule Bench.Corpus do
     """
   end
 
-  # ── LiveViews ──
-
   defp live_files(page, ns, base, pages, component_count, hook_count, context_count) do
     spec = %{
       page: page,
@@ -346,15 +337,15 @@ defmodule Bench.Corpus do
       navigate_to: pick(pages),
       context: rem(page.i, context_count),
       attach?: rem(page.i, 3) != 2,
-      # Past the first LiveViews, which carry the seeded violations, so an
-      # open `:handle_event` stage does not hide them.
+      # Open `:handle_event` only after the seeded views so the hook cannot
+      # hide their violations.
       attach_events?: page.i >= length(@live_violations) and rem(page.i, 7) == 0
     }
 
     violations = Map.new(@live_violations, &{&1, violation?(@live_violations, &1, page.i)})
 
-    # A violation that lives in a feature turns the feature on, so each kind
-    # occurs at its full rate.
+    # Enable the feature whenever we inject its violation. Otherwise rare
+    # features would dilute the violation rate.
     spec = %{
       spec
       | subscribe?:
@@ -559,8 +550,6 @@ defmodule Bench.Corpus do
       "  </.form>"
     ]
   end
-
-  # ── JavaScript ──
 
   defp hook_js(k) do
     """

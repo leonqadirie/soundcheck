@@ -97,7 +97,7 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, params) do
-    # Ash domains and resources authorize their own calls through policies.
+    # Leave Ash authorization to its policy checks.
     contexts =
       for %{name: name, uses: uses} <- graph.modules,
           name != nil,
@@ -133,10 +133,8 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
 
   defp callback_name({name, arity}, _clause), do: "#{name}/#{arity}"
 
-  # ── Taint ──
-
-  # The variables bound in the params pattern, then every variable bound
-  # from an expression that mentions a tainted one, until nothing changes.
+  # Start with params and propagate through bindings until no new variable
+  # depends on them.
   defp taint(pattern, body) do
     bindings = bindings(body)
     fixpoint(vars(pattern), bindings)
@@ -186,8 +184,6 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
     end)
   end
 
-  # ── Repo lookups ──
-
   defp lookups(body, tainted, aliases, contexts, params) do
     body
     |> Calls.unpipe()
@@ -236,8 +232,6 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
            Keyword.fetch!(params, :lookup_functions)
          ))
   end
-
-  # ── Scope evidence ──
 
   defp scoped?(clause, aliases, params) do
     scope_assigns = Keyword.fetch!(params, :scope_assigns)

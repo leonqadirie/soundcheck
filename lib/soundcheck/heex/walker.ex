@@ -1,6 +1,5 @@
 defmodule Soundcheck.Heex.Walker do
   @moduledoc false
-  # Traversals over parsed template trees.
 
   alias Soundcheck.Heex.Node
 

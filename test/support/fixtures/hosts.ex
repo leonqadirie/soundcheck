@@ -1,6 +1,3 @@
-# LiveViews that run another LiveView's code, for the host inference of
-# `Soundcheck.Analysis.LiveHosts`.
-
 # Routed at `/shell`; names its pages in a module attribute.
 defmodule SoundcheckFixtures.HostShellLive do
   @moduledoc false
@@ -164,7 +161,6 @@ defmodule SoundcheckFixtures.HostsRouter do
 
   import Phoenix.LiveView.Router
 
-  # `/gone` routes to a module that does not exist.
   @compile {:no_warn_undefined, SoundcheckFixtures.GoneLive}
 
   live "/shell", SoundcheckFixtures.HostShellLive, :index

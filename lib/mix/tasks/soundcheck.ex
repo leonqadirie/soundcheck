@@ -102,9 +102,8 @@ defmodule Mix.Tasks.Soundcheck do
   def run(argv) do
     opts = parse!(argv)
 
-    # `compile --no-compile` still puts the project's and its deps' ebin
-    # directories on the code path; skipping `compile` entirely would leave
-    # every project module unloadable.
+    # Even `--no-compile` needs Mix to put the project and its dependencies
+    # on the code path.
     Mix.Task.run("compile", if(Keyword.get(opts, :compile, true), do: [], else: ["--no-compile"]))
 
     {:ok, _started} = Application.ensure_all_started(:soundcheck)
@@ -115,8 +114,6 @@ defmodule Mix.Tasks.Soundcheck do
     paths = with [] <- Keyword.get_values(opts, :path), do: config.plugin[:paths]
     js_paths = with [] <- Keyword.get_values(opts, :js_path), do: config.plugin[:js_paths]
 
-    # Runner and Graph own the path defaults; only paths the command line or
-    # the plugin config name reach them.
     runner_opts =
       [
         checks: checks,
@@ -137,9 +134,8 @@ defmodule Mix.Tasks.Soundcheck do
         do: Mix.shell().error("soundcheck: skipped #{file}: it cannot be read")
 
     if opts[:write_baseline] do
-      # Checks read across files, so a file that is skipped changes the
-      # findings of files that are not. A baseline written from such a run
-      # drops entries that still apply and records findings that do not.
+      # A skipped file can change findings elsewhere. Never replace the
+      # baseline with partial results.
       if result.unparsable != [] or result.unreadable != [],
         do:
           Mix.raise(
@@ -159,14 +155,11 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
-  # An unquoted `--path lib/**/*.ex` reaches the task as one path and
-  # many stray arguments; checking only the first would pass silently.
+  # Shell expansion can turn one glob into several arguments. Reject
+  # leftovers rather than silently checking only the first file.
   #
-  # Checks read across files, so leaving files out changes the findings of
-  # the files left in, and of the templates and JavaScript they share. The
-  # task cannot tell a `--path` or `--js-path` that names the whole project
-  # from one that names part of it, so `--write-baseline` refuses both and
-  # analyzes the scope `.credo.exs` configures.
+  # Only the configured scope defines a complete project. Neither path flag
+  # tells us whether the caller left out files.
   defp parse!(argv) do
     case OptionParser.parse!(argv, strict: @switches) do
       {opts, []} ->
@@ -189,9 +182,8 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
-  # A glob or directory that names nothing is most likely a typo, and the
-  # run would pass while checking nothing. An empty `paths` would check no
-  # Elixir; an empty `js_paths` is how a project without hooks opts out.
+  # An empty Elixir scope would pass without checking anything. Projects
+  # without hooks can opt out with `js_paths: []`.
   defp ensure_matched!(runner_opts) do
     if runner_opts[:paths] == [],
       do:
@@ -212,9 +204,8 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
-  # 2 when files went unchecked because they do not parse or cannot be
-  # read, so CI can tell an incomplete run from one with findings; else 1
-  # for a finding that is not unverifiable.
+  # Give skipped files priority so CI can distinguish incomplete runs from
+  # complete runs with findings.
   defp exit_status(result) do
     cond do
       result.unparsable != [] or result.unreadable != [] -> 2
@@ -223,9 +214,8 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
-  # Without `--config-file` and `--config-name`, a project with no
-  # `.credo.exs`, or none named "default", runs with the defaults. A file or
-  # name the command line gives must exist.
+  # Fall back to defaults only for implicit config choices. A typo in an
+  # explicit file or name must fail.
   defp config(opts) do
     file = Keyword.get(opts, :config_file, ".credo.exs")
     name = Keyword.get(opts, :config_name, "default")
@@ -246,7 +236,6 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
-  # A run narrowed with `--only` rewrites only the entries of its checks.
   defp write_baseline(diagnostics, opts, checks) do
     path = opts[:baseline] || Baseline.default_path()
     kept = path |> Baseline.entries() |> Baseline.outside(Enum.map(checks, & &1.id()))
@@ -297,9 +286,8 @@ defmodule Mix.Tasks.Soundcheck do
   defp render(_diagnostics, format, _checks, _color?),
     do: Mix.raise("Unknown --format #{inspect(format)}; use text, json, or sarif")
 
-  # `--color` and `--no-color` decide alone. Without them, colour needs a
-  # terminal that takes ANSI escapes on standard output, no `--output` file,
-  # and `NO_COLOR` unset or empty (https://no-color.org).
+  # Explicit color flags override both redirection and NO_COLOR
+  # (https://no-color.org).
   defp color?(opts) do
     Keyword.get_lazy(opts, :color, fn ->
       is_nil(opts[:output]) and IO.ANSI.enabled?() and System.get_env("NO_COLOR", "") == ""

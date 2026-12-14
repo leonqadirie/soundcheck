@@ -9,7 +9,6 @@ defmodule Soundcheck.Analysis.GuardsTest do
   alias Soundcheck.Heex.Parser
   alias SoundcheckFixtures.GuardedComponents
 
-  # The conditions and guards around the template's `<button>`.
   defp conditions(source) do
     template = Parser.parse(source)
     Guards.conditions(template.root, element(template.root, "button").span)
@@ -20,7 +19,6 @@ defmodule Soundcheck.Analysis.GuardsTest do
     template.root |> Guards.at(element(template.root, "button").span) |> Enum.sort()
   end
 
-  # The call site `<.bar ...>` with the given attributes.
   defp site(attrs) do
     template = Parser.parse("<.bar #{attrs} />")
     element(template.root, ".bar")
@@ -28,7 +26,8 @@ defmodule Soundcheck.Analysis.GuardsTest do
 
   @bar {:function, GuardedComponents, :bar}
 
-  # `__components__/0` answers that LiveView never produces.
+  # Simulate malformed `__components__/0` metadata that Phoenix would never
+  # generate.
   defmodule NamelessAttr do
     def __components__, do: %{bar: %{kind: :def, line: 1, attrs: [%{}], slots: []}}
   end

@@ -1,6 +1,5 @@
 defmodule Soundcheck.Output.JSON do
   @moduledoc false
-  # Renders findings as a JSON array, one object per finding, with every location.
 
   alias Soundcheck.Diagnostic
   alias Soundcheck.Output.Encoder

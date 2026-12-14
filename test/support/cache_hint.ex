@@ -1,9 +1,7 @@
 defmodule Soundcheck.CacheHint do
   @moduledoc false
-  # Controls whether `Soundcheck.Cache` prints its missing-plugin hint, for
-  # tests that remove the cache table. The cache keeps a printed-once flag
-  # in a persistent term; this module writes the same term. The cache tests
-  # fail when the two keys drift apart, because the hint stops printing.
+  # Mirror the cache's persistent key so tests can reset the once-per-VM
+  # hint. A key mismatch would prevent the hint from printing again.
 
   @key {Soundcheck.Cache, :missing_table_hint_emitted}
 

@@ -1,22 +1,11 @@
 defmodule Soundcheck.Analysis.LiveHosts do
   @moduledoc false
-  # Which routed LiveViews can run another LiveView's code.
+  # LiveView checks a server patch against the routed root. A nested view or
+  # a delegated callback may issue the patch on its behalf.
   #
-  # LiveView validates a server `push_patch` against the root view the
-  # router mounted, not against the module that calls it. A routed LiveView
-  # runs another LiveView's code when it delegates its callbacks
-  # (`socket.assigns.page.handle_event(event, params, socket)`) or nests it
-  # (`live_render(@socket, Child)`): a nested LiveView forwards its patch
-  # to the root process.
-  #
-  # A routed LiveView is a host of every module its macro-expanded function
-  # bodies name, as the receiver of a remote call or as a bare atom. Only
-  # direct references count. The hosts found are a lower bound: a host that
-  # picks the module from a registry or from configuration names nothing.
-  # They are also an over-approximation: a routed LiveView that only calls a
-  # helper on the module counts as its host. Checks therefore use hosts to
-  # stay silent or to report an unverifiable finding, and report a resolved
-  # one only when it holds whichever LiveView is the root.
+  # Direct module references in expanded code suggest possible hosts. They
+  # miss dynamic dispatch and include unrelated helper calls. Use them to
+  # flag uncertainty, never as proof of a host.
 
   alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Beam.DebugInfo
@@ -44,8 +33,8 @@ defmodule Soundcheck.Analysis.LiveHosts do
     read = Enum.map(routed, &{&1, references(&1)})
     pairs = for {host, {:ok, modules}} <- read, module <- modules, do: {module, host}
 
-    # A routed LiveView that does not load runs nothing, so only one that
-    # loads without debug info counts as a possible host.
+    # A view that cannot load cannot host another view. A loaded view
+    # without debug info still could.
 
     %__MODULE__{
       routed: MapSet.new(routed),

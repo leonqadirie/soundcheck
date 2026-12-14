@@ -101,7 +101,6 @@ defmodule Soundcheck.Check.Warning.CrashingMatchInCallback do
     end
   end
 
-  # `{tag, call}` for every tagged-tuple match on a call, in source order.
   defp matches(body) do
     {_ast, found} =
       Macro.prewalk(body, [], fn

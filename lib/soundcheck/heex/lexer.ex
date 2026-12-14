@@ -1,38 +1,11 @@
 defmodule Soundcheck.Heex.Lexer do
   @moduledoc false
-  # Splits HEEx source into tokens, recovering from errors instead of
-  # raising.
+  # Tokens use byte offsets with an inclusive start and exclusive stop. The
+  # parser converts these to file positions. Keep separate bounds for names,
+  # values and embedded code so findings can point inside a tag.
   #
-  # Every token ends in a meta map of positions. Positions are byte offsets
-  # into the source: `start` inclusive, `stop` exclusive.
-  # `Soundcheck.Heex.Parser` turns them into file positions.
-  #
-  # Tokens:
-  #
-  #   * `{:text, meta}`
-  #   * `{:open, name, attrs, meta}`; the meta also holds `closing`,
-  #     `:normal` or `:self`
-  #   * `{:close, name, meta}`
-  #   * `{:body_expr, meta}` for `{expr}`; the meta also holds `code_start`
-  #     and `code_stop`, the offsets of the expression inside the braces
-  #   * `{:eex, kind, marker, meta}`, `kind` one of `:expr`, `:start`,
-  #     `:middle`, `:end`; `marker` `"="` or `""`; the meta also holds
-  #     `code_start` and `code_stop`
-  #   * `{:comment, kind, meta}`, `kind` `:html` or `:eex`
-  #   * `{:error, message, meta}`
-  #
-  # An attribute is `{name, value, meta}`, where `name` is a binary or
-  # `:root` (`{@rest}`), and `value` is
-  # `{:string, delimiter, value_start, value_stop}`,
-  # `{:expr, code_start, code_stop}`, or `nil`. The meta of a named
-  # attribute also holds `name_start` and `name_stop`.
-  #
-  # Every scanning rule mirrors LiveView's tokenizer, so both split any
-  # template LiveView accepts the same way: an embedded Elixir expression
-  # ends at the brace that balances the opening one, counting braces inside
-  # strings too; `<script>` and `<style>` bodies are raw text; and an element
-  # with `phx-no-curly-interpolation` turns `{` into text until the tag depth
-  # returns to where it started.
+  # Emit error tokens instead of raising so the parser can keep earlier
+  # nodes.
 
   @whitespace [?\s, ?\t, ?\n, ?\r, ?\f]
 
@@ -81,10 +54,8 @@ defmodule Soundcheck.Heex.Lexer do
     |> Enum.reverse()
   end
 
-  # ── Text mode ──
-  #
-  # `no_curly` is `nil`, or the tag depth inside a subtree opened by an
-  # element with `phx-no-curly-interpolation`.
+  # `no_curly` tracks depth inside `phx-no-curly-interpolation` and stays
+  # nil outside it.
 
   defp text("", i, _src, text_start, acc, _no_curly), do: flush(acc, text_start, i)
 
@@ -149,8 +120,6 @@ defmodule Soundcheck.Heex.Lexer do
   defp flush(acc, start, stop) when stop > start, do: [{:text, %{start: start, stop: stop}} | acc]
   defp flush(acc, _start, _stop), do: acc
 
-  # ── Comments ──
-
   defp delimited(src, start, content_start, terminator, kind, message) do
     case find(src, terminator, content_start) do
       {:ok, at} ->
@@ -162,8 +131,6 @@ defmodule Soundcheck.Heex.Lexer do
         {error(message, start, stop), stop}
     end
   end
-
-  # ── EEx ──
 
   defp eex(src, start) do
     {marker, code_start} =
@@ -184,9 +151,8 @@ defmodule Soundcheck.Heex.Lexer do
     end
   end
 
-  # Mirrors how EEx groups expressions into blocks: an expression ending in
-  # `do` or `->` (outside a middle clause) opens a block, `end` closes it, and
-  # `else`/`catch`/`rescue`/`after` or a clause ending in `->` continues it.
+  # Match EEx block boundaries: `do` and `fn ... ->` open blocks, while
+  # `else` and subsequent clause arrows continue the current block.
   defp classify(code) do
     trimmed = String.trim(code)
 
@@ -198,8 +164,6 @@ defmodule Soundcheck.Heex.Lexer do
       true -> :expr
     end
   end
-
-  # ── Tags ──
 
   defp close_tag(src, start) do
     {name, after_name} = name(src, start + 2)
@@ -215,9 +179,8 @@ defmodule Soundcheck.Heex.Lexer do
     end
   end
 
-  # Returns the open-tag token, all tokens it produced in reverse order
-  # (the open tag, errors raised while reading attributes, and the tokens
-  # of a `<script>`/`<style>` body), and the offset to resume at.
+  # Keep the opening token separate from the reversed list of tokens so the
+  # caller can update tag depth even after attribute errors.
   defp open_tag(src, start) do
     {name, after_name} = name(src, start + 1)
 
@@ -234,10 +197,8 @@ defmodule Soundcheck.Heex.Lexer do
     end
   end
 
-  # `<script>` and `<style>` bodies are raw text, except for EEx tags:
-  # LiveView runs `EEx.tokenize/2` before its HTML tokenizer, so
-  # `<%= ... %>` inside them still becomes an expression. Returns tokens in
-  # reverse order and the offset where the body ends.
+  # LiveView tokenizes EEx before HTML. Recognize `<%= ... %>` even inside
+  # otherwise raw script and style bodies.
   defp raw_text(src, name, :normal, from) when name in @raw_text_tags do
     stop =
       case Regex.run(~r/<\/#{name}\s*>/i, src, offset: from, return: :index) do
@@ -363,10 +324,8 @@ defmodule Soundcheck.Heex.Lexer do
     end
   end
 
-  # LiveView disables `{` interpolation from an element with
-  # `phx-no-curly-interpolation` until its tag depth returns to zero. The
-  # depth counts every `>`-terminated open tag, void elements included, and
-  # every closing tag; `<script>` and `<style>` do not count.
+  # Match LiveView's depth counter: count void tags that end in `>`, but
+  # skip script and style bodies. Restore curly interpolation at depth zero.
   defp track_open(nil, {:open, name, attrs, %{closing: :normal}}) do
     if name not in @raw_text_tags and
          Enum.any?(attrs, &match?({"phx-no-curly-interpolation", _value, _meta}, &1)),
@@ -382,13 +341,8 @@ defmodule Soundcheck.Heex.Lexer do
   defp track_close(depth, {:close, _name, _meta}) when is_integer(depth), do: depth - 1
   defp track_close(no_curly, _token), do: no_curly
 
-  # ── Elixir expressions ──
-  #
-  # Mirrors LiveView's tokenizer: an expression ends at the `}` that
-  # balances the opening `{`, counting every brace, including braces inside
-  # strings, and skipping only the escapes `\{` and `\}`. A template whose
-  # strings hold unbalanced braces does not compile under LiveView either.
-  # `i` is the offset of the first byte of `rest`.
+  # LiveView balances braces even inside strings. Skip only `\{` and `\}`. A
+  # string-aware scan would accept expressions LiveView rejects.
 
   defp expr("", _i, _depth), do: :error
   defp expr("}" <> _, i, 0), do: {:ok, i}
@@ -398,11 +352,8 @@ defmodule Soundcheck.Heex.Lexer do
   defp expr("{" <> rest, i, depth), do: expr(rest, i + 1, depth + 1)
   defp expr(<<_, rest::binary>>, i, depth), do: expr(rest, i + 1, depth)
 
-  # ── Helpers ──
-
   defp error(message, start, stop), do: {:error, message, %{start: start, stop: stop}}
 
-  # A named attribute, whose name starts where the attribute does.
   defp named_attr(name, value, start, stop, name_stop),
     do: {name, value, %{start: start, stop: stop, name_start: start, name_stop: name_stop}}
 

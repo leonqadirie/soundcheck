@@ -68,7 +68,6 @@ defmodule Soundcheck.Check.Warning.UnhandledInfoMessage do
     end
   end
 
-  # A LiveComponent whose parents do not resolve reports nothing.
   defp receivers(module, :view, _render_index), do: [module]
 
   defp receivers(module, :component, render_index) do

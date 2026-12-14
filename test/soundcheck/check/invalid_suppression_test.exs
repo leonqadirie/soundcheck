@@ -7,7 +7,7 @@ defmodule Soundcheck.Check.InvalidSuppressionTest do
 
   @moduletag :tmp_dir
 
-  # Suppression comments are read from disk, as in a real run.
+  # Write real files because suppression reads comments from disk.
   defp analyze_file(tmp_dir, comments, params \\ []) do
     file = Path.join(tmp_dir, "live.ex")
 

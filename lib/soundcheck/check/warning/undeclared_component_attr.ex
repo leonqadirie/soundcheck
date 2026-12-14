@@ -93,7 +93,6 @@ defmodule Soundcheck.Check.Warning.UndeclaredComponentAttr do
     |> MapSet.union(implicit)
   end
 
-  # One diagnostic per key per template, at its first read.
   defp first_reads(template), do: template |> Reads.assigns() |> Enum.uniq_by(& &1.key)
 
   defp called_directly?(module, fun) do

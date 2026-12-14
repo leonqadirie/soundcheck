@@ -5,7 +5,6 @@ defmodule Soundcheck.Analysis.AssignsTest do
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Parser
 
-  # Interprets a `mount/3` with the given body for one context.
   defp mount(body, connected? \\ false) do
     source = """
     defmodule AssignsTestLive do

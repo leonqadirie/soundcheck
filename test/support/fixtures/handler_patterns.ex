@@ -1,6 +1,5 @@
-# Callback heads and senders in the forms `Soundcheck.Analysis.Handlers`
-# reads beyond plain literals. `Soundcheck.Analysis.HandlersTest` reads the
-# compiled modules through their beams.
+# Compile these nonliteral heads and senders so handler tests see the
+# compiler's expanded patterns.
 
 defmodule SoundcheckFixtures.PatternsLive do
   @moduledoc false
@@ -32,8 +31,7 @@ defmodule SoundcheckFixtures.GuardedEventsLive do
 
   def render(assigns), do: ~H"<p></p>"
 
-  # A guard other than a chain of literal comparisons leaves the clause
-  # open to every event.
+  # For an unfamiliar guard, assume the clause could accept any event.
   def handle_event(event, _params, socket) when is_binary(event), do: {:noreply, socket}
 end
 

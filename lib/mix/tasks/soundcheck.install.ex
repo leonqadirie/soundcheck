@@ -79,9 +79,8 @@ if Code.ensure_loaded?(Igniter) do
         Sourceror.to_string(Sourceror.Zipper.node(existing)) == Sourceror.to_string(new)
       end
 
-      # Each step returns `:error` when the config is not a literal it can
-      # navigate; degrade to a warning with manual instructions instead of
-      # crashing the install.
+      # Igniter can only edit literal config here. Give manual instructions
+      # when it cannot follow the expression.
       with {:ok, configs} <- Common.move_to_cursor(zipper, "%{configs: __cursor__()}"),
            {:ok, first_config} <- List.move_to_list_item(configs, fn _ -> true end),
            {:ok, updated} <-

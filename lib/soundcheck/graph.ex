@@ -1,21 +1,8 @@
 defmodule Soundcheck.Graph do
   @moduledoc false
-  # The per-run model of a LiveView project that rules query.
-  #
-  # `build/2` collects the per-file front-end facts: indexed modules, every
-  # template (`~H` sigils and `.heex` files), and JavaScript hook facts.
-  # `Soundcheck.Graph.Link` then adds the links between files that rules
-  # share, such as live routes and the render index. It adds only the links
-  # the run's checks declare in `needs:`, so a run of syntactic checks never
-  # reads compiled modules for them.
-  #
-  # A link field holds `:not_linked` until `Soundcheck.Graph.Link` fills it,
-  # and its accessor raises on that value: a check that reads a link it did
-  # not declare fails its first test. The accessor also raises on a
-  # `Soundcheck.Graph.StoredLink`, the form a link has before
-  # `Soundcheck.Graph.Link.resolve/2`.
-  #
-  # `Soundcheck.Graph.Current` holds the run's graph.
+  # Build source facts first. Graph.Link adds only the links checks request
+  # so source-only runs need no compiled project. Reject missing and stored
+  # links on access: neither represents an empty result.
 
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Graph.Input
@@ -26,11 +13,9 @@ defmodule Soundcheck.Graph do
 
   @links [:live_modules, :routes, :render_index, :js_helpers, :live_hosts]
 
-  # `modules_by_name`, `templates_by_owner`, and `templates_by_module`
-  # index `modules` and `templates` for `module/2`, `templates_of/3`, and
-  # `templates_of/2`, which checks call inside loops over every module.
-  # `unreadable` lists the template and JavaScript files the build found
-  # but could not read, so callers can warn that the graph lacks them.
+  # Index modules and templates because checks look them up inside loops.
+  # Keep unreadable paths so callers can distinguish missing input from an
+  # empty file.
   defstruct modules: [],
             templates: [],
             js: [],
@@ -129,8 +114,7 @@ defmodule Soundcheck.Graph do
     }
   end
 
-  # The first entry wins when two modules share a name, as `Enum.find/2`
-  # did before the index existed.
+  # Keep the first definition when modules share a name.
   defp index_modules(modules) do
     Enum.reduce(modules, %{}, fn
       %ModuleIndex.Entry{name: nil}, acc -> acc
@@ -211,13 +195,9 @@ defmodule Soundcheck.Graph do
   def templates_of(%__MODULE__{templates_by_module: templates}, module),
     do: Map.get(templates, module, [])
 
-  # ── .heex files ──
-  #
-  # `embed_templates "pattern"` embeds `<root>/pattern.heex`, where the root
-  # is the calling file's directory or the `:root` option relative to it,
-  # and names each function after the file's basename without extensions,
-  # plus the `:suffix` option. A LiveView without `render/1` renders
-  # `<dir>/<underscored last segment>.html.heex`.
+  # Phoenix resolves `embed_templates` roots relative to the caller. A
+  # LiveView without `render/1` can instead use a colocated template named
+  # after the last segment of its module.
 
   # Two modules can embed one file, and each renders it against its own
   # assigns and handlers. The graph parses the file once and keeps one
@@ -254,8 +234,7 @@ defmodule Soundcheck.Graph do
     embedded ++ colocated(module, dir)
   end
 
-  # Template paths keep the form of the module's path: relative to the
-  # current directory when the module's is.
+  # Keep template paths relative when the owning module's path is relative.
   defp embed_root(dir, nil), do: dir
 
   defp embed_root(dir, root) do
@@ -284,20 +263,15 @@ defmodule Soundcheck.Graph do
     Macro.underscore(last) <> ".html.heex"
   end
 
-  # The function an embedded template defines, named as
-  # `Phoenix.Component.embed_templates/2` names it: the file's basename
-  # without extensions, plus the suffix. Compiling the project creates the
-  # same atom, and their number is bounded by the template files on disk.
+  # Match the function name `embed_templates/2` creates at compile time.
+  # Each file and suffix pair contributes at most one atom.
   defp function_name(file, suffix) do
     name = file |> Path.basename() |> Path.rootname() |> Path.rootname()
     # reach:disable-next-line unsafe_atom_creation
     String.to_atom(name <> suffix)
   end
 
-  # ── JavaScript ──
-
-  # Overlapping `js_paths` (`assets/js` next to `assets/js/hooks`) list a
-  # file once per path, so the graph keeps the first listing of each file.
+  # Overlapping roots can list the same file twice. Keep its first path.
   defp js_facts(paths) do
     paths
     |> Enum.flat_map(&js_files/1)
@@ -331,10 +305,8 @@ defmodule Soundcheck.Graph do
 
   defp js_file_facts(file), do: with_source(file, &[Extractor.extract(&1, file: file)])
 
-  # Returns `{:ok, fun.(source)}`, where `fun` returns a list, or
-  # `{:unreadable, file}` when `file` cannot be read (a broken symlink, a
-  # directory named `x.js`), so one unreadable file does not abort the
-  # whole graph build.
+  # Record unreadable paths and keep building so the task can report every
+  # skipped file.
   defp with_source(file, fun) do
     case File.read(file) do
       {:ok, source} -> {:ok, fun.(source)}
@@ -342,16 +314,12 @@ defmodule Soundcheck.Graph do
     end
   end
 
-  # Concatenates the lists `with_source/2` read, and lists the files it
-  # could not read, both in input order.
   defp split_unreadable(results) do
     read = for {:ok, items} <- results, item <- items, do: item
     unreadable = for {:unreadable, file} <- results, do: file
     {read, unreadable}
   end
 
-  # Maps `fun` over `items` in one task each, in input order. A front end
-  # reads one file at a time, so the files parse in parallel.
   defp parallel_map(items, fun) do
     items
     |> Task.async_stream(fun, ordered: true, timeout: :infinity)

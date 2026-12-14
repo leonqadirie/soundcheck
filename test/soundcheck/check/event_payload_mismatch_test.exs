@@ -73,7 +73,8 @@ defmodule Soundcheck.Check.EventPayloadMismatchTest do
         &(&1.owner == {SoundcheckFixtures.EventPayloadCallsLive, :render})
       )
 
-    # Flat size is the most a message or a persistent term copies.
+    # Flat size counts repeated references separately, as a message copy
+    # can.
     assert :erts_debug.flat_size(stored) < :erts_debug.flat_size(template)
 
     graph = Link.link(graph, EventPayloadMismatch.needs())

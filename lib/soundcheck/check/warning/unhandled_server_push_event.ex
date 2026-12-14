@@ -70,8 +70,6 @@ defmodule Soundcheck.Check.Warning.UnhandledServerPushEvent do
     end
   end
 
-  # `push_event(socket, "e", payload)`, `socket |> push_event("e", payload)`,
-  # and `Phoenix.LiveView.push_event(...)`, with a literal event name.
   defp pushes(body, aliases) do
     for {:push_event, meta, args} <- Calls.named(body, [:push_event], aliases: aliases),
         found = literal_event(args, meta),

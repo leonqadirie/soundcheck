@@ -1,11 +1,8 @@
 defmodule Soundcheck.Output.SARIF do
   @moduledoc false
-  # Renders findings as SARIF 2.1.0 for code-scanning tools.
-  #
-  # Unlike Credo's single-location SARIF, every result carries its related
-  # locations, so a `.heex` or JavaScript location appears as itself. Columns
-  # count Unicode codepoints (`columnKind: "unicodeCodePoints"`).
-  # Unverifiable findings are `note`s; the rest are `warning`s.
+  # Keep related locations in their original files. SARIF's
+  # `unicodeCodePoints` matches our columns. Use notes for unverifiable
+  # findings and warnings for the rest.
 
   alias Soundcheck.Diagnostic
   alias Soundcheck.Output.Docs

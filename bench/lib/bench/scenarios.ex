@@ -71,7 +71,6 @@ defmodule Bench.Scenarios do
     end)
   end
 
-  # The plugin's init/1 clears the cache at the start of every Credo run.
   def jobs("credo"), do: %{"credo suggest" => &run_credo/1}
 
   @doc "The Benchee inputs of `group` for `sizes`, smallest first."
@@ -124,14 +123,12 @@ defmodule Bench.Scenarios do
     )
   end
 
-  # Credo resolves `included` and soundcheck resolves `js_paths` against the
-  # current directory, so the run changes into the corpus size's directory.
-  # Benchee runs one job at a time, so the VM-wide cwd change is safe.
+  # Both tools resolve paths from the current directory. Benchee runs jobs
+  # serially, so changing the VM's working directory is safe.
   #
-  # Every Credo run starts linked servers that hold the parsed corpus and
-  # never stop. The run happens in a process this function kills afterwards,
-  # which takes the servers down with it; otherwise memory grows with every
-  # iteration and slows the later ones.
+  # Each Credo run leaves linked servers holding the parsed corpus. Kill
+  # their parent after each iteration so later runs do not inherit that
+  # memory cost.
   defp run_credo({dir, config}) do
     parent = self()
     ref = make_ref()

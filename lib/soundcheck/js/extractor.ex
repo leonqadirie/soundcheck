@@ -1,25 +1,9 @@
 defmodule Soundcheck.JS.Extractor do
   @moduledoc false
-  # Extracts LiveView hook facts from one JavaScript or TypeScript file.
-  #
-  # The extractor recognizes a narrow set of forms and records everything
-  # else as opaque (`:other`) rather than guessing:
-  #
-  #   * object literals, with their keys and values
-  #   * bindings (`const Hooks = {...}`), member assignments
-  #     (`Hooks.Chart = ...`, `Hooks["Chart"] = ...`), and
-  #     `Object.assign(Hooks, ...)`
-  #   * imports and exports
-  #   * the `hooks` option of `new LiveSocket(url, Socket, opts)`, also when
-  #     the constructor is qualified (`new LiveView.LiveSocket(...)`)
-  #   * `pushEvent`, `pushEventTo`, and `handleEvent` calls on `this`, a
-  #     variable bound to `this`, or a field of either that the file assigns
-  #     (`this.hook = hook` in a helper class, then `this.hook.pushEvent(...)`)
-  #   * `window.addEventListener("phx:...")` listeners for server
-  #     `push_event/3`, with a quoted or interpolation-free template name
-  #
-  # Resolution across files (imports, colocated hooks) happens in the graph.
-  # `registry/1` resolves what one file can resolve on its own.
+  # Recognize LiveSocket options, object bindings and hook events without
+  # evaluating JavaScript. Treat unfamiliar values as opaque. `registry/1`
+  # works within a file; Analysis.Hooks follows imports and connects
+  # colocated hooks.
 
   alias Soundcheck.JS.Lexer
   alias Soundcheck.LineIndex
@@ -35,9 +19,8 @@ defmodule Soundcheck.JS.Extractor do
 
   defmodule Push do
     @moduledoc false
-    # A `pushEvent` or `pushEventTo` call. `offset` is the byte offset of the
-    # call, which `Soundcheck.JS.Extractor.events_in/2` compares against
-    # object ranges.
+    # Use the byte offset to associate a push with its enclosing hook
+    # object.
     @enforce_keys [:kind, :event, :target, :offset, :span]
     defstruct [:kind, :event, :target, :offset, :span]
 
@@ -102,10 +85,8 @@ defmodule Soundcheck.JS.Extractor do
 
   defmodule Names do
     @moduledoc false
-    # The keys an object resolves to, each with its value ref, and the
-    # reasons the set may be incomplete: `{:import, source, name}` for keys
-    # that come from another module, `:dynamic` for forms the extractor
-    # cannot follow.
+    # An import can supply more keys once we follow it. A dynamic expression
+    # leaves the final set open.
     defstruct names: %{}, open: []
 
     @type t :: %__MODULE__{
@@ -116,7 +97,6 @@ defmodule Soundcheck.JS.Extractor do
 
   defmodule HookEvents do
     @moduledoc false
-    # The pushes and handled events lexically inside one hook object.
     @enforce_keys [:pushes, :handles]
     defstruct [:pushes, :handles]
 
@@ -133,7 +113,6 @@ defmodule Soundcheck.JS.Extractor do
 
   defmodule Facts do
     @moduledoc false
-    # Hook facts for one file. See `Soundcheck.JS.Extractor`.
     @enforce_keys [:file]
     defstruct [
       :file,
@@ -204,7 +183,7 @@ defmodule Soundcheck.JS.Extractor do
     |> in_source_order()
   end
 
-  # The recognizers prepend to the list facts; readers expect source order.
+  # Restore source order after the recognizers prepend facts.
   defp in_source_order(%Facts{} = facts) do
     %{
       facts
@@ -252,8 +231,6 @@ defmodule Soundcheck.JS.Extractor do
       handles: Enum.filter(facts.handles, inside?)
     }
   end
-
-  # ── Resolution ──
 
   defp resolve_object_ref(_facts, nil, _seen), do: %Names{}
 
@@ -333,20 +310,15 @@ defmodule Soundcheck.JS.Extractor do
   defp merge(%Names{} = a, %Names{} = b),
     do: %Names{names: Map.merge(a.names, b.names), open: Enum.uniq(a.open ++ b.open)}
 
-  # ── Recognition ──
-  #
-  # `scan/4` tries the recognizers at every token, so a form nested inside
-  # another (a binding inside a hook method) is found too. Each recognizer
-  # takes the tokens from the current one to the end of the file and returns
-  # updated facts when they start the form it handles, or `nil` to let the
-  # next one try. `prev` is the token before the current one.
+  # Try each token as a starting point so nested forms count too, such as a
+  # binding inside a hook method. A nil result lets the next recognizer try
+  # the same token.
 
   @open_brackets ["(", "[", "{"]
   @close_brackets [")", "]", "}"]
   @declarators ["const", "let", "var"]
   @hook_calls ["pushEvent", "pushEventTo", "handleEvent"]
 
-  # How many tokens after `import` may precede `from "source"`.
   @import_clause_limit 65
 
   defp scan([], _prev, facts, _ctx), do: facts
@@ -442,8 +414,8 @@ defmodule Soundcheck.JS.Extractor do
 
   defp live_socket_call(_tokens, _facts, _ctx), do: nil
 
-  # `LiveSocket(` or a qualified `A.B.LiveSocket(` after `new`: returns the
-  # tokens from the opening paren on and the start offset of `LiveSocket`.
+  # Accept qualified constructors such as `new A.B.LiveSocket(...)`. Anchor
+  # the call at `LiveSocket`.
   defp live_socket_constructor([
          {:ident, "LiveSocket", start, _} | [{:punct, "(", _, _} | _] = call
        ]), do: {:ok, call, start}
@@ -489,7 +461,6 @@ defmodule Soundcheck.JS.Extractor do
     |> register_objects(value, ctx)
   end
 
-  # `call` starts at the opening paren of `Object.assign(target, ...sources)`.
   defp object_assign(facts, ctx, call) do
     case arguments(call) do
       {[[{:ident, target, _, _}] | sources], _last} ->
@@ -502,7 +473,6 @@ defmodule Soundcheck.JS.Extractor do
     end
   end
 
-  # `call` starts at the opening paren of `LiveSocket(url, Socket, opts)`.
   defp live_socket(facts, ctx, call, start) do
     {args, last} = arguments(call)
     span = span(ctx, start, token_stop(last))
@@ -538,7 +508,6 @@ defmodule Soundcheck.JS.Extractor do
     end)
   end
 
-  # `call` starts at the opening paren of the hook call.
   defp hook_call(facts, ctx, name, call, start) do
     {args, last} = arguments(call)
     {first, second} = first_two(args)
@@ -605,9 +574,8 @@ defmodule Soundcheck.JS.Extractor do
     end
   end
 
-  # Splits the tokens after `import` at `from "source"`. Gives up at a `;`
-  # or after `limit` tokens, so a dynamic `import(...)` call does not pick
-  # up the `from` of a later statement.
+  # Stop at a semicolon or the token limit so `import(...)` cannot borrow
+  # `from` from a later statement beyond that boundary.
   defp import_clause_and_source(
          [{:ident, "from", _, _}, {:string, source, _, _} | _],
          _limit,
@@ -649,10 +617,8 @@ defmodule Soundcheck.JS.Extractor do
   defp named_imports([_token | rest], acc), do: named_imports(rest, acc)
   defp named_imports([], acc), do: acc
 
-  # export default <value> | export const X = <value> | export {a, b as c}
-  # | export [async] function X | export class X, which record `X` with an
-  # opaque value. `export *` and destructuring exports name bindings the
-  # extractor cannot enumerate, so they mark the exports open.
+  # Functions and classes expose a name but no object we can follow. Star
+  # and destructuring exports can hide names, so leave the export set open.
   defp export_decl(facts, [{:ident, "default", _, _} | value], ctx) do
     %{facts | exports: Map.put(facts.exports, :default, value_ref(value))}
     |> register_objects(value, ctx)
@@ -694,8 +660,6 @@ defmodule Soundcheck.JS.Extractor do
 
   defp export_decl(facts, _tokens, _ctx), do: facts
 
-  # ── Objects ──
-
   # The ref for the value that starts `tokens`: an object literal, or an
   # identifier that is the whole value.
   defp value_ref([{:punct, "{", start, _} | _]), do: {:object, start}
@@ -708,9 +672,8 @@ defmodule Soundcheck.JS.Extractor do
   defp simple_end?([{:punct, p, _, _} | _]), do: p in [",", ";", ")", "}", "]"]
   defp simple_end?(_tokens), do: true
 
-  # Records the object literal that starts `tokens`, and every object
-  # literal nested as a value inside it, in `facts.objects`. An unclosed
-  # literal has no entries and spans its opening brace.
+  # Index nested object literals too. An unmatched opening brace spans only
+  # itself and contributes no entries.
   defp register_objects(facts, [{:punct, "{", start, _} | _] = tokens, ctx) do
     {items, close} = arguments(tokens)
     entries = entries(items)
@@ -731,9 +694,7 @@ defmodule Soundcheck.JS.Extractor do
 
   defp register_objects(facts, _tokens, _ctx), do: facts
 
-  # Each entry among the comma-separated `items` of an object literal,
-  # with the tokens of its value: `[]` when the entry has no value the
-  # extractor follows.
+  # An empty token list means the entry has no value we can follow.
   defp entries(items), do: for([_ | _] = item <- items, do: entry(item))
 
   defp entry([{:punct, "...", _, _} | value]), do: {{:spread, value_ref(value)}, value}
@@ -750,15 +711,10 @@ defmodule Soundcheck.JS.Extractor do
   defp entry([{:ident, name, _, _}, {:punct, "(", _, _} | _]), do: {{:method, name}, []}
   defp entry(_tokens), do: {:computed, []}
 
-  # ── Brackets ──
-  #
-  # A closing bracket pairs with the innermost open one of its kind; a
-  # closer that does not match the innermost open bracket is an ordinary
-  # token.
+  # Only the innermost open bracket can match. Treat mismatched closers as
+  # ordinary tokens.
 
-  # The comma-separated items between the bracket that starts `tokens` and
-  # its match, each a token list, and the closing bracket. An unclosed
-  # bracket has no items and stands in for its own closer.
+  # An unmatched opener stands in for its own closer and yields no items.
   defp arguments([open | _] = tokens) do
     case enclosed(tokens) do
       {:ok, inner, close, _rest} -> {split_commas(inner, [], []), close}
@@ -766,8 +722,6 @@ defmodule Soundcheck.JS.Extractor do
     end
   end
 
-  # The tokens between the bracket that starts `tokens` and its match, the
-  # match, and the tokens after it.
   defp enclosed([{:punct, open, _, _} | rest]) when open in @open_brackets,
     do: enclosed(rest, [open], [])
 
@@ -792,8 +746,8 @@ defmodule Soundcheck.JS.Extractor do
   defp pair?("{", "}"), do: true
   defp pair?(_open, _close), do: false
 
-  # Splits `tokens` at the commas outside any bracket. An item between two
-  # commas may be empty; a trailing comma adds none.
+  # Split only at top-level commas. Preserve empty items between commas but
+  # ignore a trailing comma.
   defp split_commas([], [], items), do: Enum.reverse(items)
   defp split_commas([], item, items), do: Enum.reverse([Enum.reverse(item) | items])
 
@@ -812,8 +766,6 @@ defmodule Soundcheck.JS.Extractor do
   end
 
   defp split_commas([token | rest], item, items), do: split_commas(rest, [token | item], items)
-
-  # ── Token helpers ──
 
   # Names bound to `this` anywhere in the file (`const self = this`).
   defp this_aliases(tokens) do

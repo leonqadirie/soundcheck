@@ -68,8 +68,8 @@ defmodule Soundcheck.Check.Readability.InvalidSuppression do
     end
   end
 
-  # Every check module in the application, read from its spec: the check
-  # registry lists the checks, so checks cannot depend on it.
+  # Read the application spec to avoid a dependency cycle: the registry
+  # already names this check.
   defp checks do
     for module <- Application.spec(:soundcheck, :modules) || [],
         match?(["Soundcheck", "Check", _category, _name], Module.split(module)),

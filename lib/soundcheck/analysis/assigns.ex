@@ -1,27 +1,10 @@
 defmodule Soundcheck.Analysis.Assigns do
   @moduledoc false
-  # Which assign keys LiveView callbacks set, by abstract interpretation of
-  # their source.
-  #
-  # The interpreter tracks the keys an expression may assign, along every
-  # path, for one context: the disconnected (HTTP) or the connected
-  # (websocket) run of `mount/3`. `if connected?(socket)`, its negations, and
-  # compounds that the context decides (`connected?(socket) and flag?()` when
-  # disconnected) pick the branch for the context; any other branch joins.
-  #
-  # Most closures are skipped: `assign_async/3` and `assign_new/3` functions
-  # run later or not at all. A closure given to `then/2`, or to an `Enum`,
-  # `Map`, `Keyword`, or `List` call that receives the socket, runs inline:
-  # its parameters count as sockets, and the interpreter evaluates its body
-  # once for `then/2` and zero or more times for the others.
-  #
-  # A call soundcheck does not model that receives the socket could assign
-  # anything, so it makes the result `open`: rules then make no claim about
-  # which keys are unset.
-  #
-  # `push_navigate/2` and `redirect/2` halt a path: a mount that navigates
-  # away never renders, so joins drop halted paths, and a result is `halted?`
-  # only when every path halts.
+  # Interpret `mount/3` separately for HTTP and WebSocket renders. Follow
+  # the branch when `connected?/1` decides the condition and join
+  # alternatives otherwise. A redirect ends the path before render. An
+  # unknown call that receives the socket could set any key, so it rules out
+  # claims about missing assigns.
 
   alias Soundcheck.Analysis.Connected
   alias Soundcheck.Beam.DebugInfo
@@ -31,10 +14,8 @@ defmodule Soundcheck.Analysis.Assigns do
 
   defmodule Result do
     @moduledoc false
-    # What the interpreter knows after evaluating code: the keys it may assign
-    # on some path (`may`) and assigns on every path (`must`), whether it is
-    # open, whether every path halts, and the variable names bound to the
-    # socket so far (`sockets`).
+    # `may` includes keys from any rendering path. `must` requires every
+    # rendering path. `sockets` tracks aliases of the socket.
     defstruct may: MapSet.new(),
               must: MapSet.new(),
               open?: false,
@@ -67,10 +48,8 @@ defmodule Soundcheck.Analysis.Assigns do
 
   @type result :: Result.t()
 
-  # Calls that assign the keys named in their literal arguments.
   @assigning [:assign, :assign_new, :update, :assign_async]
 
-  # Calls that set a fixed key.
   @fixed %{stream: :streams, allow_upload: :uploads}
 
   # Socket functions after which the callback renders nothing.
@@ -191,8 +170,8 @@ defmodule Soundcheck.Analysis.Assigns do
     end
   end
 
-  # Calls (`set_uri(params, uri, socket)`) and captures (`&set_uri/3`,
-  # `&Hook.set_uri/3`) of the module's own functions.
+  # Recognize both calls and captures of local helpers, including qualified
+  # captures such as `&Hook.set_uri/3`.
   defp local_reference({:&, _, [{:/, _, [{name, _, context}, arity]}]}, _module)
        when is_atom(name) and is_atom(context) and is_integer(arity), do: {name, arity}
 
@@ -204,13 +183,10 @@ defmodule Soundcheck.Analysis.Assigns do
 
   defp local_reference(_node, _module), do: nil
 
-  # ── Interpreter ──
-
   defp empty, do: %Result{}
 
-  # Alternative paths: a key may be set if some path sets it, and must be set
-  # only if every path sets it. Halted paths never render, so they join only
-  # when every path halts. No paths leaves `fallback`.
+  # Ignore paths that never render unless every path halts. Use `fallback`
+  # when there are no paths.
   defp join_all([], fallback), do: fallback
 
   defp join_all(states, _fallback) do
@@ -232,8 +208,8 @@ defmodule Soundcheck.Analysis.Assigns do
     {taken, other} =
       if kind == :if, do: {branches[:do], branches[:else]}, else: {branches[:else], branches[:do]}
 
-    # The run evaluates only the operands it can reach, then the branch its
-    # outcome selects; an outcome the run does not fix joins both branches.
+    # Respect short-circuit evaluation. Join the branches only when the
+    # mount context cannot decide the condition.
     state =
       condition
       |> Connected.reachable(ctx.connected?)
@@ -295,9 +271,8 @@ defmodule Soundcheck.Analysis.Assigns do
   defp eval(list, ctx, state) when is_list(list), do: Enum.reduce(list, state, &eval(&1, ctx, &2))
   defp eval(_leaf, _ctx, state), do: state
 
-  # Each branch continues from `state`; a missing branch (`nil`) leaves it
-  # unchanged, so an `if` without `else` keeps only what `state` already must
-  # set.
+  # A missing `else` keeps the incoming state, so the `then` branch alone
+  # cannot guarantee a new key.
   defp branch_join(state, bodies, ctx) do
     bodies
     |> Enum.map(&eval(&1, ctx, state))
@@ -309,10 +284,8 @@ defmodule Soundcheck.Analysis.Assigns do
   defp arrow_or_body(body) when is_list(body), do: arrow_bodies(body)
   defp arrow_or_body(body), do: body
 
-  # `piped?` is true when the call is the right side of a pipe whose left
-  # side is the socket. Assigning calls count whatever they receive: tracking
-  # misses only widen the keys a context may set, which rules read as "maybe
-  # set" and never report.
+  # Count assigning calls even when we lose track of the socket. Missing a
+  # write could produce a false report of an unset key.
   defp call(node, piped?, ctx, state) do
     {name, args} = name_and_args(node)
     receives_socket? = piped? or Enum.any?(args, &socket?(&1, state))
@@ -327,9 +300,7 @@ defmodule Soundcheck.Analysis.Assigns do
     end
   end
 
-  # A call that is not an assigning or neutral socket function but receives
-  # the socket: `then/2` and standard-library calls run their closures
-  # inline; anything else could assign any key.
+  # An unknown function that receives the socket could set any key.
   defp socket_call(node, name, args, ctx, state) do
     cond do
       name == :then -> closures(args, :once, ctx, state)
@@ -338,10 +309,9 @@ defmodule Soundcheck.Analysis.Assigns do
     end
   end
 
-  # Evaluates the call's arguments, then each closure among them as a
-  # branch: once (`then/2`) or possibly not at all (`Enum.reduce/3` over an
-  # empty list). Closure parameters count as sockets inside the body; the
-  # bound names do not leak out.
+  # `then/2` runs its closure once. Collection functions may skip it on
+  # empty input. Treat closure parameters as possible sockets only inside
+  # the closure.
   defp closures(args, runs, ctx, state) do
     args
     |> Enum.filter(&match?({:fn, _, _}, &1))

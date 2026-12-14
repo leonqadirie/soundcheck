@@ -1,11 +1,7 @@
 defmodule Soundcheck.Heex.Template do
   @moduledoc false
-  # A parsed HEEx template: a `.heex` file or one `~H` sigil.
-  #
-  # `id` is `{file, start}`, where `start` is the file position of the
-  # template's first byte. `owner` is the `{module, function}` that renders
-  # it when known. `errors` lists the syntax problems the parser recovered
-  # from; the tree in `root` is usable either way.
+  # Several owners can share the same file and start position. Keep the
+  # recovered tree usable even when `errors` lists syntax problems.
 
   alias Soundcheck.Heex.Node
 

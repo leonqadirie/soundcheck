@@ -63,8 +63,7 @@ defmodule Soundcheck.Analysis.RoutesTest do
   end
 
   describe "matching/2 against a route-by-route reference" do
-    # The matching rules, one route at a time. The index must return the
-    # same routes for every path, in route order.
+    # Compare the index with a linear scan, including route order.
     defp reference(["*" <> _glob | _rest], _segments), do: true
 
     defp reference(route, [:any | segments] = any),

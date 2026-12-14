@@ -1,22 +1,12 @@
 defmodule Soundcheck.Heex.KeywordAttrs do
   @moduledoc false
-  # Elements that template expressions render from keyword attributes, the
-  # `Phoenix.HTML` style that predates HEEx attributes:
+  # Phoenix.HTML helpers can emit attributes without HEEx tags. For example,
+  # `link("Reload", to: "#", phx_click: "reload")` produces an anchor with
+  # `phx-click`. Form input helpers derive an ID from the field.
   #
-  #     {link("Reload", to: "#", phx_click: "reload")}
-  #     {tag(:span, id: "clock", phx_hook: "LocalTime")}
-  #     <div {if @open, do: [phx_window_keyup: "keyup"], else: []}>
-  #
-  # Each keyword list with a `phx_*` key becomes one element. Its attrs carry
-  # the names `Phoenix.HTML` renders, `phx_window_keyup` as
-  # `phx-window-keyup`, and every attr spans the call that receives the list,
-  # or the expression that holds it. The element's tag comes from the call:
-  # `link` renders `a`, `tag(:span, ...)` and `content_tag(:span, ...)` render
-  # `span`, form input helpers render `input`. Form input helpers take their
-  # `id` from the form field, so their elements carry one.
-  #
-  # Only rules that read events and hooks use these elements; `Walker`
-  # leaves them out.
+  # Group each keyword list with a `phx_*` key into a synthetic element.
+  # Only event and hook checks use these elements; the regular walker skips
+  # them.
 
   alias Soundcheck.Heex.Node
   alias Soundcheck.Span
@@ -31,7 +21,6 @@ defmodule Soundcheck.Heex.KeywordAttrs do
   @spec elements([Node.t()] | Node.t()) :: [Node.Element.t()]
   def elements(nodes), do: nodes |> node_elements([]) |> Enum.reverse()
 
-  # Each walker prepends to `acc`; `elements/1` reverses once at the end.
   defp node_elements(nodes, acc) when is_list(nodes),
     do: Enum.reduce(nodes, acc, &node_elements/2)
 
@@ -57,8 +46,8 @@ defmodule Soundcheck.Heex.KeywordAttrs do
   defp expression({:error, _reason}, _span, acc), do: acc
   defp expression(ast, span, acc), do: collect(ast, span, acc)
 
-  # A call's trailing keyword list renders on the call's element; a list
-  # anywhere else renders on the element of the expression that holds it.
+  # Associate trailing options with the helper's tag. Otherwise use the
+  # enclosing expression.
   defp collect({call, meta, args} = node, span, acc) when is_list(args) do
     {init, last} = split_last(args)
 
@@ -89,7 +78,6 @@ defmodule Soundcheck.Heex.KeywordAttrs do
     end
   end
 
-  # A non-empty list of `{atom, value}` pairs with at least one `phx_*` key.
   defp keyword?([_ | _] = list) do
     Enum.reduce_while(list, false, fn
       {key, _value}, phx? when is_atom(key) ->

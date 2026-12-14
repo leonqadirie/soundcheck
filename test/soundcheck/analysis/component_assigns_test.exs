@@ -4,7 +4,6 @@ defmodule Soundcheck.Analysis.ComponentAssignsTest do
   alias Soundcheck.Analysis.ComponentAssigns
   alias Soundcheck.Graph
 
-  # The graph and index entry of a component module with the given body.
   defp module(body) do
     source = """
     defmodule ComponentAssignsTestComponents do
@@ -18,7 +17,6 @@ defmodule Soundcheck.Analysis.ComponentAssignsTest do
     {graph, Graph.module(graph, ComponentAssignsTestComponents)}
   end
 
-  # The keys a `card/1` with the given body assigns.
   defp keys(body) do
     {_graph, entry} =
       module("""
