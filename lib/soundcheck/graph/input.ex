@@ -1,14 +1,11 @@
 defmodule Soundcheck.Graph.Input do
   @moduledoc false
-  # One parsed Elixir source file the graph is built from.
 
   @enforce_keys [:file, :source, :ast]
   defstruct [:file, :source, :ast]
 
   @type t :: %__MODULE__{file: Path.t(), source: String.t(), ast: Macro.t()}
 
-  # The application sources of a Mix project or an umbrella: the
-  # directories Credo's default config includes, without their tests.
   @default_globs ["{lib,web}/**/*.ex", "apps/*/{lib,web}/**/*.ex"]
 
   @doc """

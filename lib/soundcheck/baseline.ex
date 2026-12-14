@@ -1,22 +1,11 @@
 defmodule Soundcheck.Baseline do
   @moduledoc false
-  # Records today's findings so that only new ones are reported, for
-  # adopting soundcheck on an existing codebase.
+  # Fingerprints use the rule, relative path, message and ordinal among
+  # identical findings. Omitting line numbers keeps unrelated edits from
+  # invalidating the baseline.
   #
-  # The baseline file (`.soundcheck_baseline.exs` by default) holds a sorted
-  # list of `{id, file, fingerprint}` tuples, readable Elixir terms that diff
-  # cleanly in review. soundcheck parses the file without evaluating it. A fingerprint hashes the rule id, the file, the
-  # message, and the finding's ordinal among identical findings in that file.
-  # It contains no line numbers, so it survives edits elsewhere in the file;
-  # changing the finding itself (renaming the event, moving it to another
-  # file) makes it new.
-  #
-  # Rewriting a baseline replaces only the entries the run could have
-  # reproduced: those of the checks that ran. `outside/2` picks the entries
-  # to carry over. `mix soundcheck` writes a baseline only from a run over
-  # the default Elixir globs, because checks read across files: a run over
-  # some of them changes the findings of those files and of the templates
-  # and JavaScript they share.
+  # A write needs the full configured scope because omitted files can change
+  # findings elsewhere. Keep entries for checks that did not run.
 
   alias Soundcheck.Diagnostic
 

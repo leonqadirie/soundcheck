@@ -1,5 +1,4 @@
-# Two LiveViews render one template file. Each owns the template: its
-# events resolve against that LiveView's handlers.
+# Each LiveView must check the shared template against its own handlers.
 
 defmodule SoundcheckFixtures.EmbeddedTwiceHandlesLive do
   @moduledoc false

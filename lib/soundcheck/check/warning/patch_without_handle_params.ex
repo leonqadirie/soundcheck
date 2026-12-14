@@ -66,7 +66,6 @@ defmodule Soundcheck.Check.Warning.PatchWithoutHandleParams do
       hosted(views, graph, route_hooks, index, Graph.live_hosts(graph))
   end
 
-  # Patches back to the LiveView that calls them.
   defp own(views, graph, route_hooks, index) do
     for {entry, :view} <- views,
         not handle_params?(entry.name),
@@ -84,12 +83,9 @@ defmodule Soundcheck.Check.Warning.PatchWithoutHandleParams do
     end
   end
 
-  # Server patches to a host's route. The hosts found may miss or wrongly
-  # include a LiveView, so the check reports only a patch that raises
-  # whichever LiveView is the root: under a LiveView that renders none of
-  # the matching routes LiveView rejects the patch, and none of those that
-  # render one defines `handle_params/3`. A client patch does not qualify:
-  # under a LiveView that renders none of the routes it navigates instead.
+  # A server patch fails under every possible root if no matching view
+  # handles params: other roots reject the route itself. A client patch can
+  # navigate instead, so this reasoning holds only on the server.
   defp hosted(views, graph, route_hooks, index, hosts) do
     for {entry, :view} <- views,
         named = LiveHosts.hosts(hosts, entry.name),
@@ -123,8 +119,8 @@ defmodule Soundcheck.Check.Warning.PatchWithoutHandleParams do
     end
   end
 
-  # A module that cannot be loaded counts as defining it: the check cannot
-  # tell.
+  # Give an unreadable module the benefit of the doubt: it may define the
+  # callback.
   defp handle_params?(module) do
     case Introspect.functions(module) do
       {:ok, functions} -> {:handle_params, 3} in functions

@@ -1,25 +1,14 @@
 defmodule Soundcheck.Output.Text do
   @moduledoc false
-  # Renders findings for the terminal, with every location they involve:
-  #
-  #     SC101 warning: `phx-click="sav"` has no matching `handle_event/3` clause in `MyAppWeb.PostLive`.
-  #       --> lib/my_app_web/live/post_live.ex:14:23
-  #        |
-  #     14 |     <button phx-click="sav">Save</button>
-  #        |                       ^^^
-  #        = help: Did you mean "save"?
-  #
-  # `color: true` adds ANSI styles and makes the check id an OSC 8 hyperlink
-  # to the check's page on hexdocs. The text between the escape sequences is
-  # the same in both modes.
+  # Styling and OSC 8 links must leave the visible text identical to plain
+  # output.
 
   alias Soundcheck.Diagnostic
   alias Soundcheck.Output.Docs
   alias Soundcheck.Span
 
-  # SGR parameters. The renderer writes the escape sequences itself, so it
-  # stays free of `IO` calls; the caller decides whether a terminal reads
-  # the output.
+  # Let the caller decide whether the destination supports ANSI. Rendering
+  # itself needs no terminal access.
   @bold "1"
   @faint "2"
   @green "32"

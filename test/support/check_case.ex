@@ -1,14 +1,9 @@
 defmodule Soundcheck.CheckCase do
   @moduledoc false
-  # Helpers for rule tests: build a graph from source strings and run a
-  # rule's analysis directly, or run the check through Credo's `run/2`.
-  #
-  # Tests run async by default. `analyze/4` passes its own graph to the
-  # rule, and every run-cache entry besides the run's graph is a pure
-  # function of its key (a compiled fixture module), so concurrent tests
-  # share those entries safely. A test that sets the run's graph
-  # (`run_check/4`, `Soundcheck.Graph.Current.prepare/2`) must pass `async: false`,
-  # which also empties the cache before each test.
+  # `analyze/4` passes a private graph and can share cached fixture facts
+  # across async tests. Use `async: false` for `run_check/4` or
+  # `Graph.Current.prepare/2`: they set the shared graph and need a fresh
+  # cache.
 
   alias Soundcheck.Cache
   alias Soundcheck.Graph

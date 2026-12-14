@@ -70,7 +70,6 @@ defmodule Mix.Tasks.Lint.ReadmeChecks do
     IO.iodata_to_binary(["| ", Enum.intersperse(cells, " | "), " |"])
   end
 
-  # The table runs from its header line to the first line that is not a row.
   defp replace_table(readme, table) do
     lines = String.split(readme, "\n")
     [header | _] = @header

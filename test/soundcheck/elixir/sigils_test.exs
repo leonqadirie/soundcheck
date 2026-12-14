@@ -10,8 +10,8 @@ defmodule Soundcheck.Elixir.SigilsTest do
     Sigils.templates(ast, source, "lib/demo.ex")
   end
 
-  # Every element's open span and every attribute span in every template
-  # must cover exactly the source text for that tag or attribute.
+  # Compare spans with source text so the test catches errors at either end
+  # of each tag and attribute.
   defp assert_spans_match(source) do
     for template <- templates(source), element <- elements(template.root) do
       assert String.starts_with?(text_at(source, element.open_span), "<" <> element.tag)

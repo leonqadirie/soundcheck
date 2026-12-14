@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Prepares an Amp orb: installs the newest Erlang/OTP and Elixir builds that
-# match the floating versions CI's test job asks for, the task and typos
-# binaries that `task ci` runs, then fetches and compiles the deps for the
-# dev and test environments. Safe to rerun.
+# Match CI's test toolchain and prepare both Mix environments in the orb
+# snapshot. You can rerun this script after a toolchain change.
 set -euo pipefail
 
 # CI's typos job runs crate-ci/typos at this version.
@@ -20,8 +18,8 @@ die() {
   exit 1
 }
 
-# Prints one setup-beam input from ci.yml's `test` job, such as "29" for
-# otp-version. The floor job pins older versions, so only that job counts.
+# Read the floating versions from CI's `test` job. The compatibility job
+# pins older versions.
 ci_version() { # input
   local value
   value="$(awk -v input="$1" '
@@ -38,9 +36,8 @@ fetch_listing() { # listing
     die "could not fetch builds.hex.pm/builds/$1/builds.txt"
 }
 
-# Prints "<build> <sha256>" for the newest stable build in a builds.txt
-# listing whose version is <spec> or <spec>.*, the way setup-beam resolves a
-# floating version. <prefix> and <suffix> wrap the version in the build name.
+# Match setup-beam's floating version: accept <spec> or <spec>.* and print
+# the newest stable build and its SHA-256.
 newest_build() { # listing-text prefix spec suffix
   local build
   build="$(awk -v prefix="$2" -v spec="$3" -v suffix="$4" '
@@ -121,9 +118,8 @@ install_elixir() {
   rm -rf "$tmp"
 }
 
-# ~/.local/bin is already on PATH in every Amp shell and service, so links
-# there need no profile changes. Both erl and elixir resolve their own root
-# through symlinks.
+# Amp puts ~/.local/bin on PATH. Both erl and elixir follow symlinks to find
+# their installation roots.
 link_binaries() {
   mkdir -p "$bin_dir"
   local tool
@@ -180,17 +176,15 @@ compile_env() { # env
   MIX_ENV="$1" mix compile
 }
 
-# `mix lint` runs Dialyzer in dev, which keeps its PLTs in the git-ignored
-# priv/plts (see `dialyzer/0` in mix.exs). Building them here puts them in
-# the snapshot; dialyxir checks its own hash and skips a current PLT.
+# Build the dev PLTs in the snapshot so the first `mix lint` can reuse them.
+# Dialyxir checks their hashes before reuse.
 build_plt() {
   cd "$repo_root"
   MIX_ENV=dev mix dialyzer --plt
 }
 
-# After a toolchain bump, PLTs named for the old OTP or Elixir would stay in
-# the snapshot. dialyxir names them dialyxir_erlang-<otp>[_elixir-<ver>
-# [_deps-<env>]].plt, each with an optional .hash file.
+# A toolchain upgrade changes the PLT filenames. Remove old PLTs and their
+# companion .hash files from the snapshot.
 remove_stale_plts() {
   local current="dialyxir_erlang-$OTP_VERSION" elixir="${ELIXIR_VERSION%-otp-*}" file name
   for file in "$repo_root"/priv/plts/dialyxir_erlang-*.plt "$repo_root"/priv/plts/dialyxir_erlang-*.plt.hash; do
@@ -216,8 +210,8 @@ step "task $TASK_VERSION" install_task
 step "typos $TYPOS_VERSION" install_typos
 step "Hex and rebar" install_hex_rebar
 step "mix deps.get" fetch_deps
-# `mix test` and `mix lint` compile these anyway; doing it here puts the
-# builds in the snapshot so the first run in an orb starts fast.
+# Compile both environments now so the first test and lint runs can reuse
+# the snapshot.
 step "Compile (dev)" compile_env dev
 step "Compile (test)" compile_env test
 step "Dialyzer PLT (dev)" build_plt

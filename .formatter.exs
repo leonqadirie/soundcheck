@@ -1,8 +1,6 @@
-# Used by "mix format"
 [
-  # Test fixtures use Phoenix DSL calls; keep them formatted as Phoenix
-  # projects write them. Phoenix is a test-only dependency, so import_deps
-  # cannot pull these in for the :dev formatter.
+  # Phoenix runs only in tests, so the dev formatter cannot import its DSL
+  # settings. Keep fixture calls in Phoenix style.
   locals_without_parens: [
     attr: 2,
     attr: 3,

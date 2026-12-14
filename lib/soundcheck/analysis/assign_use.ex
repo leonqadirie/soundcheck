@@ -1,23 +1,12 @@
 defmodule Soundcheck.Analysis.AssignUse do
   @moduledoc false
-  # Where a LiveView or LiveComponent writes and reads its own assigns, from
-  # source.
+  # Track literal assign writes against reads in callbacks, templates and
+  # layouts. Follow the socket into project helpers through pipes and
+  # arguments named `socket`.
   #
-  # Writes are literal keys passed to `assign/2,3`, `assign_new/3`,
-  # `update/3`, and `assign_async/3,4`. Reads are `@key` in the module's
-  # templates and in every layout module's templates, plus `assigns.key`,
-  # `socket.assigns.key`, `assigns[:key]`, `Map.get(socket.assigns, :key)`,
-  # and `%{assigns: %{key: _}}` patterns in its functions, and in the
-  # functions of other project modules it hands its socket to
-  # (`socket |> LogHelpers.assign_tz(params)`, `Helpers.load(socket)`),
-  # followed through their calls that pass on the piped value or a
-  # variable named `socket`, a few calls deep. Spreading
-  # `{assigns}` into a layout component (`<Layouts.app {assigns}>`) reads
-  # only what the layout's templates read.
-  #
-  # Any other use of the assigns map, such as passing `socket.assigns` or
-  # `{assigns}` along whole, could read any key: the reads are then `open`
-  # and rules make no claim about unread keys.
+  # Passing the whole assigns map to unknown code opens the read set: any
+  # key could be in use. For `<Layouts.app {assigns}>` we can count the
+  # layout's actual reads instead.
 
   alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Components
@@ -45,9 +34,8 @@ defmodule Soundcheck.Analysis.AssignUse do
 
   defmodule ReadSet do
     @moduledoc false
-    # The assign keys a module reads: in its functions (`code`) and in the
-    # templates it renders (`template`). `open?` is `true` when the
-    # analysis cannot list every read.
+    # Keep code and template reads separate. An open set cannot prove that a
+    # key goes unread.
     @enforce_keys [:code, :template, :open?]
     defstruct [:code, :template, :open?]
 
@@ -65,7 +53,6 @@ defmodule Soundcheck.Analysis.AssignUse do
   @writer_modules [Phoenix.Component, Phoenix.LiveView]
   @map_readers [:get, :fetch, :fetch!, :has_key?]
 
-  # How many calls deep `helper_reads/2` follows the socket.
   @helper_depth 4
 
   @doc """
@@ -144,7 +131,6 @@ defmodule Soundcheck.Analysis.AssignUse do
   defp returns({:{}, _, [:ok, socket, opts]}), do: [{:ok, socket, opts}]
   defp returns(_body), do: []
 
-  # The module's own templates and those its render/1 delegates to.
   defp templates(graph, %Entry{name: name}),
     do: Enum.uniq(Graph.templates_of(graph, name) ++ Components.render_templates(graph, name))
 
@@ -152,10 +138,7 @@ defmodule Soundcheck.Analysis.AssignUse do
 
   defp layout?(_name), do: false
 
-  # ── Writes ──
-
   defp body_writes(body, aliases) do
-    # Unpiped, every writer call starts with the socket it writes to.
     {_ast, writes} =
       body
       |> Calls.unpipe()
@@ -196,8 +179,6 @@ defmodule Soundcheck.Analysis.AssignUse do
   defp write(call, key, value, meta),
     do: %Write{key: key, call: call, value: value, line: meta[:line], column: meta[:column]}
 
-  # ── Reads ──
-
   defp code_reads(%Entry{functions: functions}) do
     for {{name, arity}, clauses} <- functions,
         clause <- clauses,
@@ -210,8 +191,8 @@ defmodule Soundcheck.Analysis.AssignUse do
     end
   end
 
-  # Reads in other project modules' functions that receive the socket. A
-  # helper's own calls into its module or others follow the same rule.
+  # Follow helpers across module boundaries while they keep passing the
+  # socket.
   defp helper_reads(graph, entry) do
     calls =
       for {_name_arity, clauses} <- entry.functions,
@@ -248,8 +229,7 @@ defmodule Soundcheck.Analysis.AssignUse do
     MapSet.union(head_keys, body_keys)
   end
 
-  # `{entry, {fun, arity}}` of each project function `body` hands a socket:
-  # the right side of a pipe, or a call with a `socket` variable argument.
+  # Treat a piped value or an argument named `socket` as a possible socket.
   defp socket_calls(body, entry, graph) do
     for node <- Macro.prewalker(body),
         call <- socket_call(node),
@@ -274,8 +254,6 @@ defmodule Soundcheck.Analysis.AssignUse do
   defp component?(_name, 1, %{args: [{:assigns, _, context}]}) when is_atom(context), do: true
   defp component?(_name, _arity, _clause), do: false
 
-  # `@key` reads, plus reads through the assigns map (`assigns[:key]`,
-  # `Map.get(assigns, :key)`) that `walk/2` finds.
   defp template_reads(templates) do
     keys = for template <- templates, read <- Reads.assigns(template), do: read.key
 
@@ -299,10 +277,9 @@ defmodule Soundcheck.Analysis.AssignUse do
         do: ast
   end
 
-  # Walks `ast` for assigns-map reads. In a function head (`head?`), only
-  # `%{assigns: %{key: _}}` patterns count and a bare `assigns` variable is
-  # the binding, not a use. A matched read drops its subtree, so the
-  # `assigns` inside `assigns.key` does not count again as an open read.
+  # In a head, `assigns` binds a name; only a nested map pattern reads keys.
+  # Stop at a matched read so `assigns.key` does not also count as passing
+  # the whole map.
   defp walk(ast, head?) do
     {_ast, acc} =
       Macro.prewalk(ast, {MapSet.new(), false}, fn node, {keys, open?} ->
@@ -327,7 +304,6 @@ defmodule Soundcheck.Analysis.AssignUse do
 
   defp open(node), do: if(assigns?(node), do: :open)
 
-  # `{base, keys}` for an expression that reads `keys` from `base`.
   defp access({{:., _, [base, key]}, _, []}) when is_atom(key), do: {base, [key]}
 
   defp access({{:., _, [Access, :get]}, _, [base, key | _]}) when is_atom(key), do: {base, [key]}

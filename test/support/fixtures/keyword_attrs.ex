@@ -2,7 +2,6 @@ defmodule SoundcheckFixtures.KeywordAttrsLive do
   @moduledoc false
   use Phoenix.LiveView
 
-  # Phoenix.HTML-style helpers that take attributes as a keyword list.
   def render(assigns) do
     ~H"""
     {link("Reload", to: "#", phx_click: "reload")}

@@ -1,18 +1,8 @@
 defmodule Soundcheck.Heex.Parser do
   @moduledoc false
-  # Builds a `Soundcheck.Heex.Template` tree from `Soundcheck.Heex.Lexer`
-  # tokens.
-  #
-  # The parser never raises on malformed templates. It records an error and
-  # recovers:
-  #
-  #   * an element still open at a closing tag for an outer element, at an
-  #     EEx clause boundary, or at the end of input closes with
-  #     `close: :missing`;
-  #   * a closing tag that matches no open element is dropped;
-  #   * an EEx middle or end expression outside a block is dropped;
-  #   * an EEx block still open at the end of input closes with
-  #     `close: :missing`.
+  # Recover at outer closing tags, EEx clause boundaries and end of input.
+  # Mark unfinished elements and blocks `:missing` and discard stray closing
+  # tags or EEx markers so checks can still use the tree.
 
   alias Soundcheck.Heex.Expr
   alias Soundcheck.Heex.Lexer
@@ -58,13 +48,8 @@ defmodule Soundcheck.Heex.Parser do
     }
   end
 
-  # ── Tree building ──
-  #
-  # The stack holds frames, innermost first:
-  #   {:root, children}
-  #   {:element, open_token, children}
-  #   {:block, block, children}   block: %{head, marker, start, clauses, clause}
-  # Children and clauses accumulate in reverse.
+  # The innermost frame comes first. Collect children and clauses in reverse
+  # until the frame closes.
 
   defp build(tokens, ctx) do
     {stack, errors} = Enum.reduce(tokens, {[{:root, []}], []}, &step(&1, &2, ctx))
@@ -266,8 +251,6 @@ defmodule Soundcheck.Heex.Parser do
     }
   end
 
-  # ── Attributes and expressions ──
-
   defp attribute({name, value, meta}, ctx) do
     %Node.Attr{
       name: name,
@@ -296,17 +279,13 @@ defmodule Soundcheck.Heex.Parser do
     {Expr.parse(source, body_position(ctx, start), ctx.map, ctx.file), source}
   end
 
-  # Parses `for x <- @xs do` and friends by appending the block's closing
-  # code: `end`, or `end)` when the head opens a call such as
-  # `Enum.map(@xs, fn x ->`. A block left open at the end of input gets a
-  # bare `end`.
+  # Complete the opening expression with the original closing code.
+  # `Enum.map(@xs, fn x ->` needs `end)`, while `for` needs only `end`.
   defp block_head_ast(ctx, source, code_start, closer),
     do: Expr.parse(source <> "\n" <> closer, body_position(ctx, code_start), ctx.map, ctx.file)
 
-  # A middle clause head (`{:ok, x} ->`, `@ready? ->`, `x when x > @max ->`)
-  # parses on its own once its arrow is gone; `else` and multi-argument
-  # heads keep the parse error, which readers skip. The block's head
-  # clause is the block head, parsed above.
+  # Remove the arrow to parse a clause pattern on its own. Readers skip
+  # heads such as `else` or multiple arguments that cannot stand alone.
   defp clause_head_ast(_ctx, %{code_start: nil}), do: nil
 
   defp clause_head_ast(ctx, %{source: source, code_start: code_start}) do
@@ -318,8 +297,6 @@ defmodule Soundcheck.Heex.Parser do
   defp kind(":" <> _), do: :slot
   defp kind(<<c, _::binary>>) when c in ?A..?Z, do: :remote_component
   defp kind(_name), do: :html
-
-  # ── Positions ──
 
   defp slice(ctx, %{start: start, stop: stop}), do: slice(ctx, start, stop)
   defp slice(ctx, start, stop), do: binary_part(ctx.src, start, stop - start)

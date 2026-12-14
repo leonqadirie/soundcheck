@@ -1,9 +1,7 @@
 defmodule Soundcheck.Heex.Reads do
   @moduledoc false
-  # Finds `@assign` reads in a parsed template: in body expressions,
-  # attribute expressions, EEx expressions, and EEx block and middle clause
-  # heads, in source order. Expressions that did not parse contribute
-  # nothing.
+  # Skip expressions that failed to parse, but include reads in EEx clause
+  # heads as well as the body.
 
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template

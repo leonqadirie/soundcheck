@@ -1,6 +1,5 @@
-# Modules whose findings the analyses cannot resolve, one per unverifiable
-# reason that needs a compiled module. `Soundcheck.UnverifiableReasonsTest`
-# reads this file as source and the compiled modules through their beams.
+# UnverifiableReasonsTest needs both the source and the compiled modules to
+# exercise these reasons.
 
 defmodule SoundcheckFixtures.UndebuggableHook do
   @moduledoc false

@@ -1,8 +1,7 @@
 defmodule Soundcheck.Output.Docs do
   @moduledoc false
-  # Where a check's documentation lives on hexdocs. The URL names the
-  # running soundcheck version, so it shows the check as this release
-  # ships it, also after a later release renames or removes the check.
+  # Link to the installed version on HexDocs. A later release may rename or
+  # remove the check.
 
   @root "https://hexdocs.pm/soundcheck"
 

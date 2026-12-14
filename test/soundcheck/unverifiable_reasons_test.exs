@@ -1,8 +1,6 @@
 defmodule Soundcheck.UnverifiableReasonsTest do
-  # One finding per unverifiable reason the check tests do not already
-  # produce, so every reason reaches `Soundcheck.Diagnostic.new/4`, which
-  # rejects reasons outside `t:Soundcheck.Diagnostic.reason/0`. The last
-  # test fails when a reason joins the type without a test.
+  # Exercise every reason through `Diagnostic.new/4`, which rejects unknown
+  # reasons. The final test catches additions to the type that lack a test.
   use Soundcheck.CheckCase
 
   alias Soundcheck.Check.Warning.PossiblyUnsetAssign
@@ -39,7 +37,7 @@ defmodule Soundcheck.UnverifiableReasonsTest do
   end
   '''
 
-  # Reasons whose own check tests already produce and assert them.
+  # The following check tests already assert these reasons.
   @covered_elsewhere [
     # unhandled_event_test.exs
     :dynamic_event,
@@ -73,7 +71,6 @@ defmodule Soundcheck.UnverifiableReasonsTest do
 
   defp reasons(diagnostics), do: for(%{resolution: {:unverifiable, r}} <- diagnostics, do: r)
 
-  # The reasons `check` reports inside the fixture module named `module`.
   defp reasons_for(check, sources, module) do
     graph = Graph.build(inputs(sources), js_paths: [])
     span = Graph.module(graph, module).span

@@ -1,29 +1,13 @@
 defmodule Soundcheck.Once do
   @moduledoc false
-  # Computes a value at most once per key per run, however many processes
-  # ask for it at the same time.
+  # Credo checks can request the same facts concurrently. Claim each missing
+  # key separately so unrelated work proceeds. The claimant computes in its
+  # own process, keeping large values out of the server and exceptions on
+  # the caller's stack.
   #
-  # Credo runs one task per check and, inside it, one task per file, so the
-  # first wave of a run asks for the same graph or rule result from many
-  # processes at once. `run/2` serves a stored result straight from
-  # `Soundcheck.Cache`. On a miss, it asks this GenServer for the key: the
-  # first caller gets the claim, computes the value in its own process, and
-  # stores it; later callers for the same key wait until the claim is
-  # released, then read the stored value. Computations for different keys
-  # run concurrently.
-  #
-  # The computation runs in the caller, so the server never holds the
-  # function or its result, and a failure raises where it happened, with
-  # its own stacktrace. A failed computation stores nothing: the callers
-  # that waited for it retry, one at a time, and so does the next call.
-  #
-  # `run_shared/2` does the same for large values that many processes read
-  # in full, such as the graph: it keeps the value in a persistent term
-  # (`Soundcheck.Cache.put_shared/2`), so later reads do not copy it.
-  #
-  # When the server or the cache table is not running (checks used without
-  # the plugin), `run/2` and `run_shared/2` compute in the calling process
-  # without storing anything.
+  # A failed computation stores nothing. Waiters compete to retry. Without
+  # the plugin's cache services, callers compute directly without storing
+  # results.
 
   use GenServer
 
@@ -88,8 +72,8 @@ defmodule Soundcheck.Once do
         compute(cache_key, fun)
 
       :released ->
-        # The claimant stored a value, or failed and stored none; in that
-        # case this caller asks for the claim itself.
+        # Retry the claim if the previous owner failed before storing a
+        # value.
         case Cache.get(cache_key, :miss) do
           {:ok, value} -> value
           :miss -> claim(cache_key, fun)
@@ -105,14 +89,8 @@ defmodule Soundcheck.Once do
     GenServer.cast(__MODULE__, {:release, cache_key})
   end
 
-  # ── GenServer callbacks ──
-  #
-  # State: %{claims: %{cache_key => %{ref, waiters}}, keys: %{ref => cache_key}}
-  #
-  # The server monitors each claimant, so a claimant that dies before it
-  # releases its key (a Credo task killed at its timeout) still frees the
-  # waiters. `keys` maps the monitor ref back to the key, so a `:DOWN`
-  # message finds the claim without scanning `claims`.
+  # Monitor claimants so a timed-out Credo task cannot strand its waiters.
+  # Index claims by monitor reference too, so `:DOWN` needs no scan.
 
   @impl true
   def init(_opts), do: {:ok, %{claims: %{}, keys: %{}}}

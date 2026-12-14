@@ -1,4 +1,3 @@
-# https://taskfile.dev
 version: "3"
 
 tasks:
@@ -21,14 +20,13 @@ tasks:
     dir: bench
     deps: [bench:gen]
     cmds:
-      # bench/mix.lock and SOUNDCHECK_PATH can change between runs, so every
-      # run fetches; the fetch is a no-op when nothing changed.
+      # Fetch each time because bench/mix.lock and SOUNDCHECK_PATH can
+      # change between runs.
       - mix deps.get
-      # soundcheck compiles against Credo, so the other deps compile first;
-      # on a fresh bench/deps the forced recompile below fails otherwise.
+      # Compile Credo before forcing a Soundcheck build on a fresh checkout.
       - mix deps.compile
-      # A forced recompile keeps a checkout or SOUNDCHECK_PATH switch from
-      # benchmarking stale soundcheck beams.
+      # Switching checkouts can leave stale BEAM files in the benchmark
+      # build.
       - mix deps.compile soundcheck --force
       - mix compile
       - mix bench {{.CLI_ARGS}}

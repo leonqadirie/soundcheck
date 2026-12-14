@@ -140,7 +140,6 @@ defmodule Soundcheck.Check.Design.UnusedEventHandler do
     |> Enum.take(1)
   end
 
-  # Literal event names every JavaScript push in the project sends.
   defp js_push_names(graph) do
     for facts <- graph.js,
         %{event: {:literal, event}} <- facts.pushes,

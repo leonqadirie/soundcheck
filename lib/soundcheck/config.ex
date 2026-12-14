@@ -1,15 +1,7 @@
 defmodule Soundcheck.Config do
   @moduledoc false
-  # Reads soundcheck's settings from a project's `.credo.exs`, so
-  # `mix soundcheck` runs checks with the same parameters as `mix credo`.
-  #
-  # Like Credo, it evaluates the file. From the selected config (`"default"`
-  # unless named otherwise) it takes:
-  #
-  #   * soundcheck checks listed under `checks:`, either as a list or under
-  #     `:enabled` and `:extra`: `{Check, params}` enables a check with those
-  #     params, `{Check, false}` disables it;
-  #   * the `Soundcheck` plugin's params, such as `js_paths`.
+  # Evaluate `.credo.exs` as Credo does. The standalone task needs the
+  # selected check overrides and the plugin's `paths` and `js_paths`.
 
   defstruct checks: %{}, plugin: []
 

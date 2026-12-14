@@ -1,8 +1,7 @@
 defmodule Soundcheck.HeexCase do
   @moduledoc false
-  # Helpers for HEEx parser tests: collecting nodes from a tree and reading
-  # the source text a span covers, so position tests can assert "this span
-  # covers exactly this text" instead of hard-coding coordinates.
+  # Assert on the source text a span covers so position tests need no
+  # hard-coded coordinates.
 
   alias Soundcheck.Heex.Node
   alias Soundcheck.Span

@@ -1,28 +1,11 @@
 defmodule Soundcheck.Suppression do
   @moduledoc false
-  # `soundcheck:disable-*` comments, which silence findings in Elixir, HEEx,
-  # and JavaScript files alike:
+  # Apply directives before converting diagnostics to Credo issues. This
+  # lets a comment in a template silence a finding that Credo shows in the
+  # owning Elixir file. Match either the primary or anchor location.
   #
-  #     # soundcheck:disable-next-line SC101 -- pushed by an external widget
-  #     <%!-- soundcheck:disable-line UndefinedHook -- registered by a CDN script --%>
-  #     // soundcheck:disable-file SC1xx
-  #
-  # The directive names one or more selectors, separated by commas or
-  # spaces, and may end with ` -- reason`. A selector is a rule id
-  # (`SC101`), a family wildcard (`SC1xx` matches `SC101` and `SC1002`), or a
-  # check's short name (`UnhandledEvent`).
-  #
-  # In `.ex` and `.exs` files a directive counts only in a `#` comment or
-  # inside a `~H` sigil, so examples in docs and string literals suppress
-  # nothing.
-  #
-  # `disable-next-line` covers the line after the comment, `disable-line`
-  # its own line, `disable-file` the whole file. A finding is suppressed when
-  # a directive covers its primary or its anchor location.
-  #
-  # soundcheck applies these before projecting findings onto Credo issues,
-  # so they work for `.heex` templates, which Credo's own `credo:disable-*`
-  # comments cannot reach.
+  # Selectors accept IDs, short check names and prefixes. For example,
+  # `SC1xx` matches both `SC101` and `SC1002`.
 
   alias Soundcheck.Columns
   alias Soundcheck.Diagnostic
@@ -32,8 +15,6 @@ defmodule Soundcheck.Suppression do
 
   defmodule Directive do
     @moduledoc false
-    # One `soundcheck:disable-*` comment. `column` and `length` locate the
-    # directive text on its line; `reason` is the text after `--`, if any.
     @enforce_keys [:scope, :line, :column, :length, :selectors, :reason]
     defstruct [:scope, :line, :column, :length, :selectors, :reason]
 
@@ -146,8 +127,8 @@ defmodule Soundcheck.Suppression do
     end
   end
 
-  # Elixir strings and docs may quote directives; only comments and `~H`
-  # bodies hold real ones. A file that does not parse keeps every line.
+  # Ignore examples in strings and docs by scanning only Elixir comment and
+  # `~H` lines. If parsing fails, scan every line.
   defp directive_lines(source, file) when is_binary(file) do
     if Path.extname(file) in [".ex", ".exs"], do: elixir_lines(source), else: :all
   end
@@ -165,7 +146,6 @@ defmodule Soundcheck.Suppression do
     end
   end
 
-  # A `~H` body spans its opening line through its closing delimiter.
   defp sigil_lines({:sigil_H, meta, [{:<<>>, _, [body]}, _modifiers]}) when is_binary(body) do
     first = meta[:line]
     Enum.to_list(first..(first + newlines(body) + 1))

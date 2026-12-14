@@ -1,10 +1,7 @@
 defmodule Soundcheck.Runner do
   @moduledoc false
-  # Runs soundcheck outside Credo, for `mix soundcheck`.
-  #
-  # It parses the project's Elixir sources, builds the graph, and runs the
-  # selected checks with their default parameters. Unverifiable findings are
-  # kept only in strict mode. Findings come back sorted by location.
+  # The Mix task owns configuration and exit codes. Return skipped files
+  # alongside findings so even an empty report can signal an incomplete run.
 
   alias Soundcheck.Baseline
   alias Soundcheck.Graph
@@ -14,9 +11,6 @@ defmodule Soundcheck.Runner do
 
   defmodule Result do
     @moduledoc false
-    # One run's findings, sorted by location, the graph's size, the
-    # source files that did not parse, and the template and JavaScript
-    # files that could not be read.
     @enforce_keys [:diagnostics, :graph, :unparsable, :unreadable]
     defstruct [:diagnostics, :graph, :unparsable, :unreadable]
 
@@ -94,7 +88,8 @@ defmodule Soundcheck.Runner do
           do: {:js_paths, dir}
   end
 
-  # Defaults, then the project's params, then `--strict` on top.
+  # A command-line `--strict` enables strict mode for every check. Its
+  # absence preserves each check's setting.
   defp check_params(check, overrides, strict?) do
     check.param_defaults()
     |> Keyword.merge(overrides)

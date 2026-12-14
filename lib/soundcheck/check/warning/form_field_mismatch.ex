@@ -76,8 +76,7 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
     end
   end
 
-  # The fields the forms named `name` send, when there is such a form and
-  # all of them are complete.
+  # A missing field matters only if we know every matching form's fields.
   defp known_fields(forms, name) do
     Enum.reduce(forms, :none, fn
       %{name: ^name, complete?: false}, _acc -> :error
@@ -86,8 +85,6 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
       _form, acc -> acc
     end)
   end
-
-  # ── Handler patterns ──
 
   # `{form_name, required_keys}` for each `%{"name" => %{"key" => _}}` in the
   # params pattern.
@@ -102,11 +99,6 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
 
   defp underscored?(key), do: String.starts_with?(key, "_")
 
-  # ── Forms in templates ──
-
-  # Every form in the module's templates that sends events to the module
-  # itself, with its resolved name, its fields, and whether those fields
-  # are all known.
   defp forms(graph, %{name: module, kind: kind} = entry) do
     names = form_names(entry)
 
@@ -134,8 +126,8 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
         do: event
   end
 
-  # The form element: `for={@key}`, where the module assigns `@key` a form
-  # or changeset whose name resolves. `as=` on the element overrides it.
+  # An explicit `as` overrides the name inferred from the form or changeset
+  # assign.
   defp form(element, names) do
     with {:expr, {:@, _, [{key, _, _}]}, _, _} <- attribute(element, "for"),
          {:ok, name} <- element_name(element, Map.get(names, key)) do
@@ -168,9 +160,8 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
     end)
   end
 
-  # Fields the form's children read as `form[:key]`, plus literal
-  # `name="form[key]"` attributes. A form passed whole anywhere could gain
-  # fields there: the fields are then incomplete.
+  # Count `form[:key]` and literal `name="form[key]"` fields. Passing the
+  # whole form to another component can hide additional fields.
   defp fields(element, form_ref, name) do
     {keys, complete?} =
       element.children
@@ -206,10 +197,7 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
   defp ref?({var, _, context}, {:var, var}) when is_atom(context), do: true
   defp ref?(_node, _form_ref), do: false
 
-  # ── Form names from writes ──
-
-  # The form name each assign key resolves to, when every write to it
-  # resolves to the same name.
+  # Trust the form name only when all writes agree.
   defp form_names(entry) do
     entry
     |> AssignUse.writes()
@@ -239,8 +227,8 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
     end
   end
 
-  # The resource name of the only schema struct literal in a changeset
-  # expression, as Phoenix names Ecto forms.
+  # Infer Phoenix's resource name only when one schema literal identifies
+  # the changeset.
   defp schema_name(data) do
     structs =
       for {:%, _, [{:__aliases__, _, segments}, _fields]} <- Macro.prewalker(data), do: segments

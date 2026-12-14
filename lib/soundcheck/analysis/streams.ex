@@ -1,11 +1,6 @@
 defmodule Soundcheck.Analysis.Streams do
   @moduledoc false
-  # LiveView streams in templates: where `@streams.name` is read, which
-  # elements loop over a stream, and which elements are stream containers
-  # (`phx-update="stream"`).
-  #
-  # `@streams.name` and `@streams[:name]` both count as reads of stream
-  # `name`.
+  # Treat `@streams.name` and `@streams[:name]` as reads of the same stream.
 
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template
@@ -13,8 +8,6 @@ defmodule Soundcheck.Analysis.Streams do
 
   defmodule Read do
     @moduledoc false
-    # One `@streams.name` or `@streams[:name]` read. The span starts at
-    # `@streams`; `ast` is the read expression.
     @enforce_keys [:name, :span, :ast]
     defstruct [:name, :span, :ast]
 
@@ -23,8 +16,6 @@ defmodule Soundcheck.Analysis.Streams do
 
   defmodule Loop do
     @moduledoc false
-    # An element whose `:for` loops over the stream `stream`, with the
-    # element that contains it (`nil` at the template root).
     @enforce_keys [:element, :parent, :stream]
     defstruct [:element, :parent, :stream]
 
@@ -77,8 +68,6 @@ defmodule Soundcheck.Analysis.Streams do
         do: read
   end
 
-  # ── Traversal ──
-
   defp with_parents(nodes, parent) when is_list(nodes),
     do: Enum.flat_map(nodes, &with_parents(&1, parent))
 
@@ -90,7 +79,6 @@ defmodule Soundcheck.Analysis.Streams do
 
   defp with_parents(_node, _parent), do: []
 
-  # Every expression AST in the tree, in reverse source order.
   defp expressions(nodes, acc) when is_list(nodes), do: Enum.reduce(nodes, acc, &expressions/2)
 
   defp expressions(%Node.Element{attrs: attrs, children: children}, acc) do
@@ -109,8 +97,6 @@ defmodule Soundcheck.Analysis.Streams do
     do: Enum.reduce(clauses, [ast | acc], &expressions(&1.children, &2))
 
   defp expressions(_node, acc), do: acc
-
-  # ── Stream reads ──
 
   @enumerating_modules [:Enum, :List, :Stream, :Map, :MapSet, :Keyword]
   @enumerating_locals [:length, :hd, :tl]
@@ -146,7 +132,6 @@ defmodule Soundcheck.Analysis.Streams do
 
   defp stream_name(_node), do: :error
 
-  # The read starts at `@streams`.
   defp span({{:., _, [Access, :get]}, _, [{:@, meta, _}, _name]}, name, file),
     do: Span.covering(file, meta, "@streams[:#{name}]")
 

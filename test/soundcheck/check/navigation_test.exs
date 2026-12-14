@@ -37,8 +37,8 @@ defmodule Soundcheck.Check.NavigationTest do
     end
 
     test "near miss: a patch to the route of the LiveView that runs the caller" do
-      # `ContactsPageLive` is routed at `/contacts`, names `ContactsPanelLive`
-      # and runs its callbacks, so LiveView accepts the patch.
+      # The router mounts `ContactsPageLive` at `/contacts`. It runs the
+      # panel's callbacks, so the panel can patch there.
       diagnostics = analyze(PatchToForeignLiveView, fixture())
 
       refute Enum.any?(diagnostics, &(&1.message =~ "ContactsPanelLive"))

@@ -3,9 +3,8 @@ defmodule Soundcheck.CheckTest do
 
   alias Soundcheck.Graph
 
-  # Reports each analysis to the process in its `notify` param. Its regex
-  # default reproduces the defaults that compare unequal across
-  # `param_defaults/0` calls on OTP 28+.
+  # Notify the test process on each analysis. On OTP 28+, repeated calls can
+  # return unequal regex defaults even when they match the same text.
   defmodule CountingCheck do
     use Soundcheck.Check,
       id: "SC9999",

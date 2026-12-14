@@ -83,9 +83,8 @@ jobs:
       - run: mix compile --warnings-as-errors
         env:
           MIX_ENV: prod
-      # The analyses read compiler output whose shape differs between Elixir
-      # versions, so the suite runs on the oldest supported one too. The
-      # forced recompile matches the `test` job.
+      # Compiler output varies by Elixir version. Test the oldest supported
+      # version against a fresh build too.
       - run: rm -rf _build/*/lib/soundcheck
       - run: mix test
 
@@ -114,7 +113,6 @@ jobs:
       # Force the plugin to recompile so the integration tests exercise the
       # current source rather than a stale cached build.
       - run: rm -rf _build/*/lib/soundcheck
-      # Fails under the coverage threshold `test_coverage` sets in mix.exs.
       - run: mix test --cover
 
   lint:
@@ -148,6 +146,4 @@ jobs:
           restore-keys: |
             plts-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
       - run: mix lint
-      # Fails when the package would not build, before a release tries to
-      # publish it.
       - run: mix hex.build

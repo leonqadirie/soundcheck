@@ -90,11 +90,9 @@ defmodule Soundcheck.Check.Warning.PossiblyUnsetAssign do
              MapSet.member?(guaranteed.connected, key))
   end
 
-  # Per context, the keys guaranteed before the first render: what mount/3
-  # sets on every path that renders, plus what handle_params/3, on_mount
-  # hooks, or the team's conventions may set. A context whose every mount
-  # path navigates away never renders. Keys render/1 sets before a template
-  # count per template.
+  # Require mount writes on every rendering path. Allow hooks,
+  # `handle_params/3` and project conventions to supply other keys. Count
+  # writes in `render/1` separately for each template.
   defp guaranteed(entry, route_hooks, assumed) do
     mount = Map.get(entry.functions, {:mount, 3}, [])
     disconnected = Assigns.mount(mount, false)

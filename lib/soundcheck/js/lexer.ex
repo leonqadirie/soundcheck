@@ -1,24 +1,12 @@
 defmodule Soundcheck.JS.Lexer do
   @moduledoc false
-  # Splits JavaScript or TypeScript source into the tokens the hook
-  # extractor needs.
+  # Keep byte offsets with an exclusive stop. Decode string escapes, but
+  # treat template substitutions as dynamic. TypeScript annotations pass
+  # through as ordinary tokens.
   #
-  # Tokens are `{type, value, start, stop}` with byte offsets (`stop`
-  # exclusive):
-  #
-  #   * `:ident` - identifiers and keywords, value the name
-  #   * `:string` - quoted strings, value the content with escapes resolved
-  #   * `:template` - template literals; value the content when the literal
-  #     has no `${}` substitution, `:dynamic` otherwise
-  #   * `:punct` - punctuation and operators, value the operator text
-  #   * `:number`, `:regex` - value `nil`
-  #
-  # Comments and whitespace produce no tokens. A `/` starts a regex literal
-  # unless the previous token ends an expression (an identifier other than an
-  # operator keyword, a literal, or a closing bracket), the usual heuristic.
-  # TypeScript type annotations pass through as ordinary tokens. The lexer
-  # never raises: an unterminated string, template, comment, or regex ends at
-  # the end of input.
+  # A slash starts a regex unless the previous token can end an expression.
+  # Scan unfinished literals and comments to end of input so partial files
+  # still produce tokens.
 
   @type offset :: non_neg_integer()
 
@@ -27,8 +15,7 @@ defmodule Soundcheck.JS.Lexer do
           | {:template, String.t() | :dynamic, offset(), offset()}
           | {:number | :regex, nil, offset(), offset()}
 
-  # Multi-character operators. A longer operator comes before any operator
-  # that is its prefix.
+  # Match longer operators before their prefixes.
   @puncts ~w(... => === !== == != <= >= && || ?? ?. ++ --)
 
   # Keywords after which `/` starts a regex rather than dividing.
@@ -90,8 +77,6 @@ defmodule Soundcheck.JS.Lexer do
     scan(rest, i + byte_size(digits), token, [token | acc])
   end
 
-  # One clause per multi-character operator, in `@puncts` order, so a longer
-  # operator matches before its prefix.
   for op <- @puncts do
     defp scan(unquote(op) <> rest, i, _prev, acc), do: punct(unquote(op), rest, i, acc)
   end
@@ -111,8 +96,8 @@ defmodule Soundcheck.JS.Lexer do
   defp regex_allowed?({:punct, op, _, _}), do: op not in [")", "]", "}"]
   defp regex_allowed?(_literal), do: false
 
-  # Returns the string content (escapes resolved) and the number of bytes
-  # consumed after the opening quote, including the closing quote.
+  # Count both the escape bytes and closing quote even though the decoded
+  # string omits them.
   defp string(source, quote), do: string(source, quote, "", 0)
 
   defp string("", _quote, acc, n), do: {acc, n}
@@ -126,8 +111,8 @@ defmodule Soundcheck.JS.Lexer do
   defp string(<<c, rest::binary>>, quote, acc, n),
     do: string(rest, quote, <<acc::binary, c>>, n + 1)
 
-  # Template literal: returns `{content | :dynamic, bytes consumed}`.
-  # `${ ... }` substitutions may nest braces, strings, and templates.
+  # Substitutions make the value dynamic. Still scan nested strings, braces
+  # and templates to find the real closing backtick.
   defp template("", acc, dynamic?, n), do: {template_value(acc, dynamic?), n}
   defp template("`" <> _, acc, dynamic?, n), do: {template_value(acc, dynamic?), n + 1}
 
@@ -163,7 +148,7 @@ defmodule Soundcheck.JS.Lexer do
 
   defp substitution(<<_, rest::binary>>, depth, n), do: substitution(rest, depth, n + 1)
 
-  # Regex literal body and flags; `/` inside a character class does not end it.
+  # A slash inside a character class cannot close a regex.
   defp regex("", _class?, n), do: n
   defp regex(<<?\n, _::binary>>, _class?, n), do: n
   defp regex(<<?\\, _c, rest::binary>>, class?, n), do: regex(rest, class?, n + 2)
@@ -187,12 +172,10 @@ defmodule Soundcheck.JS.Lexer do
 
   defp split_at(binary, n), do: {binary_part(binary, 0, n), skip_bytes(binary, n)}
 
-  # The number of leading bytes that continue an identifier.
   defp ident_length(<<c, rest::binary>>, n) when is_ident_char(c), do: ident_length(rest, n + 1)
   defp ident_length(_rest, n), do: n
 
-  # A numeric literal: digits, a decimal point, and the letters of a radix
-  # prefix, an exponent, or a BigInt suffix.
+  # Keep radix prefixes, exponents and BigInt suffixes with the number.
   defp number_length(<<?., rest::binary>>, n), do: number_length(rest, n + 1)
 
   defp number_length(<<c, rest::binary>>, n) when is_ident_char(c), do: number_length(rest, n + 1)

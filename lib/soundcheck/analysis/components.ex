@@ -1,32 +1,13 @@
 defmodule Soundcheck.Analysis.Components do
   @moduledoc false
-  # Resolves component call sites in templates to the function components or
-  # LiveComponents they render, and indexes which templates call each one.
+  # Macro expansion exposes imports from `use MyAppWeb, :live_view` as
+  # captures in `TagEngine.component(&Mod.fun/1, ...)`. Match local tags by
+  # unique function name and remote tags by expanded alias, without creating
+  # atoms. For `<.live_component>` the `module` attr names the component.
   #
-  # Function component calls resolve through the caller's compiled module:
-  # its expanded AST renders every function component as
-  # `Phoenix.LiveView.TagEngine.component(&Mod.fun/1, ...)`, which names the
-  # module even when an import arrives through `use MyAppWeb, :live_view` and
-  # is invisible in source. A local call (`<.button>`) resolves to the single
-  # captured function of that name; a remote call (`<Core.button>`) to the
-  # captured function whose module matches the alias-expanded name.
-  # `<.live_component module={Mod}>` resolves through the `module` attribute.
-  # Resolution compares names as strings and creates no atoms.
-  #
-  # A function can also render another by handing it its assigns whole:
-  # `defdelegate render(assigns), to: MyLive.Render`, or
-  # `def render(assigns), do: render_page(assigns)`. Both compile to a call
-  # whose only argument is the function's own assigns parameter, which
-  # `render_index/1` records as a delegation and `render_templates/3`
-  # follows.
-  #
-  # `render_index/1` returns the index in its stored form, where a call
-  # site is a `t:site_ref/0`: it gives the positions of the calling
-  # template and the element instead of holding them. A stored link crosses
-  # a process boundary or enters a persistent term, and both copy every
-  # graph term a link holds, once per reference. `resolve_index/2` swaps
-  # the references for the graph's own template and element, which costs
-  # no copy.
+  # A render function can also pass its assigns straight to another
+  # function. Follow those calls like `defdelegate`, even when the caller
+  # has no template of its own.
 
   alias Soundcheck.Beam.DebugInfo
   alias Soundcheck.Elixir.ModuleIndex
@@ -74,11 +55,8 @@ defmodule Soundcheck.Analysis.Components do
   """
   @spec render_index(Graph.t()) :: Index.stored()
   def render_index(%Graph{} = graph) do
-    # Each task gets a module name and reads that module's delegations. The
-    # caller keeps the delegations whose target is a project module. A task
-    # that took the entry, or filtered against the graph, would copy the
-    # entry or the graph into its process. Each name is read once: a name
-    # that two entries share would record its delegations twice.
+    # Send each task a unique module name. Filtering targets in the caller
+    # avoids copying the graph into every task.
     names = for %{name: name} <- graph.modules, name != nil, uniq: true, do: name
 
     delegators =
@@ -119,10 +97,8 @@ defmodule Soundcheck.Analysis.Components do
     |> Enum.map(fn {:ok, result} -> result end)
   end
 
-  # `{fun, {target_module, target_fun}}` for each arity-1 function of
-  # `module` that calls a project function with its own parameter as the
-  # only argument. `all_delegates/1` memoizes the calls to any module:
-  # every rule asks for the same edges.
+  # Cache all delegations before filtering to project targets so checks can
+  # share the same walk.
   defp delegates(module, graph), do: module |> all_delegates() |> project_delegates(graph)
 
   defp all_delegates(module),
@@ -191,8 +167,6 @@ defmodule Soundcheck.Analysis.Components do
   def call_sites(%Graph{} = graph) do
     modules = Map.new(graph.modules, &{&1.name, &1})
 
-    # Reading captures decodes the owner's expanded AST, so owners read in
-    # parallel.
     captures =
       for(%Template{owner: {owner, _fun}} <- graph.templates, uniq: true, do: owner)
       |> parallel_map(&{&1, captures(&1)})
@@ -232,8 +206,6 @@ defmodule Soundcheck.Analysis.Components do
   """
   @spec resolve_index(Index.stored(), Graph.t()) :: Index.t()
   def resolve_index(%Index{sites: refs} = index, %Graph{} = graph) do
-    # Each calling template's component elements, walked once however many
-    # call sites the template holds.
     callers =
       for({_callee, sites} <- refs, {module, fun, nth, _position} <- sites, uniq: true) do
         {module, fun, nth}
@@ -304,9 +276,6 @@ defmodule Soundcheck.Analysis.Components do
     end
   end
 
-  # Function components the compiled module renders, by function name.
-  # Memoized: every template of a module and every rule that resolves call
-  # sites asks for the same module's captures.
   defp captures(module),
     do: Once.run({__MODULE__, :captures, module}, fn -> read_captures(module) end)
 

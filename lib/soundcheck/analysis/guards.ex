@@ -1,20 +1,9 @@
 defmodule Soundcheck.Analysis.Guards do
   @moduledoc false
-  # The `:if` guards around a template location, and whether a component
-  # call site rules them out.
-  #
-  # A guard is `{key, :truthy | :falsy}`: an `:if` on an enclosing element
-  # reads a bare `@key`, its negation (`!@key`, `not @key`), or a conjunction
-  # of those (`&&`, `and`). Other `:if` expressions yield no guard.
-  #
-  # A call site rules a guard out when it passes `key` as a literal of the
-  # opposite truthiness (`filtering_enabled?={false}`), or omits it and the
-  # function component declares a literal default of the opposite
-  # truthiness. A call site that spreads attributes (`{@rest}`) before
-  # passing `key`, or without passing it, rules out nothing.
-  #
-  # `conditions/2` lists every condition around a location, guards or not,
-  # and `holds?/3` tells whether a call site proves all of them.
+  # A literal attr or its default can rule out an enclosing `:if`, such as
+  # `:if={@enabled}` with `enabled={false}`. Recognize bare assigns,
+  # negations and conjunctions. Proving the element renders requires every
+  # enclosing condition to hold.
 
   alias Soundcheck.Analysis.Components
   alias Soundcheck.Beam.Introspect

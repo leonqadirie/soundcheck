@@ -1,8 +1,7 @@
 defmodule Soundcheck.Checks do
   @moduledoc false
-  # Every soundcheck check. The Credo plugin's default config, `mix
-  # soundcheck`, and the README's check table all read this list and each
-  # check's `default?/0`, so they cannot drift apart.
+  # The plugin, standalone task and README generator share this registry.
+  # `mix lint` checks the table against it.
 
   @checks [
     Soundcheck.Check.Consistency.Configuration,

@@ -1,22 +1,12 @@
 defmodule Soundcheck.Heex.OffsetMap do
   @moduledoc false
-  # Maps positions in a template body to positions in the file that holds it.
+  # File templates already use file coordinates. For heredocs, restore the
+  # indentation Elixir stripped from each line and start below the opening
+  # delimiter. For other sigils, shift only the first line past `~H` and the
+  # delimiter.
   #
-  # Body positions are `{line, column}` within the template source string,
-  # both 1-based, columns in codepoints. A `.heex` file maps to itself. A
-  # `~H` sigil's body is offset from the file, and for heredocs Elixir has
-  # stripped the closing delimiter's indentation from every line:
-  #
-  #   * heredoc (`\"\"\"`, `'''`): body line 1 is the line after the
-  #     sigil's opening line; every column shifts by `indentation`.
-  #   * single-line delimiter: body line 1 starts on the sigil's line at
-  #     the column after `~H` and the delimiter; later lines start at
-  #     column 1.
-  #
-  # Uppercase sigils keep backslashes verbatim, except a backslash before
-  # the closing delimiter, which Elixir removes (deprecated since Elixir
-  # 1.20). Each removed backslash shifts the rest of its line by one column;
-  # `escapes` records them as body positions.
+  # Elixir also removes the backslash before an escaped closing delimiter.
+  # Each escape shifts later columns on that line by one codepoint.
 
   defstruct line_base: 1, first_line_shift: 0, col_shift: 0, escapes: %{}
 
@@ -122,17 +112,15 @@ defmodule Soundcheck.Heex.OffsetMap do
     end
   end
 
-  # The body position of a position within an expression that starts at
-  # `start`: only the expression's first line shares a line with what
-  # precedes it, so only that line's columns shift.
+  # Only the first expression line shares a prefix with the surrounding
+  # template.
   defp in_body({1, column}, {start_line, start_column}),
     do: {start_line, column + start_column - 1}
 
   defp in_body({line, column}, {start_line, _start_column}), do: {start_line + line - 1, column}
 
-  # Walks the raw source from the body's first codepoint to the closing
-  # delimiter and records, per body line, the body column of each
-  # delimiter that a removed backslash preceded.
+  # Scan the original source because the parsed body no longer contains the
+  # backslashes that escaped delimiters.
   defp escapes(file_source, line, content_column, closing) do
     file_source
     |> String.split("\n")

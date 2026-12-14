@@ -1,16 +1,8 @@
 defmodule Soundcheck.Analysis.ComponentAssigns do
   @moduledoc false
-  # Which keys a function component's body assigns before rendering.
-  #
-  # `assign/2,3`, `assign_new/3`, `update/3`, and `Map.put/3` with literal
-  # keys add those keys. A source whose keys are unknown makes the result
-  # `:open`: `assign(assigns, some_map)`, `Map.merge/2`, or rebinding
-  # `assigns` through any other function (`assigns = normalize(assigns)`),
-  # which could add any key.
-  #
-  # A clause whose head matches a key (`def button(%{href: _} = assigns)`)
-  # runs only for callers that pass it: `head_keys/2` lists those keys for
-  # the clause that holds a template.
+  # A literal write adds a known key. Merging an unknown map or passing
+  # `assigns` through a helper could add any key, so the check cannot prove
+  # that a read lacks a value.
 
   alias Soundcheck.Analysis.Assigns
   alias Soundcheck.Elixir.ModuleIndex.Clause
@@ -83,8 +75,6 @@ defmodule Soundcheck.Analysis.ComponentAssigns do
     end)
   end
 
-  # `assigns = <expression>` rebinding through anything but assigning calls
-  # can add any key.
   defp node_keys({:=, _, [{:assigns, _, context}, right]}) when is_atom(context),
     do: if(!assigning?(right), do: :open)
 

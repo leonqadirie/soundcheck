@@ -37,8 +37,8 @@ defmodule Mix.Tasks.Lint.Reach do
   end
 
   defp run_smells do
-    # `oneline` prints every finding but omits Reach's section banner, so
-    # emit one here to stay consistent with the --arch/--dead-code output.
+    # Reach omits the section banner in `oneline` mode. Match the other lint
+    # sections.
     Mix.shell().info("\nCross-Function Smell Detection")
     run_check(["--smells", "--format", "oneline"])
   end

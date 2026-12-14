@@ -38,9 +38,9 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
 
-      # release-please leaves the release PR untouched when a push to main does
-      # not change the changelog (`chore:`, `ci:`, ...), so its branch falls
-      # behind main. The steps below rebase the branch on every push to main.
+      # release-please skips pushes that leave the changelog unchanged.
+      # Rebase the release branch even on those pushes so it keeps up with
+      # main.
       - name: Find open release PR
         id: release-pr
         if: steps.release.outputs.release_created != 'true'
@@ -86,14 +86,10 @@ jobs:
           fi
           git push --force-with-lease origin "HEAD:${RELEASE_BRANCH}"
 
-  # Publishes the package and its docs to Hex when merging the release PR
-  # made release-please tag a release. The job builds from that tag.
-  #
-  # No Hex API key is stored: with `id-token: write` and no `HEX_API_KEY`,
-  # `mix hex.publish` exchanges the job's OIDC token for a short-lived token
-  # that can only publish this package. The package's workload identity on
-  # hex.pm must name this repository, this workflow file, and the `hex`
-  # environment; hex.pm requires an environment for a public repository.
+  # Publish from the release tag. Hex trades the job's OIDC token for a
+  # short-lived token scoped to this package. Configure the workload
+  # identity on hex.pm with this repo, workflow and `hex` environment. Hex
+  # requires an environment for public repos.
   publish:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
@@ -112,6 +108,5 @@ jobs:
           otp-version: "29"
           elixir-version: "1.20"
       - run: mix deps.get
-      # ex_doc is a `:dev` dependency, so the default environment builds
-      # the docs that `hex.publish` uploads with the package.
+      # Use the dev environment so `hex.publish` can load ExDoc.
       - run: mix hex.publish --yes

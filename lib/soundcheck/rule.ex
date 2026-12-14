@@ -1,15 +1,7 @@
 defmodule Soundcheck.Rule do
   @moduledoc false
-  # The analysis side of a soundcheck check.
-  #
-  # Each check module implements this behaviour alongside `Credo.Check`,
-  # through `use Soundcheck.Check`. The rule id (`"SC203"`) is the Credo
-  # check `:id`. `analyze/2` runs once per run over the whole project; the
-  # Credo adapter files each diagnostic under its anchor file, and
-  # `mix soundcheck` renders them directly.
-  #
-  # Both run a check through `run/3` and filter its findings through
-  # `drop_silenced/3`, so Credo and `mix soundcheck` report the same ones.
+  # Keep analysis and suppression common to both entry points. Credo needs
+  # one issue per finding, while standalone reports can show every span.
 
   alias Soundcheck.Baseline
   alias Soundcheck.Diagnostic

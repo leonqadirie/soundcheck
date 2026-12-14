@@ -47,7 +47,6 @@ defmodule Soundcheck do
   alias Soundcheck.Cache
   alias Soundcheck.Credo.BuildGraphTask
 
-  # Generated from Soundcheck.Checks, which `mix soundcheck` reads as well.
   @config_file Soundcheck.Checks.credo_config()
 
   @doc """
@@ -68,7 +67,6 @@ defmodule Soundcheck do
     |> append_task(:halt_execution, Soundcheck.Credo.ClearCacheTask)
   end
 
-  # The task reads this plugin's params; passing the plugin module as a task
-  # option keeps the task from referencing this module back.
+  # Pass the plugin as an option to avoid a dependency cycle.
   defp build_graph_task, do: {BuildGraphTask, plugin: __MODULE__}
 end

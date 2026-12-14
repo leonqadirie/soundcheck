@@ -1,5 +1,5 @@
 Credo.Application.start(nil, nil)
-# Tests that remove the cache table must not print the missing-plugin
-# hint; the cache tests reset this flag to observe the hint.
+# Silence the missing-plugin hint when tests remove the cache table. Cache
+# tests reset the flag to observe it.
 Soundcheck.CacheHint.silence()
 ExUnit.start()

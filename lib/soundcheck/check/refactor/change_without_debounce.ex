@@ -71,8 +71,8 @@ defmodule Soundcheck.Check.Refactor.ChangeWithoutDebounce do
   defp text_input?(%Node.Element{tag: ".input"} = input, types), do: type(input, "text") in types
   defp text_input?(_element, _types), do: false
 
-  # A literal type, or `fallback` when none is set; a dynamic type is never
-  # text-like.
+  # Skip dynamic input types because we cannot tell whether they accept
+  # text.
   defp type(%Node.Element{attrs: attrs}, fallback) do
     case Enum.find(attrs, &(&1.name == "type")) do
       nil -> fallback

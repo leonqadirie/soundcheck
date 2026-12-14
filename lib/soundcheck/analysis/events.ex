@@ -1,29 +1,10 @@
 defmodule Soundcheck.Analysis.Events do
   @moduledoc false
-  # Event emitters in templates and the modules that receive them.
-  #
-  # An emitter is a `phx-*` event attribute (`phx-click`, `phx-submit`, ...)
-  # or a `JS.push/1,2,3` call inside one. Its event is a literal string or
-  # `:dynamic`; its target is `:none`, `:myself`, `{:assign, key}` for any
-  # other `@key`, a `{:selector, s}`, or `:dynamic`, from the element's
-  # `phx-target` or the push's `:target` option.
-  #
-  # Inside a function component, `@myself` and `@key` name the component's
-  # own attr. Its call sites decide the target: `myself={@myself}` from a
-  # LiveComponent's render targets that LiveComponent, and
-  # `target={@target}` from another function component forwards again.
-  #
-  # Receivers follow LiveView's rules along every render path from the
-  # emitter's template up to a root:
-  #
-  #   * no target: the LiveView whose render contains the element. An event
-  #     inside a LiveComponent still goes to the parent LiveView, and an event
-  #     inside a function component goes to every LiveView that renders it.
-  #   * `@myself`: the LiveComponent whose own render contains the element.
-  #
-  # Anything else is unverifiable, with a reason: a selector target, a
-  # dynamic event or target, a template with no known render path, or an
-  # owner module that cannot be loaded.
+  # An untargeted event goes to the LiveView on each render path, even
+  # inside a LiveComponent. `@myself` targets the LiveComponent in its own
+  # render. In a function component, the caller supplies `@myself` like any
+  # other attr, so follow forwarded targets and event names back to each
+  # call site.
 
   alias Soundcheck.Analysis.Components
   alias Soundcheck.Analysis.Guards
@@ -44,7 +25,6 @@ defmodule Soundcheck.Analysis.Events do
   @type target ::
           :none | :myself | {:assign, atom()} | :self_el | {:selector, String.t()} | :dynamic
 
-  # How many function components deep `phx-target={@myself}` is followed.
   @target_depth 4
 
   defmodule Emitter do
@@ -227,8 +207,6 @@ defmodule Soundcheck.Analysis.Events do
 
   defp forwarded_value(_caller, nil, _via, _call_sites, _depth), do: []
 
-  # ── Emitters ──
-
   @doc """
   Returns the event emitters of one element, in attribute order, given
   the push-free JS helpers from `js_helpers/1`.
@@ -297,16 +275,14 @@ defmodule Soundcheck.Analysis.Events do
   defp expr_target(selector) when is_binary(selector), do: {:selector, selector}
   defp expr_target(_ast), do: :dynamic
 
-  # `JS.push("event")`, `JS.push(js, "event")`, and `|> JS.push("event")`,
-  # with an optional `target:` option. A push whose event is not a literal
-  # string is dynamic.
+  # `JS.push` accepts a leading command chain, including through a pipe, and
+  # trailing options. Neither argument names the event.
   defp js_pushes(ast, file) do
     for {{:., _, [{:__aliases__, meta, alias}, :push]}, _meta, args} <- Macro.prewalker(ast),
         alias in [[:JS], [:Phoenix, :LiveView, :JS]],
         do: push(args, meta, Enum.join(alias ++ [:push], "."), file)
   end
 
-  # True when `ast` calls a `JS` command or a push-free JS helper.
   defp js_command?(ast, helpers) do
     ast
     |> Macro.prewalker()
@@ -323,7 +299,6 @@ defmodule Soundcheck.Analysis.Events do
     end)
   end
 
-  # The span covers the qualified call name, from the alias's position.
   defp push(args, meta, call, file) do
     {event, opts} =
       case args do
@@ -355,12 +330,8 @@ defmodule Soundcheck.Analysis.Events do
   defp push_value(opts) when is_list(opts), do: Keyword.get(opts, :value)
   defp push_value(_opts), do: nil
 
-  # ── Receivers ──
-
-  # The LiveComponents that receive `phx-target={@key}` from `template`. In
-  # a LiveView or LiveComponent render, only `@myself` resolves; in a
-  # function component, `@key` is an attr its call sites set, or the
-  # caller's own assign when a function hands it its assigns whole.
+  # Only `@myself` identifies a component in a socket render. In a function
+  # component, trace the attr back to the caller.
   defp target_component(%Template{owner: {_module, _fun} = owner}, key, index, depth),
     do: target_owner(owner, key, index, depth, MapSet.new())
 
@@ -491,19 +462,16 @@ defmodule Soundcheck.Analysis.Events do
     end
   end
 
-  # The views that render `span` in `template`, hopping from each component
-  # to the call sites and delegations that can render it. Maps each view to
-  # whether every path to it crosses a condition nothing on the path proves
-  # (`guarded?`).
+  # Trace render paths back to each view. Mark a view guarded only if every
+  # path crosses a condition we cannot prove.
   defp root_reach(%Template{owner: nil}, _span, _index, _seen, _guarded?),
     do: {:unverifiable, :no_render_path}
 
   defp root_reach(%Template{owner: owner} = template, span, index, seen, guarded?),
     do: owner_reach(owner, {template, span}, index, seen, guarded?)
 
-  # `location` is the template position inside `owner` that must render, or
-  # `nil` for a hop that enters `owner` whole (a delegation, or a
-  # LiveComponent's parents).
+  # A nil location means we entered the whole function through delegation or
+  # a LiveComponent's parent.
   defp owner_reach({module, fun} = owner, location, index, seen, guarded?) do
     if MapSet.member?(seen, owner) do
       {:ok, %{}}
@@ -539,11 +507,8 @@ defmodule Soundcheck.Analysis.Events do
          do: {:ok, reach |> Map.keys() |> Enum.sort()}
   end
 
-  # A callee whose every call site rules out the guards around `location`,
-  # and that no function delegates to, renders nowhere, so nothing receives
-  # from it. A hop that does not prove every condition around `location`
-  # makes the rest of its path guarded; a delegation passes no attrs, so it
-  # proves none.
+  # If all callers rule out the element and nobody delegates here, the event
+  # never fires. Delegation supplies no explicit attrs to prove a guard.
   defp via_sites(callee, location, index, seen, guarded?) do
     guards = if location, do: Guards.at(elem(location, 0).root, elem(location, 1)), else: []
     conditions = conditions(location)

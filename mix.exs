@@ -9,9 +9,8 @@ defmodule Soundcheck.MixProject do
       app: :soundcheck,
       version: @version,
       description: @description,
-      # soundcheck runs inside the host project's VM, so this floor stays as
-      # low as the code allows: 1.18 added the `JSON` module that the JSON
-      # and SARIF renderers encode with.
+      # Elixir 1.18 introduced the JSON module that both report encoders
+      # need.
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
@@ -52,10 +51,9 @@ defmodule Soundcheck.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
-  # The lint tools are `:dev` only: several need a newer Elixir than
-  # soundcheck's floor, and the test suite has to compile on the floor.
-  # Quokka stays in `:test` because the installer tests format code with
-  # the plugins `.formatter.exs` names.
+  # Keep newer lint tools out of the test environment so tests run on the
+  # oldest supported Elixir. Installer tests still need Quokka because they
+  # format code with this project's plugins.
   defp deps do
     [
       {:boxart, "~> 0.3", only: :dev, runtime: false},
@@ -74,10 +72,8 @@ defmodule Soundcheck.MixProject do
     ]
   end
 
-  # Coverage counts soundcheck's own modules: the compiled fixtures and the
-  # test case templates under test/support are test inputs. The threshold
-  # sits a little under the measured total, so a change that leaves new
-  # code untested fails `mix test --cover`.
+  # Exclude compiled fixtures and test helpers from coverage. They supply
+  # inputs rather than package code.
   defp test_coverage do
     [
       ignore_modules: [
@@ -90,10 +86,8 @@ defmodule Soundcheck.MixProject do
     ]
   end
 
-  # PLTs live in priv/plts so CI can cache them. Mix and EEx are added because
-  # the Mix tasks and the HEEx front end call them; Credo, Igniter, and
-  # Sourceror are runtime: false dependencies, and Reach backs the dev-only
-  # lint task, so none of them is in the app's own PLT.
+  # Cache PLTs under priv/plts. Include tools and optional dependencies that
+  # Mix omits from the application's runtime dependency list.
   defp dialyzer do
     [
       plt_local_path: "priv/plts",
@@ -122,9 +116,8 @@ defmodule Soundcheck.MixProject do
     ]
   end
 
-  # Internal modules hide themselves with `@moduledoc false`. The dev-only
-  # `mix lint.*` tasks under `dev/` keep a moduledoc for `mix help`, so the
-  # filter leaves them out of hexdocs.
+  # Keep the dev tasks' module docs for `mix help` but omit those tasks from
+  # HexDocs.
   defp public_module?(module, _metadata),
     do: not match?(["Mix", "Tasks", "Lint" | _], Module.split(module))
 end

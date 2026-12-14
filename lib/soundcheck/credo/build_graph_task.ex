@@ -1,21 +1,9 @@
 defmodule Soundcheck.Credo.BuildGraphTask do
   @moduledoc false
-  # Credo pipeline task prepended to the `:run_analysis` group of the
-  # `suggest` and `diff` commands by `Soundcheck.init/1`. It builds the run's
-  # graph from the source files Credo already parsed, before any check runs,
-  # so checks never race to build it. Checks still build the graph lazily
-  # when this task did not run. The task records a graph summary in the
-  # exec assign "soundcheck.graph".
-  #
-  # Credo's default config also parses a project's tests. The graph leaves
-  # out the files under the plugin's `graph_excluded_paths` param (default:
-  # test directories), so it holds the application sources `mix soundcheck`
-  # reads by default. A LiveView in `test/support` that renders a component
-  # would otherwise receive that component's events.
-  #
-  # The param differs from a check's `excluded_paths`: a file left out of
-  # the graph gets no findings and influences none, while a file a check
-  # excludes stays in the graph and only goes unreported by that check.
+  # Build from Credo's parsed files before concurrent checks start. Exclude
+  # tests by default: a view in `test/support` could otherwise count as a
+  # receiver for a shared component's events. A check's `excluded_paths`
+  # only hides reports and cannot prevent that.
 
   use Credo.Execution.Task
 

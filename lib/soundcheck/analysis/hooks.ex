@@ -1,24 +1,11 @@
 defmodule Soundcheck.Analysis.Hooks do
   @moduledoc false
-  # The project's JavaScript hooks: what `LiveSocket` registers, what
-  # templates reference with `phx-hook`, and where each hook is defined.
+  # Start at `new LiveSocket(...)` and follow relative imports one level.
+  # Include local assignments like `Hooks.Chart = ...` on imported objects.
+  # Unknown exports leave the registry open.
   #
-  # The registry starts from every `new LiveSocket(...)` and follows the
-  # forms `Soundcheck.JS.Extractor` resolves within a file, plus imports:
-  #
-  #   * `import {hooks} from "phoenix-colocated/<app>"` registers every
-  #     colocated hook (`<script :type={ColocatedHook} name=".Name">`) under
-  #     LiveView's name `"#{inspect(module)}.Name"`;
-  #   * a relative import (`import Hooks from "./hooks"`) resolves to that
-  #     file's export, one level deep, plus local member assignments
-  #     (`Hooks.Chart = ...`) on the imported binding;
-  #   * a relative namespace import (`import * as hooks from "./hooks"`)
-  #     registers every named export of that file;
-  #   * anything else keeps the registry open, with the reason.
-  #
-  # `phx-hook=".Name"` in a template owned by `module` refers to the
-  # colocated hook `"#{inspect(module)}.Name"`, the rewrite LiveView applies
-  # at compile time.
+  # The `phoenix-colocated/<app>` import registers colocated hooks. Qualify
+  # `.Chart` with the template owner's module, just as LiveView does.
 
   alias Soundcheck.Graph
   alias Soundcheck.Heex.KeywordAttrs
@@ -37,10 +24,8 @@ defmodule Soundcheck.Analysis.Hooks do
 
   defmodule Registry do
     @moduledoc false
-    # The hooks the project registers with `LiveSocket`, by name. `socket?`
-    # is `false` when no JavaScript file constructs a `LiveSocket`; `open`
-    # lists the reasons the names may be incomplete. `files` maps each
-    # JavaScript file's expanded path to its facts, for following imports.
+    # Distinguish a missing `LiveSocket` from a socket with no hooks. `open`
+    # explains which registrations we could not resolve.
     @enforce_keys [:socket?]
     defstruct [:socket?, names: %{}, open: [], files: %{}]
 
@@ -168,8 +153,6 @@ defmodule Soundcheck.Analysis.Hooks do
   defp qualify("." <> rest, %Template{owner: {module, _fun}}), do: "#{inspect(module)}.#{rest}"
   defp qualify(name, _template), do: name
 
-  # ── Registry resolution ──
-
   defp add_names(acc, facts, names) do
     definitions = Map.new(names, fn {name, ref} -> {name, {:socket, facts, ref}} end)
     %{acc | names: Map.merge(acc.names, definitions)}
@@ -222,8 +205,6 @@ defmodule Soundcheck.Analysis.Hooks do
     end)
   end
 
-  # ── Colocated hooks ──
-
   defp colocated(%Graph{templates: templates}) do
     for %Template{owner: {module, _fun}} = template <- templates,
         %Node.Element{tag: "script"} = script <- Walker.elements(template.root),
@@ -251,8 +232,7 @@ defmodule Soundcheck.Analysis.Hooks do
     end
   end
 
-  # Script bodies are extracted with every position at the `<script>` tag;
-  # findings inside colocated hooks point at the tag that defines them.
+  # Anchor colocated hook findings at the defining `<script>` tag.
   defp script_facts(%Template{file: file}, %Node.Element{children: children, open_span: span}) do
     source =
       Enum.map_join(children, fn

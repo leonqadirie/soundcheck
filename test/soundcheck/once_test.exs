@@ -41,7 +41,6 @@ defmodule Soundcheck.OnceTest do
         end)
       end)
 
-    # The fast key finishes while the slow key's computation still blocks.
     assert Once.run(:fast, fn -> :fast end) == :fast
 
     wait_for_claim(:slow)
@@ -141,7 +140,6 @@ defmodule Soundcheck.OnceTest do
 
   defp wait_for_waiter(key), do: wait_for(key, &match?(%{waiters: [_waiter]}, &1))
 
-  # Polls the Once server until its claim on `key` satisfies `ready?`.
   defp wait_for(key, ready?, attempts \\ 50) do
     claim = Map.get(:sys.get_state(Once).claims, {Once, key})
 

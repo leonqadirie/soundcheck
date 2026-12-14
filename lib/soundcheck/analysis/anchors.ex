@@ -1,11 +1,8 @@
 defmodule Soundcheck.Analysis.Anchors do
   @moduledoc false
-  # Picks the Credo anchor for a finding located in a template.
-  #
-  # Credo only reports issues in files it loaded, which are Elixir files. A
-  # finding in a `~H` sigil anchors at itself. A finding in a `.heex` file
-  # anchors in the owning module's file: at its `embed_templates` call, or at
-  # `defmodule` for a colocated LiveView template.
+  # Credo needs an Elixir location for template issues. Use the sigil
+  # itself, the `embed_templates` call or the colocated LiveView's
+  # `defmodule` line.
 
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Template

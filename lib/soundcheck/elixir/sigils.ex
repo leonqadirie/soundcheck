@@ -1,12 +1,7 @@
 defmodule Soundcheck.Elixir.Sigils do
   @moduledoc false
-  # Finds `~H` sigils in an Elixir source AST and parses each into a
-  # `Soundcheck.Heex.Template` with file positions.
-  #
-  # The AST must come from `Code.string_to_quoted/2` with `columns: true` and
-  # `token_metadata: true`, as Credo parses source files. Each template's
-  # owner is the innermost enclosing `defmodule` and `def`/`defp`, when the
-  # module name is a literal alias.
+  # The innermost module and function own a sigil. Preserve columns and
+  # token metadata when parsing so we can locate its body.
 
   alias Soundcheck.Elixir.Names
   alias Soundcheck.Heex.OffsetMap
@@ -15,8 +10,6 @@ defmodule Soundcheck.Elixir.Sigils do
 
   defmodule Sigil do
     @moduledoc false
-    # One `~H` sigil: the sigil's and its body's AST metadata, the body text,
-    # and the enclosing `{module, function}`, or `nil` when unknown.
     @enforce_keys [:meta, :body_meta, :body, :owner]
     defstruct [:meta, :body_meta, :body, :owner]
 

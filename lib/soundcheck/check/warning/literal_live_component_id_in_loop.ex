@@ -49,7 +49,6 @@ defmodule Soundcheck.Check.Warning.LiteralLiveComponentIdInLoop do
     end
   end
 
-  # `{id, span}` for every live_component with a literal id inside a loop.
   defp looped_ids(nodes, in_loop?) when is_list(nodes),
     do: Enum.flat_map(nodes, &looped_ids(&1, in_loop?))
 

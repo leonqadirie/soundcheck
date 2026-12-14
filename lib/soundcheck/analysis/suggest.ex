@@ -1,11 +1,7 @@
 defmodule Soundcheck.Analysis.Suggest do
   @moduledoc false
-  # Suggests the closest known name for a misspelled one.
-  #
-  # Distance is Damerau-Levenshtein (insertions, deletions, substitutions,
-  # and adjacent transpositions). A candidate qualifies within
-  # `max(1, div(String.length(name), 4))` edits; ties go to the higher
-  # `String.jaro_distance/2`.
+  # Count adjacent transpositions as one edit. Break equal distances with
+  # Jaro similarity.
 
   @spec closest(String.t(), [String.t()]) :: String.t() | nil
   def closest(name, candidates) do
@@ -15,9 +11,8 @@ defmodule Soundcheck.Analysis.Suggest do
     candidates
     |> Enum.uniq()
     |> Enum.reject(&(&1 == name))
-    # No edit changes a string's length by more than one, so a candidate
-    # whose length differs by more than `limit` is out of reach. Counting
-    # graphemes costs far less than filling the distance table.
+    # Each edit changes length by at most one grapheme. Reject impossible
+    # candidates before building the distance table.
     |> Enum.filter(&(abs(String.length(&1) - length) <= limit))
     |> Enum.map(&{&1, distance(name, &1)})
     |> Enum.filter(fn {_candidate, distance} -> distance <= limit end)

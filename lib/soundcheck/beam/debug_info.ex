@@ -1,25 +1,10 @@
 defmodule Soundcheck.Beam.DebugInfo do
   @moduledoc false
-  # Reads the macro-expanded definitions of a compiled module from its
-  # `debug_info` chunk.
+  # Erlang documents `:debug_info_v1`, but the Elixir backend's `:elixir_v1`
+  # payload is private. Clause metadata gives a line without a column.
   #
-  # The `:debug_info_v1` chunk format is documented by Erlang's `beam_lib`;
-  # the `:elixir_v1` backend payload is what Elixir tooling reads, but Elixir
-  # does not document it as public API. Clause metadata carries `line` only,
-  # without columns.
-  #
-  # Results are computed once per module per run through `Soundcheck.Once`.
-  # Each `definitions/1` call still copies the whole expanded AST out of ETS,
-  # so callers that derive facts from it memoize the derived result through
-  # `Soundcheck.Once` too.
-  #
-  # Error modes:
-  #
-  #   * `{:error, :not_loadable}` - the module cannot be compiled or found,
-  #     typically because the project is not compiled.
-  #   * `{:error, :no_debug_info}` - the module was compiled without debug
-  #     info (`elixirc_options: [debug_info: false]` or
-  #     `@compile {:debug_info, false}`), or the chunk is unreadable.
+  # ETS copies the full expanded tree on read. Cache smaller derived facts
+  # too when several checks need them.
 
   alias Soundcheck.Once
 
@@ -31,7 +16,6 @@ defmodule Soundcheck.Beam.DebugInfo do
 
   defmodule Info do
     @moduledoc false
-    # A compiled module's source file and macro-expanded definitions.
     @enforce_keys [:file, :definitions]
     defstruct [:file, :definitions]
 

@@ -36,7 +36,7 @@ defmodule SoundcheckFixtures.PanelBotsLive do
 
   import SoundcheckFixtures.SharedPanel
 
-  # Members here are always bots, so "resend_invite" never renders; the
-  # literal admin?={true} proves "promote" renders, unhandled.
+  # Bots never see `resend_invite`. The literal `admin?={true}` guarantees
+  # they see the unhandled `promote` event.
   def render(assigns), do: ~H"<.panel member={@bot} admin?={true} />"
 end

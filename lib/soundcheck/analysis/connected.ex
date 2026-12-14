@@ -1,12 +1,8 @@
 defmodule Soundcheck.Analysis.Connected do
   @moduledoc false
-  # What a branch condition evaluates to in one run of `mount/3`: the
-  # disconnected (HTTP) run or the connected (websocket) run.
-  #
-  # `connected?(socket)` is the only operand with a known value. Negations
-  # (`not`, `!`) flip it, and the short-circuit connectives (`and`, `&&`,
-  # `or`, `||`) combine it with operands of unknown value: `connected?(socket)
-  # and flag?` is false when disconnected and unknown when connected.
+  # Only `connected?(socket)` has a known value. For example,
+  # `connected?(socket) and flag?` is false during HTTP mount but unknown
+  # once connected.
 
   @typedoc "The value of a condition in one run; `:either` when the run does not fix it."
   @type outcome :: boolean() | :either

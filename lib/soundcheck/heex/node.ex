@@ -1,11 +1,7 @@
 defmodule Soundcheck.Heex.Node do
   @moduledoc false
-  # Node structs for parsed HEEx templates.
-  #
-  # Every span is in absolute file coordinates (see `Soundcheck.Span`).
-  # Embedded Elixir expressions carry their parsed AST, whose metadata is
-  # also in file coordinates, or `{:error, reason}` when the expression does
-  # not parse.
+  # Spans and AST metadata use file coordinates. A failed expression keeps
+  # its parse error so checks can still inspect neighboring nodes.
 
   alias Soundcheck.Span
 
@@ -13,12 +9,8 @@ defmodule Soundcheck.Heex.Node do
 
   defmodule Element do
     @moduledoc false
-    # A tag, component call, or slot.
-    #
-    # `kind` is `:html`, `:local_component` (`<.name>`), `:remote_component`
-    # (`<Mod.name>`), or `:slot` (`<:name>`). `close` is `:normal`, `:self`
-    # (`<x />`), `:void` (an HTML void element), or `:missing` when error
-    # recovery closed the element.
+    # `:missing` means the parser closed this element during recovery. Void
+    # and self-closing tags need no closing token.
     @enforce_keys [:tag, :kind, :span, :open_span]
     defstruct [:tag, :kind, :span, :open_span, attrs: [], children: [], close: :normal]
 
@@ -35,10 +27,8 @@ defmodule Soundcheck.Heex.Node do
 
   defmodule Attr do
     @moduledoc false
-    # An attribute. `name` is `:root` for `{@rest}`-style attributes.
-    #
-    # `value` is `{:string, value, delimiter, value_span}`,
-    # `{:expr, ast, source, expr_span}`, or `nil` for a bare attribute.
+    # `:root` represents a spread such as `{@rest}`. A bare named attribute
+    # has a nil value.
     @enforce_keys [:name, :span, :name_span]
     defstruct [:name, :value, :span, :name_span]
 
@@ -57,7 +47,6 @@ defmodule Soundcheck.Heex.Node do
 
   defmodule Text do
     @moduledoc false
-    # Literal text, kept verbatim.
     @enforce_keys [:value, :span]
     defstruct [:value, :span]
     @type t :: %__MODULE__{value: String.t(), span: Span.t()}
@@ -92,17 +81,10 @@ defmodule Soundcheck.Heex.Node do
 
   defmodule EexBlock do
     @moduledoc false
-    # An EEx block such as `<%= if @x do %>...<% else %>...<% end %>`.
-    #
-    # `head` holds the opening expression; its AST is parsed with a
-    # synthetic `end`. Each clause holds the source of the expression that
-    # opened it (the head or a middle expression such as `else` or
-    # `{:ok, x} ->`), its children, and for a middle clause the AST of its
-    # head without the arrow (`nil` for the first clause, whose head is the
-    # block's).
+    # The first clause uses the block's head. Later clauses keep their
+    # own patterns without the arrow.
     defmodule Head do
       @moduledoc false
-      # The expression that opens the block.
       @enforce_keys [:ast, :source, :span]
       defstruct [:ast, :source, :span]
 
@@ -115,7 +97,6 @@ defmodule Soundcheck.Heex.Node do
 
     defmodule Clause do
       @moduledoc false
-      # One clause of the block and the nodes it renders.
       @enforce_keys [:source, :ast, :span, :children]
       defstruct [:source, :ast, :span, :children]
 

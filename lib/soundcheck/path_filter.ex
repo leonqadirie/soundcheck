@@ -1,6 +1,5 @@
 defmodule Soundcheck.PathFilter do
   @moduledoc false
-  # Shared `excluded_paths` matching for checks that exempt test directories by default.
 
   @doc """
   The shared `excluded_paths` default: test directories. Each check's

@@ -39,7 +39,7 @@ defmodule Mix.Tasks.Bench do
     meta = meta(fingerprint)
     groups = groups(opts)
 
-    # Every group is checked before any runs, so a stale group fails fast.
+    # Check every group up front so a stale comparison stops the whole run.
     if tag = opts[:compare], do: Enum.each(groups, &check_meta!(tag, &1, meta))
 
     for group <- groups do
@@ -84,8 +84,7 @@ defmodule Mix.Tasks.Bench do
     |> put_load(opts[:compare], group)
   end
 
-  # The checks group runs one job per check, so it gets shorter windows to
-  # keep a full run under ten minutes.
+  # Allow less time per check because this group runs a job for every check.
   defp timing("checks"), do: [warmup: 1, time: 2, memory_time: 0.5, reduction_time: 0.5]
 
   defp timing(group) when group in ["e2e", "credo"],
@@ -114,8 +113,6 @@ defmodule Mix.Tasks.Bench do
   defp results_file(tag, group), do: Path.join(Bench.results_dir(tag), "#{group}.benchee")
   defp meta_file(tag, group), do: Path.join(Bench.results_dir(tag), "#{group}.meta.exs")
 
-  # ── Run metadata ──
-
   defp meta(fingerprint) do
     %{
       fingerprint: fingerprint,
@@ -126,9 +123,7 @@ defmodule Mix.Tasks.Bench do
     }
   end
 
-  # The revision of the soundcheck checkout under test, marked dirty only
-  # when its library sources or dependency files changed; edits to the bench
-  # harness do not count.
+  # Ignore harness edits when marking the Soundcheck revision dirty.
   defp soundcheck_revision do
     dir = Mix.Project.deps_paths() |> Map.fetch!(:soundcheck)
 

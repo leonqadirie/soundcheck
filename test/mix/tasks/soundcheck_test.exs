@@ -67,8 +67,8 @@ defmodule Mix.Tasks.SoundcheckTest do
   describe "text colour" do
     @text_args ["--only", "SC101" | @fixture_args]
 
-    # `mix test` leaves `:ansi_enabled` as the terminal sets it, so each test
-    # pins it, and `NO_COLOR`, to the case it covers.
+    # Pin ANSI and NO_COLOR so the terminal running the suite cannot change
+    # the result.
     defp with_terminal(ansi?, no_color, fun) do
       ansi_before = Application.fetch_env(:elixir, :ansi_enabled)
       no_color_before = System.get_env("NO_COLOR")
@@ -127,9 +127,8 @@ defmodule Mix.Tasks.SoundcheckTest do
     end
   end
 
-  # A project whose default paths (`lib`, `assets/js`) hold two fixtures, so
-  # a baseline write can analyze it without `--path`. The test run already
-  # compiled the fixtures' modules.
+  # Use the project's default roots because baseline writes reject path
+  # flags. The suite already compiled both fixture modules.
   defp in_project(tmp_dir, fun) do
     File.mkdir_p!(Path.join(tmp_dir, "lib"))
     File.mkdir_p!(Path.join(tmp_dir, "assets"))
@@ -152,7 +151,6 @@ defmodule Mix.Tasks.SoundcheckTest do
       js_dir = Path.join(tmp_dir, "no_js")
       File.mkdir_p!(Path.join(js_dir, "sub"))
       File.write!(Path.join(js_dir, "sub/app.css"), "")
-      # A directory named like a source file is not JavaScript.
       File.mkdir_p!(Path.join(js_dir, "fake.js"))
 
       for {args, message} <- [
@@ -281,8 +279,8 @@ defmodule Mix.Tasks.SoundcheckTest do
       recorded = File.read!(Baseline.default_path())
       entries = Baseline.entries(Baseline.default_path())
 
-      # Entries no run reproduces: one of the check --only runs, one in
-      # JavaScript of a check it does not run.
+      # Seed two stale entries. `--only` should replace the selected check's
+      # entry and preserve the other check's JavaScript entry.
       stale_sc101 = {"SC101", "lib/events.ex", "0000000000000000"}
       stale_sc1002 = {"SC1002", "assets/js/app.js", "0000000000000000"}
 
@@ -296,10 +294,8 @@ defmodule Mix.Tasks.SoundcheckTest do
       assert Baseline.entries(Baseline.default_path()) == Enum.sort([stale_sc1002 | entries])
       seeded = File.read!(Baseline.default_path())
 
-      # A run over lib/connected.ex alone misses the template in
-      # lib/events.ex that uses the Chart and InfiniteScroll hooks, so it
-      # would record both as unused. A --path naming every file looks the same
-      # to the task, so it is refused too, and so is --js-path.
+      # Omitting events.ex would make Chart and InfiniteScroll look unused.
+      # Reject overrides even if they happen to cover the project.
       for args <- [
             ["--path", "lib/connected.ex"],
             ["--path", "lib/events.ex", "--path", "lib/connected.ex"],
@@ -324,8 +320,8 @@ defmodule Mix.Tasks.SoundcheckTest do
       {0, _output} = run_task(@write)
       in_lib = Baseline.entries(Baseline.default_path())
 
-      # The sources move out of the default lib and assets/js, and decoys
-      # stay in both that would add findings if the defaults still applied.
+      # Leave decoys under both defaults so merging rather than replacing
+      # the roots produces extra findings.
       File.rename!("lib", "src")
       File.mkdir_p!("lib")
       File.cp!("src/events.ex", "lib/events.ex")
@@ -351,7 +347,6 @@ defmodule Mix.Tasks.SoundcheckTest do
       assert {0, output} = run_task(["--all", "--no-compile"])
       assert output =~ "0 findings"
 
-      # Each option replaces its own setting and leaves the other in place.
       for {args, dirs} <- [
             {["--path", "src/events.ex"], ["src/", "assets/vendor/hooks/"]},
             {["--js-path", "assets/js"], ["src/", "assets/js/"]}

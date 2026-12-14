@@ -25,7 +25,7 @@ defmodule SoundcheckFixtures.HelperStreamsLive do
   @moduledoc false
   use Phoenix.LiveView
 
-  # A helper elsewhere defines the stream: the check skips the module.
+  # Follow `StreamHelpers.load/1` to find the definition of `:items`.
   def mount(_params, _session, socket), do: {:ok, SoundcheckFixtures.StreamHelpers.load(socket)}
 
   def render(assigns) do

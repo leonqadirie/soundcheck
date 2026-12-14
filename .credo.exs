@@ -19,16 +19,11 @@
       color: true,
       checks: %{
         extra: [
-          # Checks use the `Soundcheck.Check` base, which generates their
-          # documentation through `use Credo.Check`; exempt them from the
-          # @moduledoc rule the same way Credo exempts `use Credo.Check`
-          # modules. Overriding this param replaces Credo's default list, which
-          # also carried Ecto.Schema / Phoenix.LiveView / ~r/\.Web$/; none of
-          # those exist in this project.
+          # Soundcheck.Check generates docs through Credo.Check. This list
+          # replaces Credo's exemptions, so include both macros.
           {Credo.Check.Readability.ModuleDoc,
            ignore_modules_using: [Credo.Check, Soundcheck.Check]},
 
-          # ExSlop - Warning Checks
           {ExSlop.Check.Warning.BlanketRescue, []},
           {ExSlop.Check.Warning.RescueWithoutReraise, []},
           {ExSlop.Check.Warning.RepoAllThenFilter, []},
@@ -37,7 +32,6 @@
           {ExSlop.Check.Warning.PathExpandPriv, []},
           {ExSlop.Check.Warning.DualKeyAccess, []},
 
-          # ExSlop - Refactor Checks
           {ExSlop.Check.Refactor.FilterNil, []},
           {ExSlop.Check.Refactor.RejectNil, []},
           {ExSlop.Check.Refactor.ReduceAsMap, []},
@@ -66,7 +60,6 @@
           {ExSlop.Check.Refactor.LengthComparison, []},
           {ExSlop.Check.Refactor.ExplicitSumReduce, []},
 
-          # ExSlop - Readability Checks
           {ExSlop.Check.Readability.NarratorDoc, []},
           {ExSlop.Check.Readability.DocFalseOnPublicFunction, []},
           {ExSlop.Check.Readability.BoilerplateDocParams, []},

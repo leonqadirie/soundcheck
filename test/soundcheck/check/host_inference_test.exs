@@ -1,6 +1,6 @@
 defmodule Soundcheck.Check.HostInferenceTest do
-  # SC701 and SC703 over LiveViews that run under another LiveView: the
-  # root view LiveView validates a patch against is not the calling module.
+  # LiveView validates a patch against the root view even when another
+  # module issues it.
   use Soundcheck.CheckCase
 
   alias Soundcheck.Check.Warning.PatchToForeignLiveView
@@ -13,7 +13,6 @@ defmodule Soundcheck.Check.HostInferenceTest do
 
   defp fixture, do: [{@fixture, File.read!(@fixture)}]
 
-  # The diagnostics `check` reports inside the fixture module `module`.
   defp diagnostics_in(check, module) do
     graph = Graph.build(inputs(fixture()), js_paths: [])
     span = Graph.module(graph, module).span
@@ -39,12 +38,10 @@ defmodule Soundcheck.Check.HostInferenceTest do
     end
 
     test "near miss: an unrouted LiveView patching to the route of a LiveView that names it" do
-      # `NestedChildLive` is nested in `NestingLive` and patches to `/nest`.
       assert [] = diagnostics_in(PatchToForeignLiveView, SoundcheckFixtures.NestedChildLive)
     end
 
     test "fires on a routed LiveView patching to a route outside its hosts" do
-      # `HostedTabLive` patches to `/other`.
       assert [diagnostic] =
                resolved(diagnostics_in(PatchToForeignLiveView, SoundcheckFixtures.HostedTabLive))
 
@@ -52,8 +49,8 @@ defmodule Soundcheck.Check.HostInferenceTest do
     end
 
     test "unverifiable: a routed LiveView patching to the route of a LiveView that names it" do
-      # `HostedTabLive` patches to `/shell`: valid under `HostShellLive`,
-      # a raise when `HostedTabLive` is mounted at its own route `/tab`.
+      # The same patch succeeds under `HostShellLive` but raises when `/tab`
+      # mounts `HostedTabLive` directly.
       assert [diagnostic] =
                unverifiable(
                  diagnostics_in(PatchToForeignLiveView, SoundcheckFixtures.HostedTabLive)

@@ -1,35 +1,12 @@
 defmodule Soundcheck.Cache do
   @moduledoc false
-  # A run-scoped key-value cache backed by one named ETS table, owned by a
-  # GenServer.
+  # The GenServer keeps ETS alive across Credo tasks. Callers read and write
+  # directly. Without the plugin, no one clears stale entries between runs,
+  # so a miss must never start the cache.
   #
-  # Reads and writes go straight to ETS from the calling process. The
-  # GenServer exists only to keep the table alive while Credo spawns and
-  # ends a task per check and per file.
-  #
-  # `Soundcheck.init/1` clears the table at the start of every Credo run,
-  # and `Soundcheck.Credo.ClearCacheTask` clears it again at the end, so
-  # each `mix credo` invocation starts empty even in a long-lived VM.
-  #
-  # The table is absent when checks run without the plugin registered. Every
-  # function then degrades instead of raising: reads behave as misses and
-  # writes are no-ops, so checks still produce correct results, uncached.
-  # Uncached, every check rebuilds the graph and rereads each compiled
-  # module, which makes a Credo run about five to seven times slower on the
-  # bench corpus. The first read or write against the missing table
-  # therefore prints a hint to stderr, once per VM, that names the missing
-  # plugin registration. `available?/0` and `clear/0` stay silent.
-  #
-  # The cache does not start itself on a miss: without the plugin nothing
-  # empties it between runs, and a long-lived VM would keep serving the
-  # previous run's graph.
-  #
-  # `put_shared/2` stores large values that many processes read in full,
-  # such as the graph, in `:persistent_term` instead. Every ETS read copies
-  # the value into the reader's heap; a persistent term read copies nothing.
-  # Replacing or erasing a persistent term makes the VM scan every process,
-  # so shared values suit write-once-per-run data only. The table records
-  # each shared key, and `clear/0` erases them.
+  # Use persistent terms for large values that many tasks read but write
+  # only once per run. Reads avoid a copy, but replacing or erasing a value
+  # makes the VM scan every process. Track shared keys in ETS for cleanup.
 
   use GenServer
 
@@ -105,13 +82,10 @@ defmodule Soundcheck.Cache do
 
   defp table_exists?, do: :ets.whereis(@table) != :undefined
 
-  # Credo starts its first wave of check tasks at once, so many processes
-  # can find the flag unset before any of them sets it. Each one spawns a
-  # helper that tries to register a claim name; registration is atomic, so
-  # exactly one helper wins, sets the flag, and prints. The caller waits for
-  # its helper, so the hint reaches stderr before the access returns. The
-  # helper is a separate process because the caller may already hold a
-  # registered name.
+  # Several checks can see the flag unset at once. Atomic registration picks
+  # one helper to print the hint. Use a helper because the caller may
+  # already have a registered name. Wait for it so stderr includes the hint
+  # when the call returns.
   defp warn_missing_table do
     if not hint_emitted?(), do: claim_and_emit_hint()
     :ok

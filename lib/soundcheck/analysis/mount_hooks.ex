@@ -1,11 +1,7 @@
 defmodule Soundcheck.Analysis.MountHooks do
   @moduledoc false
-  # The `on_mount` hooks that run before a LiveView's first render: hooks
-  # the module declares and hooks from the `live_session` of every route that
-  # points to it.
-  #
-  # Checks ask for the hooks of one LiveView at a time, so `route_hooks/1`
-  # groups the route hooks by LiveView once and every lookup reads that.
+  # A LiveView inherits mount hooks from every route's `live_session`. Group
+  # them by view once so checks can combine them with module hooks.
 
   alias Soundcheck.Analysis.Assigns
   alias Soundcheck.Beam.DebugInfo
@@ -14,8 +10,6 @@ defmodule Soundcheck.Analysis.MountHooks do
 
   defmodule RouteHooks do
     @moduledoc false
-    # The `on_mount` hooks each LiveView gets from the `live_session` of
-    # its routes, in route order.
     @enforce_keys [:by_view]
     defstruct [:by_view]
 
@@ -49,7 +43,8 @@ defmodule Soundcheck.Analysis.MountHooks do
         accepting =
           for {_meta, [first | _], _guards, body} <- clauses, accepts?(first, arg), do: body
 
-        # No accepting clause raises FunctionClauseError, which stops the mount.
+        # If no clause accepts the argument, FunctionClauseError stops the
+        # mount.
         accepting == [] or
           accepting
           |> Enum.flat_map(&outcomes(&1, module, %{{:on_mount, 4} => true}))
@@ -81,7 +76,6 @@ defmodule Soundcheck.Analysis.MountHooks do
   defp accepts?(pattern, arg) when is_atom(pattern), do: pattern == arg
   defp accepts?(_pattern, _arg), do: true
 
-  # The results an expression can return, as `:cont`, `:halt`, or `:unknown`.
   defp outcomes({:__block__, _, expressions}, module, seen),
     do: expressions |> List.last() |> outcomes(module, seen)
 

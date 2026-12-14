@@ -23,7 +23,8 @@ defmodule SoundcheckFixtures.RemoteCaptureHookLive do
   @moduledoc false
   use Phoenix.LiveView
 
-  # The attaching helper is reached through a capture, not a call.
+  # Follow the capture to find the hook even though no direct call names the
+  # helper.
   def mount(_params, _session, socket),
     do: {:ok, then(socket, &SoundcheckFixtures.InfoHooks.attach/1)}
 
@@ -115,9 +116,8 @@ defmodule SoundcheckFixtures.UnreadableHelperLive do
   def handle_event("x", _params, socket), do: {:noreply, socket}
 end
 
-# `enter/1` and `back/1` call each other, and only `back/1` reaches the
-# attaching `leaf/1`: both functions reach the hook, whichever the scan
-# enters first.
+# Enter the cycle from either function. Only `back/1` calls `leaf/1`, but
+# both must reach its hook.
 defmodule SoundcheckFixtures.CycleTail do
   @moduledoc false
   import Phoenix.LiveView, only: [attach_hook: 4]
@@ -145,9 +145,8 @@ defmodule SoundcheckFixtures.CycleTailBackLive do
   def handle_event("x", _params, socket), do: {:noreply, socket}
 end
 
-# `attach/2` and `call_out/2` call each other: one attaches a hook to a stage
-# that is not a literal, the other reaches a helper without debug info, so
-# the whole cycle opens every stage for both reasons.
+# The cycle combines a dynamic hook stage and an unreadable helper. Both
+# reasons must reach both functions.
 defmodule SoundcheckFixtures.CycleMixed do
   @moduledoc false
   import Phoenix.LiveView, only: [attach_hook: 4]
