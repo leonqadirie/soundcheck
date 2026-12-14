@@ -136,6 +136,9 @@ lib/
     graph.ex                             # builds the per-run graph, query API
     graph/
       input.ex                           # one parsed Elixir source
+      templates.ex                       # embedded and colocated HEEx files and their owners
+      js.ex                              # JavaScript and TypeScript discovery and extraction
+      load.ex                            # ordered parallel reads and unreadable paths
       link.ex                            # adds the links the run's checks need
       current.ex                         # holds the run's graph
       stored_link.ex                     # references before link resolution

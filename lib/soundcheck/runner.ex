@@ -6,6 +6,7 @@ defmodule Soundcheck.Runner do
   alias Soundcheck.Baseline
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Input
+  alias Soundcheck.Graph.JS
   alias Soundcheck.Graph.Link
   alias Soundcheck.Rule
 
@@ -84,7 +85,7 @@ defmodule Soundcheck.Runner do
   def unmatched(opts) do
     for(glob <- Keyword.get(opts, :paths, []), Path.wildcard(glob) == [], do: {:paths, glob}) ++
       for dir <- Keyword.get(opts, :js_paths, []),
-          not Enum.any?(Graph.js_files(dir), &File.regular?/1),
+          not Enum.any?(JS.files(dir), &File.regular?/1),
           do: {:js_paths, dir}
   end
 
