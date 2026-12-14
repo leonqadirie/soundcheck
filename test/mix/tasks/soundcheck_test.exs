@@ -152,6 +152,8 @@ defmodule Mix.Tasks.SoundcheckTest do
       js_dir = Path.join(tmp_dir, "no_js")
       File.mkdir_p!(Path.join(js_dir, "sub"))
       File.write!(Path.join(js_dir, "sub/app.css"), "")
+      # A directory named like a source file is not JavaScript.
+      File.mkdir_p!(Path.join(js_dir, "fake.js"))
 
       for {args, message} <- [
             {["--path", "nope/**/*.ex"], ~s(--path "nope/**/*.ex" matches no files)},
@@ -159,7 +161,11 @@ defmodule Mix.Tasks.SoundcheckTest do
             {["--js-path", js_dir], "has no .js, .ts, or .mjs files"},
             {["--config-file", "nope.exs"], ~s(config file "nope.exs" does not exist)},
             {["--config-file", config, "--config-name", "nope"], ~s(no config named "nope")},
-            {["--config-name", "nope"], ~s(".credo.exs" has no config named "nope")}
+            {["--config-name", "nope"], ~s(".credo.exs" has no config named "nope")},
+            # What an unquoted glob becomes after shell expansion.
+            {["test/support/fixtures/connected.ex"], "unexpected arguments"},
+            {["--only", ""], "--only names no check ids"},
+            {["--only", ","], "--only names no check ids"}
           ] do
         assert_raise Mix.Error, Regex.compile!(Regex.escape(message)), fn ->
           run_task(@fixture_args ++ args)
@@ -189,6 +195,30 @@ defmodule Mix.Tasks.SoundcheckTest do
       assert output =~ "0 findings"
       assert_received {:mix_shell, :error, ["soundcheck: skipped " <> _ = warning]}
       assert warning =~ "does not parse"
+
+      assert {2, output} = run_task(["--only", "SC101", "--path", broken | @fixture_args])
+      assert output =~ "SC101"
+    end
+
+    @tag :tmp_dir
+    test "warns about a broken colocated template and keeps the baseline",
+         %{tmp_dir: tmp_dir} do
+      in_project(tmp_dir, fn ->
+        {0, _output} = run_task(@write)
+        recorded = File.read!(Baseline.default_path())
+
+        File.write!(
+          "lib/page_live.ex",
+          "defmodule Demo.PageLive do\n  use Phoenix.LiveView\nend\n"
+        )
+
+        File.ln_s!("missing.heex", "lib/page_live.html.heex")
+
+        assert_raise Mix.Error, ~r/fix the skipped files/, fn -> run_task(@write) end
+        assert_received {:mix_shell, :error, ["soundcheck: skipped " <> warning]}
+        assert warning =~ "page_live.html.heex: it cannot be read"
+        assert File.read!(Baseline.default_path()) == recorded
+      end)
     end
 
     @tag :tmp_dir

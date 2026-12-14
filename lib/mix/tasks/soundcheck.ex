@@ -19,7 +19,9 @@ defmodule Mix.Tasks.Soundcheck do
 
   A typo must not pass as a clean run, so the task stops with an error when
   a `--path` glob matches no file, a `--js-path` directory (or a `js_paths`
-  entry in the config) holds no JavaScript, or a `--config-file` or
+  entry in the config) holds no readable JavaScript, `--only` names no
+  check, an argument is left over (quote `--path` globs so the shell does
+  not expand them), or a `--config-file` or
   `--config-name` given on the command line does not exist.
 
   Text output on a terminal is coloured, and each check id links to the
@@ -149,21 +151,31 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
+  # An unquoted `--path lib/**/*.ex` reaches the task as one path and
+  # many stray arguments; checking only the first would pass silently.
+  #
   # Checks read across files, so leaving files out changes the findings of
   # the files left in, and of the templates and JavaScript they share. The
   # task cannot tell a `--path` that names the whole project from one that
   # names part of it, so `--write-baseline` refuses `--path`.
   defp parse!(argv) do
-    {opts, _args} = OptionParser.parse!(argv, strict: @switches)
+    case OptionParser.parse!(argv, strict: @switches) do
+      {opts, []} ->
+        if opts[:write_baseline] && opts[:path],
+          do:
+            Mix.raise(
+              "soundcheck: baseline not written: checks read across files; " <>
+                "remove --path to analyze the default Elixir globs"
+            )
 
-    if opts[:write_baseline] && opts[:path],
-      do:
+        opts
+
+      {_opts, args} ->
         Mix.raise(
-          "soundcheck: baseline not written: checks read across files; " <>
-            "remove --path to analyze the default Elixir globs"
+          "soundcheck: unexpected arguments #{inspect(args)}; " <>
+            "quote --path globs and repeat --path for each one"
         )
-
-    opts
+    end
   end
 
   # A glob or directory that names nothing is most likely a typo, and the
@@ -238,7 +250,8 @@ defmodule Mix.Tasks.Soundcheck do
 
     cond do
       only = opts[:only] ->
-        ids = only |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
+        ids = only |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
+        if ids == [], do: Mix.raise("soundcheck: --only names no check ids")
         selected = Enum.filter(all, &(&1.id() in ids))
         unknown = ids -- Enum.map(selected, & &1.id())
         if unknown != [], do: Mix.raise("Unknown check ids: #{Enum.join(unknown, ", ")}")

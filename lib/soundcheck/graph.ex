@@ -264,11 +264,17 @@ defmodule Soundcheck.Graph do
   end
 
   defp colocated(%ModuleIndex.Entry{kind: :live_view} = module, dir) do
-    file = Path.join(dir, colocated_filename(module.name))
+    name = colocated_filename(module.name)
 
-    if not Map.has_key?(module.functions, {:render, 1}) and File.regular?(file),
-      do: [{file, {module.name, :render}}],
-      else: []
+    # Listing the directory keeps a broken symlink, which `File.regular?/1`
+    # would drop, so the build reports it as unreadable.
+    with false <- Map.has_key?(module.functions, {:render, 1}),
+         {:ok, names} <- File.ls(dir),
+         true <- name in names do
+      [{Path.join(dir, name), {module.name, :render}}]
+    else
+      _absent -> []
+    end
   end
 
   defp colocated(_module, _dir), do: []

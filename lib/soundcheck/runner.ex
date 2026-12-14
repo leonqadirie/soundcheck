@@ -82,14 +82,15 @@ defmodule Soundcheck.Runner do
 
   @doc """
   Returns the `:paths` globs in `opts` that match no file and the
-  `:js_paths` directories that hold no JavaScript source, in that order.
+  `:js_paths` directories that hold no readable JavaScript file, in that
+  order.
   The defaults are not checked: a project may have no JavaScript.
   """
   @spec unmatched(keyword()) :: [{:paths | :js_paths, String.t()}]
   def unmatched(opts) do
     for(glob <- Keyword.get(opts, :paths, []), Path.wildcard(glob) == [], do: {:paths, glob}) ++
       for dir <- Keyword.get(opts, :js_paths, []),
-          Graph.js_files(dir) == [],
+          not Enum.any?(Graph.js_files(dir), &File.regular?/1),
           do: {:js_paths, dir}
   end
 
