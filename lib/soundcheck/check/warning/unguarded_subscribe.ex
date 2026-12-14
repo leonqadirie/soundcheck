@@ -52,7 +52,7 @@ defmodule Soundcheck.Check.Warning.UnguardedSubscribe do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     for %{kind: :live_view} = entry <- graph.modules,
         clause <- Map.get(entry.functions, {:mount, 3}, []),
         %{qualified: qualified} = call <-

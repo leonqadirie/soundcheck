@@ -49,7 +49,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveMountWork do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     for %{kind: :live_view} = entry <- graph.modules,
         clause <- Map.get(entry.functions, {:mount, 3}, []),
         %{module: module} = call <- Calls.remote(clause.body, entry.aliases, guard: :connected),

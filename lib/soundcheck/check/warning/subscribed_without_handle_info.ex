@@ -42,14 +42,15 @@ defmodule Soundcheck.Check.Warning.SubscribedWithoutHandleInfo do
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
   alias Soundcheck.NameFilter
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
-    route_hooks = Graph.route_hooks(graph)
+  def analyze(%Graph{}, links, params) do
+    route_hooks = Links.route_hooks(links)
 
-    for {entry, :view} <- Graph.live_modules(graph),
+    for {entry, :view} <- Links.live_modules(links),
         {:ok, %{patterns: [], closed?: true}} <-
           [Handlers.handler_set(entry.name, :handle_info, route_hooks)],
         clause <- Map.get(entry.functions, {:mount, 3}, []),

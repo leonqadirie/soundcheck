@@ -42,7 +42,7 @@ defmodule Soundcheck.Check.Refactor.FormForChangeset do
   @form_tags [".form", ".simple_form", "Phoenix.Component.form"]
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         %Node.Element{tag: tag, attrs: attrs} <- Walker.elements(template.root),
         tag in @form_tags,

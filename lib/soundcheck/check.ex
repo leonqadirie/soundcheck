@@ -1,6 +1,6 @@
 defmodule Soundcheck.Check do
   @moduledoc false
-  # Each check supplies `analyze/2`. The macro derives rule metadata, Credo
+  # Each check supplies `analyze/3`. The macro derives rule metadata, Credo
   # callbacks and explanation text from the same options. Use `:needs` for
   # graph links and `:tier_note` when only part of a check needs compiled
   # code.
@@ -94,7 +94,7 @@ defmodule Soundcheck.Check do
   end
 
   defp validate_needs!(needs) do
-    case needs -- Graph.links() do
+    case needs -- Graph.Links.all() do
       [] ->
         :ok
 
@@ -176,8 +176,10 @@ defmodule Soundcheck.Check do
   end
 
   defp diagnostics(check, params) do
+    {graph, links} = Graph.Current.get(check.needs())
+
     check
-    |> Rule.run(Graph.Current.get(check.needs()), params)
+    |> Rule.run(graph, links, params)
     |> Rule.drop_silenced(baseline(), &directives/1)
   end
 

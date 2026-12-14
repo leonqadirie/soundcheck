@@ -6,7 +6,7 @@ defmodule Bench.Scenarios do
       before each run) and warm (BEAM introspection memoized)
     * `stages` - each front-end stage over preloaded sources, without file
       reads in the timed function
-    * `checks` - each check's `analyze/2` over a graph built once, with the
+    * `checks` - each check's `analyze/3` over a graph and links built once, with the
       cache cleared before each run so a check pays for the introspection it
       triggers
     * `credo` - a full in-process `mix credo` run with every soundcheck check
@@ -25,7 +25,8 @@ defmodule Bench.Scenarios do
   alias Soundcheck.Elixir.Sigils
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Input
-  alias Soundcheck.Graph.Link
+  alias Soundcheck.Graph.Linker
+  alias Soundcheck.Graph.Links
   alias Soundcheck.Heex.Parser
   alias Soundcheck.JS.Extractor
   alias Soundcheck.Runner
@@ -55,7 +56,7 @@ defmodule Bench.Scenarios do
       end,
       "graph build" => fn data -> Graph.build(data.inputs, js_paths: [data.js_dir]) end,
       "graph build and link" => fn data ->
-        data.inputs |> Graph.build(js_paths: [data.js_dir]) |> Link.link(Graph.links())
+        data.inputs |> Graph.build(js_paths: [data.js_dir]) |> Linker.link(Links.all())
       end,
       "heex parse" => fn data -> Enum.map(data.heex, &Parser.parse/1) end,
       "js extract" => fn data ->
@@ -67,7 +68,9 @@ defmodule Bench.Scenarios do
   def jobs("checks") do
     Map.new(all_checks(), fn check ->
       params = check.param_defaults()
-      {check_name(check), {&check.analyze(&1, params), before_each: &clear/1}}
+
+      {check_name(check),
+       {fn {graph, links} -> check.analyze(graph, links, params) end, before_each: &clear/1}}
     end)
   end
 
@@ -104,7 +107,8 @@ defmodule Bench.Scenarios do
           {:ok, input} <- [Input.parse(file, File.read!(file))],
           do: input
 
-    inputs |> Graph.build(js_paths: [Bench.js_dir(size)]) |> Link.link(Graph.links())
+    graph = Graph.build(inputs, js_paths: [Bench.js_dir(size)])
+    {graph, Linker.link(graph, Links.all())}
   end
 
   defp input("credo", size) do

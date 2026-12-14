@@ -35,7 +35,7 @@ defmodule Soundcheck.Check.Design.UnusedHook do
   alias Soundcheck.Graph
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     usages = Hooks.usages(graph)
 
     if Enum.any?(usages, &(&1.name == :dynamic)) do

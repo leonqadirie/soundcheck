@@ -48,7 +48,7 @@ defmodule Soundcheck.Check.Warning.AsyncAssignFieldRead do
   @fields [:ok?, :loading, :failed, :result]
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for %{kind: kind} = entry <- graph.modules,
         kind in [:live_view, :live_component],
         keys = async_keys(entry),

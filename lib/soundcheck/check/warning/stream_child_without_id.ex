@@ -41,7 +41,7 @@ defmodule Soundcheck.Check.Warning.StreamChildWithoutId do
   alias Soundcheck.Heex.Node
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         container <- Streams.containers(template),
         %Node.Element{kind: :html} = child <- container.children,

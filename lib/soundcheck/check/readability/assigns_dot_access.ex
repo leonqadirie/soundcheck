@@ -33,7 +33,7 @@ defmodule Soundcheck.Check.Readability.AssignsDotAccess do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         expression <- Reads.expressions(template),
         {key, meta} <- dot_accesses(expression) do

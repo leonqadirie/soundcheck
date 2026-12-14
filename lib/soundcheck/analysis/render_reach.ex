@@ -18,7 +18,7 @@ defmodule Soundcheck.Analysis.RenderReach do
 
   @doc """
   The LiveViews that render LiveComponent `module`, along every render
-  path, given the index from `Soundcheck.Graph.render_index/1`.
+  path, given the index from `Soundcheck.Graph.Links.render_index/1`.
   """
   @spec parent_views(module(), RenderIndex.t()) :: Diagnostic.resolved([module()])
   def parent_views(module, index) do

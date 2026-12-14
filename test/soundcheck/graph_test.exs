@@ -45,21 +45,22 @@ defmodule Soundcheck.GraphTest do
     assert Graph.templates_of(graph, Demo.Second) == [second]
   end
 
-  test "a link's accessor raises until Graph.Link adds it" do
+  test "a link's accessor raises until Graph.Linker adds it" do
     graph = Graph.build([], js_paths: [])
+    links = %Graph.Links{}
 
-    assert_raise ArgumentError, ~r/no :routes link/, fn -> Graph.routes(graph) end
-    assert_raise ArgumentError, ~r/no :routes link/, fn -> Graph.route_hooks(graph) end
-    assert Graph.routes(Graph.Link.link(graph, [:routes])) == []
+    assert_raise ArgumentError, ~r/no :routes link/, fn -> Graph.Links.routes(links) end
+    assert_raise ArgumentError, ~r/no :routes link/, fn -> Graph.Links.route_hooks(links) end
+    assert Graph.Links.routes(Graph.Linker.link(graph, [:routes])) == []
   end
 
   test "the routes link also indexes live session hooks" do
     {inputs, []} = Graph.Input.load(["test/support/fixtures/session_hooks.ex"])
-    graph = inputs |> Graph.build(js_paths: []) |> Graph.Link.link([:routes])
+    links = inputs |> Graph.build(js_paths: []) |> Graph.Linker.link([:routes])
 
-    assert [%Route{live_view: view}] = Graph.routes(graph)
+    assert [%Route{live_view: view}] = Graph.Links.routes(links)
 
-    assert Graph.route_hooks(graph) == %Graph.RouteHooks{
+    assert Graph.Links.route_hooks(links) == %Graph.RouteHooks{
              by_view: %{view => [{SoundcheckFixtures.SessionEventHook, :default}]}
            }
   end
@@ -68,34 +69,17 @@ defmodule Soundcheck.GraphTest do
     {inputs, []} = Graph.Input.load(["test/support/fixtures/events.ex"])
     graph = Graph.build(inputs, js_paths: [])
     callee = {:function, SoundcheckFixtures.EventComponents, :save_button}
-    stored = Graph.Link.compute(:render_index, graph)
+    stored = Graph.Linker.compute(:render_index, graph)
 
     assert %RenderIndex{sites: %{^callee => [{SoundcheckFixtures.EventsLive, :render, 0, 0}]}} =
-             stored.value
+             stored
 
     assert %RenderIndex{
              sites: %{^callee => [{%Template{owner: owner}, %Node.Element{tag: ".save_button"}}]}
            } =
-             Graph.Link.resolve(stored, graph)
+             Graph.Linker.resolve(:render_index, stored, graph)
 
     assert owner == {SoundcheckFixtures.EventsLive, :render}
-  end
-
-  test "a link's accessor raises on the stored form of the link" do
-    graph = Graph.build([], js_paths: [])
-    stored = Graph.Link.compute(:routes, graph)
-
-    assert_raise ArgumentError, ~r/stored form of the :routes link/, fn ->
-      Graph.routes(%{graph | routes: stored})
-    end
-  end
-
-  test "Graph.Link keeps the links a graph already holds" do
-    {inputs, []} = Graph.Input.load(["test/support/fixtures/session_hooks.ex"])
-    graph = inputs |> Graph.build(js_paths: []) |> Graph.Link.link([:routes])
-    graph = %{graph | modules: []}
-
-    assert Graph.Link.link(graph, [:routes]) == graph
   end
 
   test "build/2 rejects unknown options" do

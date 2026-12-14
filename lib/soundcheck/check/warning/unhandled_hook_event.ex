@@ -46,12 +46,13 @@ defmodule Soundcheck.Check.Warning.UnhandledHookEvent do
   alias Soundcheck.Analysis.Hooks
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, links, _params) do
     index = %{
-      render: Graph.render_index(graph),
-      route_hooks: Graph.route_hooks(graph)
+      render: Links.render_index(links),
+      route_hooks: Links.route_hooks(links)
     }
 
     diagnostics =

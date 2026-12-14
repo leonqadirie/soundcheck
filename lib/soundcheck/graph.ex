@@ -1,23 +1,16 @@
 defmodule Soundcheck.Graph do
   @moduledoc false
-  # Build source facts first. Graph.Link adds only the links checks request
-  # so source-only runs need no compiled project. Reject missing and stored
-  # links on access: neither represents an empty result.
+  # Hold source facts only. Graph.Linker resolves the links checks request
+  # into a separate Graph.Links, so source-only runs need no compiled
+  # project and the graph never changes after build/2.
 
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Graph.Input
   alias Soundcheck.Graph.JS
-  alias Soundcheck.Graph.LiveHosts
   alias Soundcheck.Graph.Load
-  alias Soundcheck.Graph.RenderIndex
-  alias Soundcheck.Graph.RouteHooks
-  alias Soundcheck.Graph.StoredLink
   alias Soundcheck.Graph.Templates
   alias Soundcheck.Heex.Template
   alias Soundcheck.JS.Extractor
-  alias Soundcheck.Route
-
-  @links [:live_modules, :routes, :render_index, :js_helpers, :live_hosts]
 
   # Index modules and templates because checks look them up inside loops.
   # Keep unreadable paths so callers can distinguish missing input from an
@@ -28,12 +21,7 @@ defmodule Soundcheck.Graph do
             unreadable: [],
             modules_by_name: %{},
             templates_by_owner: %{},
-            templates_by_module: %{},
-            live_modules: :not_linked,
-            routes: :not_linked,
-            render_index: :not_linked,
-            js_helpers: :not_linked,
-            live_hosts: :not_linked
+            templates_by_module: %{}
 
   @type t :: %__MODULE__{
           modules: [ModuleIndex.Entry.t()],
@@ -42,16 +30,8 @@ defmodule Soundcheck.Graph do
           unreadable: [Path.t()],
           modules_by_name: %{module() => ModuleIndex.Entry.t()},
           templates_by_owner: %{{module(), atom()} => [Template.t()]},
-          templates_by_module: %{module() => [Template.t()]},
-          live_modules: [{ModuleIndex.Entry.t(), :view | :component}] | :not_linked,
-          routes: %{routes: [Route.t()], hooks: RouteHooks.t()} | :not_linked,
-          render_index: RenderIndex.t() | :not_linked,
-          js_helpers: MapSet.t({atom(), arity()}) | :not_linked,
-          live_hosts: LiveHosts.t() | :not_linked
+          templates_by_module: %{module() => [Template.t()]}
         }
-
-  @typedoc "A link between files that `Soundcheck.Graph.Link` adds on demand."
-  @type link :: :live_modules | :routes | :render_index | :js_helpers | :live_hosts
 
   @type input :: Input.t()
 
@@ -63,10 +43,6 @@ defmodule Soundcheck.Graph do
         }
 
   @default_js_paths ["assets/js"]
-
-  @doc "Returns every link a check can declare in `needs:`."
-  @spec links() :: [link()]
-  def links, do: @links
 
   @doc "Counts the graph's modules, templates, and JavaScript files."
   @spec summary(t()) :: summary()
@@ -136,58 +112,6 @@ defmodule Soundcheck.Graph do
   @spec templates_of(t(), module(), atom()) :: [Template.t()]
   def templates_of(%__MODULE__{templates_by_owner: templates}, module, fun),
     do: Map.get(templates, {module, fun}, [])
-
-  @doc """
-  Returns `{entry, kind}` for every indexed module whose compiled form is a
-  LiveView (`:view`) or LiveComponent (`:component`). Needs `:live_modules`.
-  """
-  @spec live_modules(t()) :: [{ModuleIndex.Entry.t(), :view | :component}]
-  def live_modules(%__MODULE__{} = graph), do: linked!(graph, :live_modules)
-
-  @doc "Returns the live routes of every router in the graph. Needs `:routes`."
-  @spec routes(t()) :: [Route.t()]
-  def routes(%__MODULE__{} = graph), do: linked!(graph, :routes).routes
-
-  @doc "Returns live session mount hooks grouped by LiveView. Needs `:routes`."
-  @spec route_hooks(t()) :: RouteHooks.t()
-  def route_hooks(%__MODULE__{} = graph), do: linked!(graph, :routes).hooks
-
-  @doc """
-  Returns the render index: component call sites by callee, and the
-  functions that hand each callee their assigns whole. Needs `:render_index`.
-  """
-  @spec render_index(t()) :: RenderIndex.t()
-  def render_index(%__MODULE__{} = graph), do: linked!(graph, :render_index)
-
-  @doc """
-  Returns the `{name, arity}` of every project function that builds `JS`
-  commands without `JS.push`. Needs `:js_helpers`.
-  """
-  @spec js_helpers(t()) :: MapSet.t({atom(), arity()})
-  def js_helpers(%__MODULE__{} = graph), do: linked!(graph, :js_helpers)
-
-  @doc """
-  Returns the routed LiveViews that can run each LiveView's code. Needs
-  `:live_hosts`.
-  """
-  @spec live_hosts(t()) :: LiveHosts.t()
-  def live_hosts(%__MODULE__{} = graph), do: linked!(graph, :live_hosts)
-
-  defp linked!(graph, link) do
-    case Map.fetch!(graph, link) do
-      :not_linked ->
-        raise ArgumentError,
-              "the graph has no #{inspect(link)} link; add it to the check's `needs:` option"
-
-      %StoredLink{} ->
-        raise ArgumentError,
-              "the graph holds the stored form of the #{inspect(link)} link; " <>
-                "`Soundcheck.Graph.Link.resolve/2` returns the value checks read"
-
-      value ->
-        value
-    end
-  end
 
   @doc "Returns the templates any function of `module` renders, in graph order."
   @spec templates_of(t(), module()) :: [Template.t()]

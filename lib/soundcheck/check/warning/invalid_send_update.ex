@@ -44,7 +44,7 @@ defmodule Soundcheck.Check.Warning.InvalidSendUpdate do
   @functions [:send_update, :send_update_after]
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for {entry, clause} <- Graph.clauses(graph),
         {function, meta, args} <- Calls.named(clause.body, @functions, aliases: entry.aliases),
         {module, assigns} <- [target(args, entry)],

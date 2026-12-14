@@ -13,6 +13,7 @@ defmodule Soundcheck.Analysis.Events do
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
   alias Soundcheck.Graph.RenderIndex
   alias Soundcheck.Graph.RouteHooks
   alias Soundcheck.Heex.Node
@@ -29,10 +30,10 @@ defmodule Soundcheck.Analysis.Events do
   fails, keeps the original template and emitter for diagnostics.
   Needs `:render_index` and `:js_helpers`.
   """
-  @spec sites(Graph.t()) :: Enumerable.t(site())
-  def sites(%Graph{} = graph) do
-    index = Graph.render_index(graph)
-    helpers = Graph.js_helpers(graph)
+  @spec sites(Graph.t(), Links.t()) :: Enumerable.t(site())
+  def sites(%Graph{} = graph, %Links{} = links) do
+    index = Links.render_index(links)
+    helpers = Links.js_helpers(links)
 
     Stream.flat_map(graph.templates, fn template ->
       Stream.flat_map(
@@ -51,7 +52,7 @@ defmodule Soundcheck.Analysis.Events do
 
   @doc """
   Resolves the modules that receive `emitter` from `template`, given the
-  index from `Soundcheck.Graph.render_index/1`. A call
+  index from `Soundcheck.Graph.Links.render_index/1`. A call
   site whose attrs rule out an `:if` guard around the emitter
   (`Soundcheck.Analysis.Guards`) renders no route to it.
   """

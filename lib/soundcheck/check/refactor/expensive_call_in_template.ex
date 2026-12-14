@@ -53,7 +53,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveCallInTemplate do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     for template <- graph.templates,
         aliases = aliases(graph, template),
         expression <- Reads.expressions(template),

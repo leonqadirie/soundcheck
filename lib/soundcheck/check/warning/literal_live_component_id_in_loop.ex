@@ -35,7 +35,7 @@ defmodule Soundcheck.Check.Warning.LiteralLiveComponentIdInLoop do
   alias Soundcheck.Heex.Node
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         {id, span} <- looped_ids(template.root, false) do
       Diagnostic.new(

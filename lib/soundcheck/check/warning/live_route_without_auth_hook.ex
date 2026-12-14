@@ -58,7 +58,7 @@ defmodule Soundcheck.Check.Warning.LiveRouteWithoutAuthHook do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     own = for %{name: name} <- graph.modules, name != nil, into: MapSet.new(), do: name
 
     routes =

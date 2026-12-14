@@ -46,7 +46,7 @@ defmodule Soundcheck.Check.Design.UnreadAssign do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     layout_reads = AssignUse.layout_reads(graph)
 
     for %{kind: kind, name: name} = entry <- graph.modules,

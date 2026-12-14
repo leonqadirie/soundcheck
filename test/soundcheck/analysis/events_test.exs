@@ -160,12 +160,13 @@ defmodule Soundcheck.Analysis.EventsTest do
     end
   end
 
-  test "sites/1 preserves the original emitter when forwarding fails" do
+  test "sites/2 preserves the original emitter when forwarding fails" do
     source = template(~S|<button phx-click={@event}>x</button>|, {EventComponents, :event_button})
     [emitter] = Emitter.from_template(source)
-    graph = %Graph{templates: [source], render_index: @empty, js_helpers: MapSet.new()}
+    graph = %Graph{templates: [source]}
+    links = %Graph.Links{render_index: @empty, js_helpers: MapSet.new()}
 
-    assert Enum.to_list(Events.sites(graph)) == [
+    assert Enum.to_list(Events.sites(graph, links)) == [
              {:unverifiable, source, emitter, :no_render_path}
            ]
   end

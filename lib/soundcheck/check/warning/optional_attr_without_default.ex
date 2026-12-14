@@ -41,7 +41,7 @@ defmodule Soundcheck.Check.Warning.OptionalAttrWithoutDefault do
   alias Soundcheck.Heex.Reads
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for module <- graph.modules,
         module.name != nil,
         {fun, declarations} <- module.components,

@@ -50,7 +50,7 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for %{kind: kind, name: module} = entry <- graph.modules,
         kind in [:live_view, :live_component],
         forms = forms(graph, entry),

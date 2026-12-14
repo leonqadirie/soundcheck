@@ -59,14 +59,15 @@ defmodule Soundcheck.Check.Warning.PatchToForeignLiveView do
   alias Soundcheck.Analysis.Routes
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
   alias Soundcheck.Graph.LiveHosts
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
-    index = Routes.index(Graph.routes(graph))
-    hosts = Graph.live_hosts(graph)
+  def analyze(%Graph{} = graph, links, _params) do
+    index = Routes.index(Links.routes(links))
+    hosts = Links.live_hosts(links)
 
-    for {entry, :view} <- Graph.live_modules(graph),
+    for {entry, :view} <- Links.live_modules(links),
         {path, span, anchor} <- Navigation.targets(graph, entry, :patch, [:server]),
         {:ok, segments} <- [Routes.segments(path)],
         [_ | _] = candidates <- [Routes.matching(index, segments)],

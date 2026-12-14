@@ -51,18 +51,19 @@ defmodule Soundcheck.Check.Warning.PatchWithoutHandleParams do
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
   alias Soundcheck.Graph.LiveHosts
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
-    routes = Graph.routes(graph)
-    views = Graph.live_modules(graph)
+  def analyze(%Graph{} = graph, links, _params) do
+    routes = Links.routes(links)
+    views = Links.live_modules(links)
 
     index = Routes.index(routes)
-    route_hooks = Graph.route_hooks(graph)
+    route_hooks = Links.route_hooks(links)
 
     own(views, graph, route_hooks, index) ++
-      hosted(views, graph, route_hooks, index, Graph.live_hosts(graph))
+      hosted(views, graph, route_hooks, index, Links.live_hosts(links))
   end
 
   defp own(views, graph, route_hooks, index) do

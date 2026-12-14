@@ -5,8 +5,7 @@ defmodule Soundcheck.Check.EventPayloadMismatchTest do
 
   alias Soundcheck.Check.Warning.EventPayloadMismatch
   alias Soundcheck.Graph
-  alias Soundcheck.Graph.Link
-  alias Soundcheck.Graph.StoredLink
+  alias Soundcheck.Graph.Linker
   alias Soundcheck.Rule
 
   @fixture "test/support/fixtures/event_payloads.ex"
@@ -42,14 +41,11 @@ defmodule Soundcheck.Check.EventPayloadMismatchTest do
     path = "test/support/fixtures/forwarded_payloads.ex"
     source = File.read!(path)
 
-    graph =
-      [{path, source}]
-      |> inputs()
-      |> Graph.build(js_paths: [])
-      |> Link.link(EventPayloadMismatch.needs())
+    graph = [{path, source}] |> inputs() |> Graph.build(js_paths: [])
+    links = Linker.link(graph, EventPayloadMismatch.needs())
+    params = EventPayloadMismatch.param_defaults()
 
-    assert [diagnostic] =
-             Rule.run(EventPayloadMismatch, graph, EventPayloadMismatch.param_defaults())
+    assert [diagnostic] = Rule.run(EventPayloadMismatch, graph, links, params)
 
     assert text_at(source, diagnostic.primary) == "save"
     assert elem(diagnostic.primary.start, 0) == 9
@@ -83,7 +79,7 @@ defmodule Soundcheck.Check.EventPayloadMismatchTest do
       |> inputs()
       |> Graph.build(js_paths: [])
 
-    %StoredLink{value: stored} = Link.compute(:render_index, graph)
+    stored = Linker.compute(:render_index, graph)
 
     template =
       Enum.find(
@@ -95,9 +91,9 @@ defmodule Soundcheck.Check.EventPayloadMismatchTest do
     # can.
     assert :erts_debug.flat_size(stored) < :erts_debug.flat_size(template)
 
-    graph = Link.link(graph, EventPayloadMismatch.needs())
+    links = Linker.link(graph, EventPayloadMismatch.needs())
     params = EventPayloadMismatch.param_defaults()
-    diagnostics = Rule.run(EventPayloadMismatch, graph, params)
+    diagnostics = Rule.run(EventPayloadMismatch, graph, links, params)
 
     assert [diagnostic] = diagnostics
     assert diagnostic.primary.file == "lib/event_components.ex"

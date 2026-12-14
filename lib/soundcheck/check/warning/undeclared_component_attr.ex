@@ -65,7 +65,7 @@ defmodule Soundcheck.Check.Warning.UndeclaredComponentAttr do
   alias Soundcheck.Heex.Reads
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     implicit = MapSet.new(Keyword.fetch!(params, :implicit_assigns))
 
     for module <- graph.modules,

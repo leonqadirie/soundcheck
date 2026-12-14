@@ -40,7 +40,7 @@ defmodule Soundcheck.Check.Refactor.TemplateBoundVariable do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         %Node.Eex{ast: {:=, _, [{name, meta, context}, _value]}} = binding <-
           eex_nodes(template.root),

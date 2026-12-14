@@ -43,7 +43,7 @@ defmodule Soundcheck.Check.Readability.InvalidSuppression do
   alias Soundcheck.Suppression
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     checks = checks()
 
     known =

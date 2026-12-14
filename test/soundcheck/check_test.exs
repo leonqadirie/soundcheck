@@ -18,7 +18,7 @@ defmodule Soundcheck.CheckTest do
       explanations: [check: "Counts its analyses."]
 
     @impl Soundcheck.Rule
-    def analyze(_graph, params) do
+    def analyze(_graph, _links, params) do
       send(params[:notify], :analyzed)
       []
     end

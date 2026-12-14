@@ -54,13 +54,14 @@ defmodule Soundcheck.Check.Warning.AssignSetOnlyWhenConnected do
   alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
   alias Soundcheck.Heex.Reads
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
-    route_hooks = Graph.route_hooks(graph)
+  def analyze(%Graph{} = graph, links, _params) do
+    route_hooks = Links.route_hooks(links)
 
-    for {entry, :view} <- Graph.live_modules(graph),
+    for {entry, :view} <- Links.live_modules(links),
         {candidates, resolution} <- [candidates(entry, route_hooks)],
         MapSet.size(candidates) > 0,
         template <- Components.render_templates(graph, entry.name),

@@ -43,7 +43,7 @@ defmodule Soundcheck.Check.Warning.FormWithoutRecovery do
   alias Soundcheck.Heex.Walker
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
         %Node.Element{tag: tag} = form <- Walker.elements(template.root),
         tag in ["form", ".form", ".simple_form"],

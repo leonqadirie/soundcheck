@@ -57,14 +57,15 @@ defmodule Soundcheck.Check.Warning.PossiblyUnsetAssign do
   alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.Links
   alias Soundcheck.Heex.Reads
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
-    route_hooks = Graph.route_hooks(graph)
+  def analyze(%Graph{} = graph, links, params) do
+    route_hooks = Links.route_hooks(links)
     assumed = MapSet.new(Keyword.fetch!(params, :assume_set))
 
-    for {entry, :view} <- Graph.live_modules(graph),
+    for {entry, :view} <- Links.live_modules(links),
         {:ok, guaranteed, resolution} <- [guaranteed(entry, route_hooks, assumed)],
         template <- Components.render_templates(graph, entry.name),
         {:ok, render_keys} <- [Assigns.render_keys(graph, template)],

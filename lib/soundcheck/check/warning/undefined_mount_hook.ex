@@ -44,7 +44,7 @@ defmodule Soundcheck.Check.Warning.UndefinedMountHook do
   alias Soundcheck.Graph
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _params) do
+  def analyze(%Graph{} = graph, _links, _params) do
     for %{name: name, on_mount: [_ | _] = hooks} <- graph.modules,
         name != nil,
         %{module: module, arg: arg, span: span} <- hooks,

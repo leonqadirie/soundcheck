@@ -96,7 +96,7 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
   @callbacks [{:handle_event, 3}, {:handle_params, 3}]
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, params) do
+  def analyze(%Graph{} = graph, _links, params) do
     # Leave Ash authorization to its policy checks.
     contexts =
       for %{name: name, uses: uses} <- graph.modules,
