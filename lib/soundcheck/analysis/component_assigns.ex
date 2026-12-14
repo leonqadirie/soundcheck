@@ -13,12 +13,13 @@ defmodule Soundcheck.Analysis.ComponentAssigns do
   # the clause that holds a template.
 
   alias Soundcheck.Analysis.Assigns
+  alias Soundcheck.Elixir.ModuleIndex.Clause
   alias Soundcheck.Heex.Template
 
   @assign_calls [:assign, :assign_new, :update]
 
   @doc "The keys the clauses assign, or `:open`."
-  @spec keys([map()]) :: {:ok, MapSet.t(atom())} | :open
+  @spec keys([Clause.t()]) :: {:ok, MapSet.t(atom())} | :open
   def keys(clauses) do
     Enum.reduce_while(clauses, {:ok, MapSet.new()}, fn clause, {:ok, keys} ->
       case body_keys(clause.body) do
@@ -34,7 +35,7 @@ defmodule Soundcheck.Analysis.ComponentAssigns do
   last one starting at or before an inline `~H` template; a template file
   belongs to no single clause and gets none.
   """
-  @spec head_keys([map()], Template.t()) :: MapSet.t(atom())
+  @spec head_keys([Clause.t()], Template.t()) :: MapSet.t(atom())
   def head_keys(clauses, %Template{origin: :sigil, id: {_file, {line, _column}}}) do
     clauses
     |> Enum.filter(&(&1.line <= line))

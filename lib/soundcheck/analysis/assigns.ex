@@ -25,6 +25,7 @@ defmodule Soundcheck.Analysis.Assigns do
 
   alias Soundcheck.Analysis.Connected
   alias Soundcheck.Beam.DebugInfo
+  alias Soundcheck.Elixir.ModuleIndex.Clause
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Template
 
@@ -97,7 +98,7 @@ defmodule Soundcheck.Analysis.Assigns do
   Interprets the `mount/3` clauses for one context. `connected?` selects
   the branch of `if connected?(socket)`.
   """
-  @spec mount(list(map()), boolean()) :: result()
+  @spec mount([Clause.t()], boolean()) :: result()
   def mount(clauses, connected?) do
     clauses
     |> Enum.map(fn clause ->
@@ -144,7 +145,7 @@ defmodule Soundcheck.Analysis.Assigns do
   @doc """
   The keys the source clauses may assign on any path, in either context.
   """
-  @spec any_path(list(map())) :: result()
+  @spec any_path([Clause.t()]) :: result()
   def any_path(clauses), do: join_all([mount(clauses, true), mount(clauses, false)], empty())
 
   @doc """

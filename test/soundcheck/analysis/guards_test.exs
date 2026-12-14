@@ -3,6 +3,8 @@ defmodule Soundcheck.Analysis.GuardsTest do
 
   import Soundcheck.HeexCase, only: [element: 2]
 
+  alias __MODULE__.NamelessAttr
+  alias __MODULE__.NilOpts
   alias Soundcheck.Analysis.Guards
   alias Soundcheck.Heex.Parser
   alias SoundcheckFixtures.GuardedComponents
@@ -25,6 +27,16 @@ defmodule Soundcheck.Analysis.GuardsTest do
   end
 
   @bar {:function, GuardedComponents, :bar}
+
+  # `__components__/0` answers that LiveView never produces.
+  defmodule NamelessAttr do
+    def __components__, do: %{bar: %{kind: :def, line: 1, attrs: [%{}], slots: []}}
+  end
+
+  defmodule NilOpts do
+    def __components__,
+      do: %{bar: %{kind: :def, line: 1, attrs: [%{name: :toggle?, opts: nil}], slots: []}}
+  end
 
   describe "conditions/2" do
     test "an :if that reads only guards lists them" do
@@ -143,6 +155,14 @@ defmodule Soundcheck.Analysis.GuardsTest do
         refute Guards.holds?([{:guards, [toggle?: :falsy]}], site(""), callee)
         refute Guards.excluded?([toggle?: :truthy], site(""), callee)
       end
+    end
+
+    test "near miss: a compiled attr without a name is unknown" do
+      refute Guards.excluded?([toggle?: :truthy], site(""), {:function, NamelessAttr, :bar})
+    end
+
+    test "near miss: a compiled attr without keyword opts is unknown" do
+      refute Guards.excluded?([toggle?: :truthy], site(""), {:function, NilOpts, :bar})
     end
 
     test "an opaque condition never holds" do
