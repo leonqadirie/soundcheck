@@ -104,6 +104,7 @@ lib/
     baseline.ex                          # fingerprints of accepted findings
     runner.ex                            # drives the engine for mix soundcheck
 
+    route.ex                             # live route metadata and mount hook type
     span.ex                              # %Span{file, start: {l, c}, stop: {l, c}}
     line_index.ex                        # byte offset -> {line, column}
     columns.ex                           # normalize parser columns to codepoints
@@ -142,6 +143,9 @@ lib/
       link.ex                            # adds the links the run's checks need
       current.ex                         # holds the run's graph
       stored_link.ex                     # references before link resolution
+      render_index.ex                    # stored and resolved component call sites
+      route_hooks.ex                     # session mount hooks grouped by LiveView
+      live_hosts.ex                      # host data and queries for routed views
     analysis/
       events.ex                          # event forwarding, receivers and handler checks
       events/emitter.ex                  # HEEx event attributes and JS.push expressions
@@ -151,7 +155,7 @@ lib/
       hooks.ex                           # JS hook registry, usages, pushed events
       components.ex                      # call site -> definition
       live_modules.ex                    # source modules paired with compiled forms
-      live_hosts.ex                      # possible roots of delegated or nested views
+      live_hosts.ex                      # infers possible hosts from compiled code
       guards.ex                          # conditions around template elements
       connected.ex                       # branch outcomes by mount context
       assigns.ex                         # assign keys callbacks set (abstract interpretation)
@@ -469,7 +473,7 @@ Each check declares its shared links in `needs:`. [Graph.Link](../lib/soundcheck
 
 For example, SC101 asks for `[:routes, :render_index, :js_helpers]`. Routes supply session hooks that may intercept the event. The render index connects a template with callers. The helper set prevents a client-only JS command from looking like a dynamic server event. Other relationships, such as whether a particular handler matches, depend on the query and the check's parameters. Checks compute them rather than storing one edge per possible finding.
 
-`Graph.routes/1` and `Graph.route_hooks/1` read the same link. The linker groups the hooks once when it loads the routes, so neither accessor needs a second router scan.
+`Graph.routes/1` and `Graph.route_hooks/1` read the same link. The linker loads a list of `Soundcheck.Route` structs and groups their mount hooks by LiveView module in a `Graph.RouteHooks` struct. Both accessors share one router scan.
 
 ### 5.3 Storage
 
@@ -477,7 +481,7 @@ For example, SC101 asks for `[:routes, :render_index, :js_helpers]`. Routes supp
 
 Publishing a persistent term or sending a task result can copy every referenced template. `Graph.StoredLink` therefore uses identifiers for large graph entries. `Link.resolve/2` replaces them with the graph's own terms in the reader. Accessors reject unresolved stored links.
 
-`Components.Index` has `sites` and `delegators`. A callee key distinguishes `{:function, module, fun}` from `{:live_component, module}`. A stored call site identifies the caller module and function, the template's position among that owner's templates, and the element position. The resolved form holds `{template, element}`. Two identical-looking buttons in one template still have distinct positions.
+`Graph.RenderIndex` has `sites` and `delegators`. A callee key distinguishes `{:function, module, fun}` from `{:live_component, module}`. A stored call site identifies the caller module and function, the template's position among that owner's templates, and the element position. The resolved form holds `{template, element}`. Two identical-looking buttons in one template still have distinct positions.
 
 `live_modules` likewise stores kinds before resolving them to `{entry, kind}` pairs. Routes, JS helper names and hosts need no such substitution. The stored wrapper makes the storage boundary visible even when the underlying value already has the shape a check consumes.
 
@@ -764,7 +768,7 @@ SC601 needs evidence of a callback, while SC107 asks whether a particular messag
 - SC702 compares sessions for `push_navigate`, `<.link navigate>` and `JS.navigate`. Crossing a session boundary works but reloads the page.
 - SC703 checks whether the LiveView patched by `push_patch`, `<.link patch>` or `JS.patch` defines `handle_params/3`.
 
-**Hosts.** A routed LiveView runs another LiveView's code when it delegates its callbacks (`socket.assigns.page.handle_event(event, params, socket)`) or nests it (`live_render(@socket, Child)`; a nested LiveView forwards its patch to the root process). The `:live_hosts` link (`Soundcheck.Analysis.LiveHosts`) records a routed LiveView as a host of every module its macro-expanded function bodies name, as the receiver of a remote call or as a bare atom. Only direct references count.
+**Hosts.** A routed LiveView runs another LiveView's code when it delegates its callbacks (`socket.assigns.page.handle_event(event, params, socket)`) or nests it (`live_render(@socket, Child)`; a nested LiveView forwards its patch to the root process). `Analysis.LiveHosts.infer/1` builds the `:live_hosts` link. The resulting `Graph.LiveHosts` struct records a routed LiveView as a host of every module its macro-expanded function bodies name, as the receiver of a remote call or as a bare atom. Only direct references count.
 
 A host selected through configuration can escape detection. Conversely, a simple utility call can make an unrelated view look like a host. The checks use this evidence conservatively:
 

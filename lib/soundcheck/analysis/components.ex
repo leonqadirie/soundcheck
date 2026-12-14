@@ -12,48 +12,17 @@ defmodule Soundcheck.Analysis.Components do
   alias Soundcheck.Beam.DebugInfo
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.RenderIndex
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template
   alias Soundcheck.Once
-
-  @type callee :: {:function, module(), atom()} | {:live_component, module()}
-  @type delegators :: %{callee() => [{module(), atom()}]}
-
-  @typedoc "A call site: the calling template and the component element."
-  @type site :: {Template.t(), Node.Element.t()}
-
-  @typedoc """
-  A stored call site, `{module, fun, template, element}`: the calling
-  template's position among the templates `module.fun` owns, and the
-  element's position among that template's component elements, both in
-  source order.
-  """
-  @type site_ref :: {module(), atom(), non_neg_integer(), non_neg_integer()}
-
-  defmodule Index do
-    @moduledoc false
-    # How templates reach one another: component call sites by callee, and
-    # the functions that hand each callee their assigns whole.
-    @enforce_keys [:sites, :delegators]
-    defstruct [:sites, :delegators]
-
-    @type t :: t(Soundcheck.Analysis.Components.site())
-
-    @typedoc "The index as `Soundcheck.Analysis.Components.render_index/1` stores it."
-    @type stored :: t(Soundcheck.Analysis.Components.site_ref())
-
-    @type t(site) :: %__MODULE__{
-            sites: %{Soundcheck.Analysis.Components.callee() => [site]},
-            delegators: Soundcheck.Analysis.Components.delegators()
-          }
-  end
 
   @doc """
   Builds the stored render index: `call_sites/1` plus delegations. Each
   module's delegations decode its expanded AST, so modules read in
   parallel. `resolve_index/2` turns the result into the index checks read.
   """
-  @spec render_index(Graph.t()) :: Index.stored()
+  @spec render_index(Graph.t()) :: RenderIndex.stored()
   def render_index(%Graph{} = graph) do
     # Send each task a unique module name. Filtering targets in the caller
     # avoids copying the graph into every task.
@@ -67,7 +36,7 @@ defmodule Soundcheck.Analysis.Components do
           Map.update(acc, {:function, target, target_fun}, [{module, fun}], &[{module, fun} | &1])
       end
 
-    %Index{sites: call_sites(graph), delegators: delegators}
+    %RenderIndex{sites: call_sites(graph), delegators: delegators}
   end
 
   @doc """
@@ -163,7 +132,7 @@ defmodule Soundcheck.Analysis.Components do
   Returns a map from each resolved callee to references to its call sites,
   in source order. A call that does not resolve gets no entry.
   """
-  @spec call_sites(Graph.t()) :: %{callee() => [site_ref()]}
+  @spec call_sites(Graph.t()) :: %{RenderIndex.callee() => [RenderIndex.site_ref()]}
   def call_sites(%Graph{} = graph) do
     modules = Map.new(graph.modules, &{&1.name, &1})
 
@@ -204,8 +173,8 @@ defmodule Soundcheck.Analysis.Components do
   Swaps the call-site references of a stored render index for `graph`'s
   own templates and elements. `graph` is the graph `render_index/1` read.
   """
-  @spec resolve_index(Index.stored(), Graph.t()) :: Index.t()
-  def resolve_index(%Index{sites: refs} = index, %Graph{} = graph) do
+  @spec resolve_index(RenderIndex.stored(), Graph.t()) :: RenderIndex.t()
+  def resolve_index(%RenderIndex{sites: refs} = index, %Graph{} = graph) do
     callers =
       for({_callee, sites} <- refs, {module, fun, nth, _position} <- sites, uniq: true) do
         {module, fun, nth}
@@ -229,7 +198,7 @@ defmodule Soundcheck.Analysis.Components do
 
   @doc "Resolves one component element of a template owned by `entry`."
   @spec resolve(Node.Element.t(), ModuleIndex.Entry.t(), %{String.t() => [{module(), atom()}]}) ::
-          {:ok, callee()} | :error
+          {:ok, RenderIndex.callee()} | :error
   def resolve(
         %Node.Element{kind: :local_component, tag: ".live_component"} = element,
         entry,

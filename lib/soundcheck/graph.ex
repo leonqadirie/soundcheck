@@ -7,11 +7,15 @@ defmodule Soundcheck.Graph do
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Graph.Input
   alias Soundcheck.Graph.JS
+  alias Soundcheck.Graph.LiveHosts
   alias Soundcheck.Graph.Load
+  alias Soundcheck.Graph.RenderIndex
+  alias Soundcheck.Graph.RouteHooks
   alias Soundcheck.Graph.StoredLink
   alias Soundcheck.Graph.Templates
   alias Soundcheck.Heex.Template
   alias Soundcheck.JS.Extractor
+  alias Soundcheck.Route
 
   @links [:live_modules, :routes, :render_index, :js_helpers, :live_hosts]
 
@@ -40,25 +44,11 @@ defmodule Soundcheck.Graph do
           templates_by_owner: %{{module(), atom()} => [Template.t()]},
           templates_by_module: %{module() => [Template.t()]},
           live_modules: [{ModuleIndex.Entry.t(), :view | :component}] | :not_linked,
-          routes: %{routes: [route()], hooks: route_hooks()} | :not_linked,
-          render_index: render_index() | :not_linked,
+          routes: %{routes: [Route.t()], hooks: RouteHooks.t()} | :not_linked,
+          render_index: RenderIndex.t() | :not_linked,
           js_helpers: MapSet.t({atom(), arity()}) | :not_linked,
-          live_hosts: live_hosts() | :not_linked
+          live_hosts: LiveHosts.t() | :not_linked
         }
-
-  # The graph layer sits below the Beam and analysis layers that produce
-  # these links, so it names their structs without their types.
-  @typedoc "A live route, a `Soundcheck.Beam.Introspect.Route`."
-  @type route :: struct()
-
-  @typedoc "A `Soundcheck.Analysis.MountHooks.RouteHooks`."
-  @type route_hooks :: struct()
-
-  @typedoc "A `Soundcheck.Analysis.Components.Index`."
-  @type render_index :: struct()
-
-  @typedoc "A `Soundcheck.Analysis.LiveHosts`."
-  @type live_hosts :: struct()
 
   @typedoc "A link between files that `Soundcheck.Graph.Link` adds on demand."
   @type link :: :live_modules | :routes | :render_index | :js_helpers | :live_hosts
@@ -155,18 +145,18 @@ defmodule Soundcheck.Graph do
   def live_modules(%__MODULE__{} = graph), do: linked!(graph, :live_modules)
 
   @doc "Returns the live routes of every router in the graph. Needs `:routes`."
-  @spec routes(t()) :: [route()]
+  @spec routes(t()) :: [Route.t()]
   def routes(%__MODULE__{} = graph), do: linked!(graph, :routes).routes
 
   @doc "Returns live session mount hooks grouped by LiveView. Needs `:routes`."
-  @spec route_hooks(t()) :: route_hooks()
+  @spec route_hooks(t()) :: RouteHooks.t()
   def route_hooks(%__MODULE__{} = graph), do: linked!(graph, :routes).hooks
 
   @doc """
   Returns the render index: component call sites by callee, and the
   functions that hand each callee their assigns whole. Needs `:render_index`.
   """
-  @spec render_index(t()) :: render_index()
+  @spec render_index(t()) :: RenderIndex.t()
   def render_index(%__MODULE__{} = graph), do: linked!(graph, :render_index)
 
   @doc """
@@ -180,7 +170,7 @@ defmodule Soundcheck.Graph do
   Returns the routed LiveViews that can run each LiveView's code. Needs
   `:live_hosts`.
   """
-  @spec live_hosts(t()) :: live_hosts()
+  @spec live_hosts(t()) :: LiveHosts.t()
   def live_hosts(%__MODULE__{} = graph), do: linked!(graph, :live_hosts)
 
   defp linked!(graph, link) do

@@ -1,17 +1,17 @@
 defmodule Soundcheck.Analysis.Events.Targets do
   @moduledoc false
 
-  alias Soundcheck.Analysis.Components
   alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
+  alias Soundcheck.Graph.RenderIndex
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template
 
   @target_depth 4
 
   @doc "Resolves an explicit event target through function component attributes."
-  @spec resolve(Template.t(), Emitter.explicit_target(), Components.Index.t()) ::
+  @spec resolve(Template.t(), Emitter.explicit_target(), RenderIndex.t()) ::
           Diagnostic.resolved([module()])
   def resolve(template, :myself, index),
     do: target_component(template, :myself, index, @target_depth)

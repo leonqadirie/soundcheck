@@ -1,10 +1,10 @@
 defmodule Soundcheck.Analysis.RenderReach do
   @moduledoc false
 
-  alias Soundcheck.Analysis.Components
   alias Soundcheck.Analysis.Guards
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
+  alias Soundcheck.Graph.RenderIndex
   alias Soundcheck.Heex.Template
   alias Soundcheck.Span
 
@@ -12,15 +12,15 @@ defmodule Soundcheck.Analysis.RenderReach do
   Traces a template location back to the LiveViews that render it.
   A view is guarded only if every path crosses a condition we cannot prove.
   """
-  @spec views(Template.t(), Span.t(), Components.Index.t()) ::
+  @spec views(Template.t(), Span.t(), RenderIndex.t()) ::
           Diagnostic.resolved(%{module() => boolean()})
   def views(template, span, index), do: root_reach(template, span, index, MapSet.new(), false)
 
   @doc """
   The LiveViews that render LiveComponent `module`, along every render
-  path, given the index from `Soundcheck.Analysis.Components.render_index/1`.
+  path, given the index from `Soundcheck.Graph.render_index/1`.
   """
-  @spec parent_views(module(), Components.Index.t()) :: Diagnostic.resolved([module()])
+  @spec parent_views(module(), RenderIndex.t()) :: Diagnostic.resolved([module()])
   def parent_views(module, index) do
     with {:ok, reach} <- via_sites({:live_component, module}, nil, index, MapSet.new(), false),
          do: {:ok, reach |> Map.keys() |> Enum.sort()}

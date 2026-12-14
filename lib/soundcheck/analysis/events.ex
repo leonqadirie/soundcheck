@@ -6,15 +6,15 @@ defmodule Soundcheck.Analysis.Events do
   # other attr, so follow forwarded targets and event names back to each
   # call site.
 
-  alias Soundcheck.Analysis.Components
   alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Analysis.Events.Targets
   alias Soundcheck.Analysis.Handlers
-  alias Soundcheck.Analysis.MountHooks
   alias Soundcheck.Analysis.RenderReach
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.RenderIndex
+  alias Soundcheck.Graph.RouteHooks
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template
 
@@ -51,11 +51,11 @@ defmodule Soundcheck.Analysis.Events do
 
   @doc """
   Resolves the modules that receive `emitter` from `template`, given the
-  index from `Soundcheck.Analysis.Components.render_index/1`. A call
+  index from `Soundcheck.Graph.render_index/1`. A call
   site whose attrs rule out an `:if` guard around the emitter
   (`Soundcheck.Analysis.Guards`) renders no route to it.
   """
-  @spec receivers(Template.t(), Emitter.t(), Components.Index.t()) :: receivers()
+  @spec receivers(Template.t(), Emitter.t(), RenderIndex.t()) :: receivers()
   def receivers(%Template{} = template, emitter, index) do
     with {:ok, reach} <- receiver_reach(template, emitter, index),
          do: {:ok, reach |> Map.keys() |> Enum.sort()}
@@ -67,7 +67,7 @@ defmodule Soundcheck.Analysis.Events do
   `if`, `unless`, `case`, or `cond`) that no call site on the path proves.
   The emitter may never render for a guarded receiver.
   """
-  @spec receiver_reach(Template.t(), Emitter.t(), Components.Index.t()) ::
+  @spec receiver_reach(Template.t(), Emitter.t(), RenderIndex.t()) ::
           Diagnostic.resolved(%{module() => boolean()})
   def receiver_reach(
         %Template{} = template,
@@ -97,7 +97,7 @@ defmodule Soundcheck.Analysis.Events do
   `{:unverifiable, reason}` for paths that do not resolve. Emitters with a
   literal or dynamic event come back unchanged.
   """
-  @spec expand(Template.t(), Emitter.t(), Components.Index.t()) ::
+  @spec expand(Template.t(), Emitter.t(), RenderIndex.t()) ::
           [{:ok, Template.t(), Emitter.t()} | Diagnostic.unverifiable()]
   def expand(template, emitter, call_sites), do: expand(template, emitter, call_sites, 3)
 
@@ -175,7 +175,7 @@ defmodule Soundcheck.Analysis.Events do
   that lacks the event has a closed handler set, or `{:unverifiable,
   reason}` otherwise. `route_hooks` go to `Handlers.handler_set/3`.
   """
-  @spec check_handled([module()], String.t(), MountHooks.route_hooks()) ::
+  @spec check_handled([module()], String.t(), RouteHooks.t()) ::
           :handled | {:missing, [{module(), Handlers.handler_set()}]} | Diagnostic.unverifiable()
   def check_handled(receivers, event, route_hooks) do
     results =

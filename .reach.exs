@@ -10,7 +10,10 @@
       "Soundcheck.Graph",
       "Soundcheck.Graph.Input",
       "Soundcheck.Graph.JS",
+      "Soundcheck.Graph.LiveHosts",
       "Soundcheck.Graph.Load",
+      "Soundcheck.Graph.RenderIndex",
+      "Soundcheck.Graph.RouteHooks",
       "Soundcheck.Graph.StoredLink",
       "Soundcheck.Graph.Templates"
     ],
@@ -26,6 +29,7 @@
       "Soundcheck.Baseline"
     ],
     model: [
+      "Soundcheck.Route",
       "Soundcheck.Span",
       "Soundcheck.LineIndex",
       "Soundcheck.Columns",
@@ -138,7 +142,7 @@
       config: [],
       runner: [:graph, :linker, :model, :registry, :filters, :orchestration],
       output: [:model],
-      graph: [:cache, :elixir_front, :heex, :js],
+      graph: [:cache, :elixir_front, :heex, :js, :model],
       linker: [:graph, :analysis, :cache],
       checks: [:graph, :heex, :model, :filters, :analysis, :beam, :elixir_front],
       analysis: [:cache, :beam, :graph, :elixir_front, :heex, :js, :model],
@@ -149,7 +153,7 @@
       model: [],
       heex: [:model],
       elixir_front: [:heex, :model],
-      beam: [:cache],
+      beam: [:cache, :model],
       js: [:model],
       mix_tasks: [:cache, :runner, :output, :model, :registry, :filters, :config]
     ]

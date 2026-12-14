@@ -36,6 +36,13 @@ defmodule Soundcheck.Analysis.MountHooksTest do
       assert MountHooks.hook_modules(OtherLive, route_hooks) == [HookB]
     end
 
+    @tag plain_map: %{by_view: %{}}
+    test "rejects a plain map even when it has a by_view field", %{plain_map: plain_map} do
+      assert_raise FunctionClauseError, fn ->
+        MountHooks.hook_modules(DemoLive, plain_map)
+      end
+    end
+
     test "a LiveView no route points to has no route hooks" do
       route_hooks = MountHooks.route_hooks([route(DemoLive, [HookA])])
 

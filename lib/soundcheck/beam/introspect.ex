@@ -6,8 +6,7 @@ defmodule Soundcheck.Beam.Introspect do
 
   alias Mix.Project
   alias Soundcheck.Once
-
-  @type mount_hook :: {module(), term()}
+  alias Soundcheck.Route
 
   defmodule LiveInfo do
     @moduledoc false
@@ -18,7 +17,7 @@ defmodule Soundcheck.Beam.Introspect do
 
     @type t :: %__MODULE__{
             kind: :view | :component,
-            on_mount: [Soundcheck.Beam.Introspect.mount_hook()]
+            on_mount: [Route.mount_hook()]
           }
   end
 
@@ -31,23 +30,6 @@ defmodule Soundcheck.Beam.Introspect do
         }
 
   @type component :: %{kind: :def | :defp, line: pos_integer(), attrs: [attr()], slots: [map()]}
-
-  defmodule Route do
-    @moduledoc false
-    @enforce_keys [:path, :verb, :live_view, :action, :live_session, :on_mount]
-    defstruct [:path, :verb, :live_view, :action, :live_session, :on_mount]
-
-    @type t :: %__MODULE__{
-            path: String.t(),
-            verb: atom(),
-            live_view: module(),
-            action: atom() | nil,
-            live_session: atom(),
-            on_mount: [Soundcheck.Beam.Introspect.mount_hook()]
-          }
-  end
-
-  @type route :: Route.t()
 
   @doc """
   Returns whether `module` is a LiveView or LiveComponent and, for a
@@ -115,7 +97,7 @@ defmodule Soundcheck.Beam.Introspect do
   explicit `live_session :default` without hooks.
   """
   @spec live_routes(module()) ::
-          {:ok, [route()]} | {:error, :not_loadable | :not_a_router | :unexpected_shape}
+          {:ok, [Route.t()]} | {:error, :not_loadable | :not_a_router | :unexpected_shape}
   def live_routes(router) do
     probe({:live_routes, router}, router, :__routes__, 0, fn
       routes when is_list(routes) ->

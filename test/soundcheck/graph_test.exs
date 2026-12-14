@@ -2,6 +2,10 @@ defmodule Soundcheck.GraphTest do
   use ExUnit.Case, async: true
 
   alias Soundcheck.Graph
+  alias Soundcheck.Graph.RenderIndex
+  alias Soundcheck.Heex.Node
+  alias Soundcheck.Heex.Template
+  alias Soundcheck.Route
 
   @tag :tmp_dir
   test "build indexes shared template owners and combines unreadable HEEx and JS paths", %{
@@ -53,11 +57,28 @@ defmodule Soundcheck.GraphTest do
     {inputs, []} = Graph.Input.load(["test/support/fixtures/session_hooks.ex"])
     graph = inputs |> Graph.build(js_paths: []) |> Graph.Link.link([:routes])
 
-    assert [%{live_view: view}] = Graph.routes(graph)
+    assert [%Route{live_view: view}] = Graph.routes(graph)
 
-    assert Graph.route_hooks(graph).by_view == %{
-             view => [{SoundcheckFixtures.SessionEventHook, :default}]
+    assert Graph.route_hooks(graph) == %Graph.RouteHooks{
+             by_view: %{view => [{SoundcheckFixtures.SessionEventHook, :default}]}
            }
+  end
+
+  test "the render index resolves stored positions to the caller and element" do
+    {inputs, []} = Graph.Input.load(["test/support/fixtures/events.ex"])
+    graph = Graph.build(inputs, js_paths: [])
+    callee = {:function, SoundcheckFixtures.EventComponents, :save_button}
+    stored = Graph.Link.compute(:render_index, graph)
+
+    assert %RenderIndex{sites: %{^callee => [{SoundcheckFixtures.EventsLive, :render, 0, 0}]}} =
+             stored.value
+
+    assert %RenderIndex{
+             sites: %{^callee => [{%Template{owner: owner}, %Node.Element{tag: ".save_button"}}]}
+           } =
+             Graph.Link.resolve(stored, graph)
+
+    assert owner == {SoundcheckFixtures.EventsLive, :render}
   end
 
   test "a link's accessor raises on the stored form of the link" do
@@ -70,7 +91,9 @@ defmodule Soundcheck.GraphTest do
   end
 
   test "Graph.Link keeps the links a graph already holds" do
-    graph = %{Graph.build([], js_paths: []) | routes: %{routes: [:kept], hooks: %{}}}
+    {inputs, []} = Graph.Input.load(["test/support/fixtures/session_hooks.ex"])
+    graph = inputs |> Graph.build(js_paths: []) |> Graph.Link.link([:routes])
+    graph = %{graph | modules: []}
 
     assert Graph.Link.link(graph, [:routes]) == graph
   end

@@ -10,7 +10,7 @@ defmodule Soundcheck.Graph.CurrentTest do
 
     assert graph.live_modules == []
     assert Graph.routes(graph) == []
-    assert Graph.route_hooks(graph).by_view == %{}
+    assert Graph.route_hooks(graph) == %Graph.RouteHooks{by_view: %{}}
     assert graph.render_index == :not_linked
     assert graph.js_helpers == :not_linked
   end
