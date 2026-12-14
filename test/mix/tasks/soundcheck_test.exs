@@ -144,10 +144,11 @@ defmodule Mix.Tasks.SoundcheckTest do
   @tag :tmp_dir
   test "a written baseline silences the recorded findings", %{tmp_dir: tmp_dir} do
     in_project(tmp_dir, fn ->
-      {0, output} = run_task(@write)
+      {0, output} = run_task(["--baseline", "custom.exs" | @write])
       assert output =~ "recorded"
+      refute File.exists?(Baseline.default_path())
 
-      assert {0, output} = run_task(["--all", "--no-compile"])
+      assert {0, output} = run_task(["--all", "--no-compile", "--baseline", "custom.exs"])
       assert output =~ "0 findings"
 
       assert {1, _output} = run_task(["--all", "--no-compile", "--no-baseline"])
@@ -159,10 +160,22 @@ defmodule Mix.Tasks.SoundcheckTest do
     in_project(tmp_dir, fn ->
       {0, _output} = run_task(@write)
       recorded = File.read!(Baseline.default_path())
+      entries = Baseline.entries(Baseline.default_path())
+
+      # Entries no run reproduces: one of the check --only runs, one in
+      # JavaScript of a check it does not run.
+      stale_sc101 = {"SC101", "lib/events.ex", "0000000000000000"}
+      stale_sc1002 = {"SC1002", "assets/js/app.js", "0000000000000000"}
+
+      File.write!(
+        Baseline.default_path(),
+        Baseline.render([], [stale_sc101, stale_sc1002 | entries])
+      )
 
       {0, output} = run_task(["--only", "SC101" | @write])
       assert output =~ "kept"
-      assert File.read!(Baseline.default_path()) == recorded
+      assert Baseline.entries(Baseline.default_path()) == Enum.sort([stale_sc1002 | entries])
+      seeded = File.read!(Baseline.default_path())
 
       # A run over lib/connected.ex alone misses the template in
       # lib/events.ex that uses the Chart and InfiniteScroll hooks, so it
@@ -170,8 +183,8 @@ defmodule Mix.Tasks.SoundcheckTest do
       # to the task, so it is refused too.
       for paths <- [["lib/connected.ex"], ["lib/events.ex", "lib/connected.ex"]] do
         args = @write ++ Enum.flat_map(paths, &["--path", &1])
-        assert_raise Mix.Error, ~r/drop --path/, fn -> run_task(args) end
-        assert File.read!(Baseline.default_path()) == recorded
+        assert_raise Mix.Error, ~r/remove --path/, fn -> run_task(args) end
+        assert File.read!(Baseline.default_path()) == seeded
       end
 
       {0, _output} = run_task(@write)

@@ -13,9 +13,10 @@ defmodule Soundcheck.Baseline do
   #
   # Rewriting a baseline replaces only the entries the run could have
   # reproduced: those of the checks that ran. `outside/2` picks the entries
-  # to carry over. A run always covers every file, because checks read
-  # across files: a run over some of them changes the findings of those
-  # files and of the templates and JavaScript they share.
+  # to carry over. `mix soundcheck` writes a baseline only from a run over
+  # the default Elixir globs, because checks read across files: a run over
+  # some of them changes the findings of those files and of the templates
+  # and JavaScript they share.
 
   alias Soundcheck.Diagnostic
 

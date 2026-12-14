@@ -40,8 +40,9 @@ defmodule Mix.Tasks.Soundcheck do
     * `--no-baseline` - report every finding
     * `--write-baseline` - record the current findings in the baseline file
       and exit 0. Entries of checks that did not run stay in the file. It
-      cannot be combined with `--path`, because a run over part of the
-      project reports different findings for the files it covers.
+      analyzes the default Elixir globs and cannot be combined with
+      `--path`, because a run over part of the project reports different
+      findings for the files it covers.
 
   Checks run with the parameters `.credo.exs` sets for them, as in
   `mix credo`, and the checks that file enables or disables are added to or
@@ -88,7 +89,11 @@ defmodule Mix.Tasks.Soundcheck do
     # task cannot tell a `--path` that names the whole project from one that
     # names part of it.
     if opts[:write_baseline] && opts[:path],
-      do: Mix.raise("soundcheck: --write-baseline analyzes the default paths; drop --path")
+      do:
+        Mix.raise(
+          "soundcheck: baseline not written: checks read across files; " <>
+            "remove --path to analyze the default Elixir globs"
+        )
 
     # `compile --no-compile` still puts the project's and its deps' ebin
     # directories on the code path; skipping `compile` entirely would leave
