@@ -105,7 +105,14 @@
       "Soundcheck.JS.Lexer",
       "Soundcheck.JS.Tokens",
       "Soundcheck.Elixir.Names",
-      "Soundcheck.Elixir.Sigils"
+      "Soundcheck.Elixir.Sigils",
+      # Checks read Phoenix declarations from ModuleIndex entries, not by
+      # re-running the extractors. Scope and EmbedTemplates stay public:
+      # checks expand aliases and Graph.Templates matches the struct.
+      "Soundcheck.Elixir.Phoenix.Component",
+      "Soundcheck.Elixir.Phoenix.Hook",
+      "Soundcheck.Elixir.Phoenix.Kind",
+      "Soundcheck.Elixir.Phoenix.Router"
     ],
     internal_callers: [
       {"Soundcheck.Heex.Lexer", ["Soundcheck.Heex.Parser"]},
@@ -132,6 +139,19 @@
          "Soundcheck.Elixir.Sigils.*"
        ]},
       {"Soundcheck.Elixir.Sigils",
+       ["Soundcheck.Elixir.ModuleIndex", "Soundcheck.Elixir.ModuleIndex.*"]},
+      {"Soundcheck.Elixir.Phoenix.Component",
+       ["Soundcheck.Elixir.ModuleIndex", "Soundcheck.Elixir.ModuleIndex.*"]},
+      {"Soundcheck.Elixir.Phoenix.Hook",
+       [
+         "Soundcheck.Elixir.ModuleIndex",
+         "Soundcheck.Elixir.ModuleIndex.*",
+         "Soundcheck.Elixir.Phoenix.Router",
+         "Soundcheck.Elixir.Phoenix.Router.*"
+       ]},
+      {"Soundcheck.Elixir.Phoenix.Kind",
+       ["Soundcheck.Elixir.ModuleIndex", "Soundcheck.Elixir.ModuleIndex.*"]},
+      {"Soundcheck.Elixir.Phoenix.Router",
        ["Soundcheck.Elixir.ModuleIndex", "Soundcheck.Elixir.ModuleIndex.*"]}
     ]
   ],

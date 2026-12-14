@@ -115,9 +115,15 @@ lib/
 
     elixir/
       sigils.ex                          # finds ~H, computes body offset maps
-      module_index.ex                    # defmodule, use, kinds from source
+      module_index.ex                    # defmodule, use, function clauses
       names.ex                           # module names from defmodule
       scope.ex                           # lexical alias scope and expansion
+      phoenix/
+        kind.ex                          # module kind suggested by use calls
+        component.ex                     # attr and slot declarations
+        embed_templates.ex               # literal embed_templates calls
+        router.ex                        # live routes and live_session hooks
+        hook.ex                          # on_mount hook references
     heex/
       lexer.ex                           # error-tolerant HEEx lexer
       parser.ex                          # tree builder
@@ -233,7 +239,11 @@ The [Reach policy](../.reach.exs) makes these dependency choices explicit. For e
 
 `Elixir.ModuleIndex` records modules, aliases, function clauses, component declarations and template references. The source tree preserves the spelling and positions that macro expansion can lose. `Elixir.Sigils` locates inline `~H` templates.
 
-`Elixir.Scope` follows aliases for the index. It walks statements in lexical order. It uses `Macro.Env` to follow aliases, including `alias Base.{A, B}`, `require Module, as: Name` and nested modules. For example, `alias MyAppWeb.Core` makes `Core.Sub` refer to `MyAppWeb.Core.Sub`. Resolve a remote call in the **caller's** environment. A second module can use the same short name for something else.
+`ModuleIndex` walks modules and reads each function head once. `Elixir.Scope` follows aliases. The `Elixir.Phoenix.*` modules interpret framework declarations. For example, `Component` attaches pending `attr` and `slot` declarations to the next function whose head the index can read. A dynamic head leaves those declarations pending.
+
+Checks read the results from the flat `ModuleIndex.Entry`. The [Reach policy](../.reach.exs) restricts calls to `Component`, `Kind`, `Router` and `Hook` within the frontend. `Graph.Templates` also uses the `EmbedTemplates` struct when discovering template files.
+
+`Scope` walks statements in lexical order. It uses `Macro.Env` to follow aliases, including `alias Base.{A, B}`, `require Module, as: Name` and nested modules. For example, `alias MyAppWeb.Core` makes `Core.Sub` refer to `MyAppWeb.Core.Sub`. Resolve a remote call in the **caller's** environment. A second module can use the same short name for something else.
 
 `Scope` offers two expansions:
 

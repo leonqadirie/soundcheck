@@ -1,10 +1,15 @@
 defmodule Soundcheck.Elixir.ModuleIndex do
   @moduledoc false
-  # Parse with `columns: true, token_metadata: true` to match Credo. Source
-  # `use` calls only suggest a module's kind; `Beam.Introspect.live/1`
-  # checks the compiled module.
+  # Parse with `columns: true, token_metadata: true` to match Credo.
+  # ModuleIndex walks modules and function clauses; Scope follows aliases
+  # and the Phoenix modules read framework declarations.
 
   alias Soundcheck.Elixir.Names
+  alias Soundcheck.Elixir.Phoenix.Component
+  alias Soundcheck.Elixir.Phoenix.EmbedTemplates
+  alias Soundcheck.Elixir.Phoenix.Hook
+  alias Soundcheck.Elixir.Phoenix.Kind
+  alias Soundcheck.Elixir.Phoenix.Router
   alias Soundcheck.Elixir.Scope
   alias Soundcheck.Elixir.Sigils
   alias Soundcheck.Heex.Template
@@ -29,22 +34,20 @@ defmodule Soundcheck.Elixir.ModuleIndex do
       on_mount: []
     ]
 
-    @type kind :: :live_view | :live_component | :component | :router | :other
-
     @type t :: %__MODULE__{
             name: module() | nil,
             file: Path.t(),
             span: Span.t(),
-            kind: kind(),
+            kind: Kind.t(),
             uses: [Soundcheck.Elixir.ModuleIndex.Use.t()],
             aliases: Scope.aliases(),
             imports: [module() | Macro.t()],
-            embed_templates: [Soundcheck.Elixir.ModuleIndex.EmbedTemplates.t()],
+            embed_templates: [EmbedTemplates.t()],
             functions: %{{atom(), arity()} => [Soundcheck.Elixir.ModuleIndex.Clause.t()]},
-            components: %{atom() => Soundcheck.Elixir.ModuleIndex.declarations()},
+            components: Component.components(),
             templates: [Template.t()],
-            live_routes: [Soundcheck.Elixir.ModuleIndex.LiveRoute.t()],
-            on_mount: [Soundcheck.Elixir.ModuleIndex.hook()]
+            live_routes: [Router.LiveRoute.t()],
+            on_mount: [Hook.t()]
           }
   end
 
@@ -65,41 +68,6 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
   @type clause :: Clause.t()
 
-  defmodule Declaration do
-    @moduledoc false
-    @enforce_keys [:name, :line, :type, :opts]
-    defstruct [:name, :line, :type, :opts]
-
-    @type t :: %__MODULE__{
-            name: atom(),
-            line: pos_integer(),
-            type: atom() | Macro.t() | nil,
-            opts: keyword() | Macro.t()
-          }
-  end
-
-  defmodule Hook do
-    @moduledoc false
-    # A bare mount hook implies `:default`. Keep the module alias as the
-    # span even when the caller passes a tuple.
-    @enforce_keys [:module, :arg, :span]
-    defstruct [:module, :arg, :span]
-
-    @type t :: %__MODULE__{module: module() | Macro.t(), arg: term(), span: Soundcheck.Span.t()}
-  end
-
-  defmodule Declarations do
-    @moduledoc false
-    # `line` marks the first declaration and stays nil until we see one.
-    defstruct attrs: [], slots: [], line: nil
-
-    @type t :: %__MODULE__{
-            attrs: [Soundcheck.Elixir.ModuleIndex.Declaration.t()],
-            slots: [Soundcheck.Elixir.ModuleIndex.Declaration.t()],
-            line: pos_integer() | nil
-          }
-  end
-
   defmodule Use do
     @moduledoc false
     # One `use` call. `module` is the expanded alias, or the AST when the
@@ -109,49 +77,6 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
     @type t :: %__MODULE__{module: module() | Macro.t(), args: [Macro.t()], line: pos_integer()}
   end
-
-  defmodule EmbedTemplates do
-    @moduledoc false
-    @enforce_keys [:pattern, :root, :suffix, :line, :column]
-    defstruct [:pattern, :root, :suffix, :line, :column]
-
-    @type t :: %__MODULE__{
-            pattern: String.t(),
-            root: String.t() | nil,
-            suffix: String.t(),
-            line: pos_integer(),
-            column: pos_integer()
-          }
-  end
-
-  defmodule LiveRoute do
-    @moduledoc false
-    # One `live` call in a router. `path` includes the prefixes of the
-    # scopes around the call.
-    @enforce_keys [:path, :line, :column]
-    defstruct [:path, :line, :column]
-
-    @type t :: %__MODULE__{path: String.t(), line: pos_integer(), column: pos_integer()}
-  end
-
-  @type declaration :: Declaration.t()
-  @type hook :: Hook.t()
-  @type declarations :: Declarations.t()
-
-  @kinds %{
-    Phoenix.LiveView => :live_view,
-    Phoenix.LiveComponent => :live_component,
-    Phoenix.Component => :component,
-    Phoenix.Router => :router
-  }
-
-  @use_kinds %{
-    live_view: :live_view,
-    live_component: :live_component,
-    html: :component,
-    component: :component,
-    router: :router
-  }
 
   @doc "Every function clause `entry` defines, across all functions."
   @spec clauses(Entry.t()) :: [Clause.t()]
@@ -211,217 +136,52 @@ defmodule Soundcheck.Elixir.ModuleIndex do
 
     statements = Enum.map(scoped, fn {statement, _env} -> statement end)
 
-    module = %Entry{
+    uses =
+      for {{:use, meta, [target | args]}, env} <- scoped, do: use_call(target, args, meta, env)
+
+    kind = Kind.from_uses(uses)
+    {functions, components} = functions(statements)
+
+    %Entry{
       name: name,
       file: file,
       span: Span.new(file, start, stop),
+      kind: kind,
+      uses: uses,
       aliases: Scope.aliases(env),
-      uses: uses(scoped),
       imports: for({{:import, _, [target | _]}, env} <- scoped, do: Scope.expand_at(target, env)),
-      embed_templates: embedded_templates(statements)
-    }
-
-    {functions, components} = functions(statements)
-    kind = kind(module.uses)
-    live_routes = if kind == :router, do: live_declarations(statements, "/"), else: []
-
-    %{
-      module
-      | kind: kind,
-        functions: functions,
-        components: components,
-        live_routes: live_routes,
-        on_mount: hooks(kind, scoped, file)
+      embed_templates: EmbedTemplates.collect(statements),
+      functions: functions,
+      components: components,
+      live_routes: if(kind == :router, do: Router.live_routes(statements), else: []),
+      on_mount:
+        if(kind == :router, do: Router.hooks(scoped, file), else: Hook.on_mount(scoped, file))
     }
   end
 
-  defp uses(scoped) do
-    for {{:use, meta, [target | args]}, env} <- scoped do
-      %Use{module: Scope.expand_at(target, env), args: args, line: meta[:line]}
-    end
-  end
+  defp use_call(target, args, meta, env),
+    do: %Use{module: Scope.expand_at(target, env), args: args, line: meta[:line]}
 
-  defp kind(uses) do
-    Enum.find_value(uses, :other, fn
-      %Use{module: module, args: [kind | _]} when is_atom(module) and is_atom(kind) ->
-        Map.get(@kinds, module) || Map.get(@use_kinds, kind)
-
-      %Use{module: module} when is_atom(module) ->
-        Map.get(@kinds, module)
-
-      _use ->
-        nil
-    end)
-  end
-
-  # A dynamic pattern or option can change both the file path and the
-  # generated function name.
-  defp embedded_templates(statements) do
-    for {:embed_templates, meta, [pattern | rest]} <- statements,
-        is_binary(pattern),
-        {:ok, root, suffix} <- [embed_options(rest)] do
-      %EmbedTemplates{
-        pattern: pattern,
-        root: root,
-        suffix: suffix,
-        line: meta[:line],
-        column: meta[:column]
-      }
-    end
-  end
-
-  defp embed_options([]), do: {:ok, nil, ""}
-
-  defp embed_options([opts]) when is_list(opts) do
-    with true <- Keyword.keyword?(opts),
-         root when is_binary(root) or is_nil(root) <- Keyword.get(opts, :root),
-         suffix when is_binary(suffix) <- Keyword.get(opts, :suffix, "") do
-      {:ok, root, suffix}
-    else
-      _not_literal -> :error
-    end
-  end
-
-  defp embed_options(_args), do: :error
-
-  # Include surrounding scope prefixes, even through wrapper macros such as
-  # `ash_authentication_live_session`.
-
-  defp live_declarations(statements, prefix) do
-    Enum.flat_map(statements, fn
-      {:live, meta, [path | _]} when is_binary(path) ->
-        [%LiveRoute{path: join_path(prefix, path), line: meta[:line], column: meta[:column]}]
-
-      {block_form, _, args} when is_atom(block_form) and is_list(args) ->
-        case do_block(args) do
-          nil ->
-            []
-
-          block ->
-            live_declarations(statements(block), join_path(prefix, scope_path(block_form, args)))
-        end
-
-      _statement ->
-        []
-    end)
-  end
-
-  defp hooks(:router, scoped, file),
-    do: Enum.flat_map(scoped, fn {statement, env} -> router_hooks(statement, env, file) end)
-
-  defp hooks(_kind, scoped, file) do
-    for {{:on_mount, _, [declared]}, env} <- scoped, hook <- hook(declared, env, file), do: hook
-  end
-
-  defp router_hooks({form, _, args}, env, file) when is_atom(form) and is_list(args) do
-    nested =
-      if block = do_block(args),
-        do: block |> statements() |> Enum.flat_map(&router_hooks(&1, env, file)),
-        else: []
-
-    session = if live_session?(form), do: session_hooks(args), else: []
-    Enum.flat_map(session, &hook(&1, env, file)) ++ nested
-  end
-
-  defp router_hooks(_statement, _env, _file), do: []
-
-  # `live_session` and wrappers such as `ash_authentication_live_session`.
-  defp live_session?(form), do: form |> Atom.to_string() |> String.ends_with?("live_session")
-
-  defp session_hooks(args) do
-    case Enum.find_value(args, &(Keyword.keyword?(&1) && &1[:on_mount])) do
-      hooks when is_list(hooks) -> hooks
-      nil -> []
-      hook -> [hook]
-    end
-  end
-
-  defp hook({{:__aliases__, _, _} = module, arg}, env, file), do: hook(module, arg, env, file)
-
-  defp hook({:__aliases__, _, _} = module, env, file), do: hook(module, :default, env, file)
-
-  defp hook(_declared, _env, _file), do: []
-
-  defp hook({:__aliases__, meta, _} = module, arg, env, file) do
-    [
-      %Hook{
-        module: Scope.expand_at(module, env),
-        arg: arg,
-        span: Span.covering(file, meta, Macro.to_string(module))
-      }
-    ]
-  end
-
-  defp statements({:__block__, _meta, statements}), do: statements
-  defp statements(statement), do: [statement]
-
-  defp do_block(args), do: Enum.find_value(args, &(Keyword.keyword?(&1) && &1[:do]))
-
-  defp scope_path(:scope, [path | _]) when is_binary(path), do: path
-
-  defp scope_path(:scope, args),
-    do: Enum.find_value(args, "", &(Keyword.keyword?(&1) && is_binary(&1[:path]) && &1[:path]))
-
-  defp scope_path(_block_form, _args), do: ""
-
-  defp join_path(prefix, path) do
-    case String.split(prefix, "/", trim: true) ++ String.split(path, "/", trim: true) do
-      [] -> "/"
-      segments -> Enum.map_join(segments, &("/" <> &1))
-    end
-  end
-
-  # Phoenix.Component attaches pending attrs and slots to the next `def` or
-  # `defp`. Restore source order after collecting them.
+  # One fold reads every function head, so `attr` and `slot` declarations
+  # attach to exactly the clauses the function index records. A statement
+  # whose head the fold cannot read keeps the declarations pending.
 
   defp functions(statements) do
-    initial = {%{}, %{}, %Declarations{}}
+    initial = {%{}, %{}, Component.pending()}
 
     {functions, components, _pending} =
-      Enum.reduce(statements, initial, fn statement, {functions, components, pending} ->
-        case statement do
-          {:attr, meta, [name | rest]} when is_atom(name) ->
-            declaration = declaration(name, meta, rest)
-
-            {functions, components,
-             %{pending | attrs: [declaration | pending.attrs], line: pending.line || meta[:line]}}
-
-          {:slot, meta, [name | rest]} when is_atom(name) ->
-            declaration = declaration(name, meta, rest)
-
-            {functions, components,
-             %{pending | slots: [declaration | pending.slots], line: pending.line || meta[:line]}}
-
-          {kind, meta, [head | body]} when kind in [:def, :defp] ->
-            add_function(functions, components, pending, kind, meta, head, body)
-
-          _statement ->
-            {functions, components, pending}
+      Enum.reduce(statements, initial, fn statement, {functions, components, pending} = acc ->
+        case Component.declare(statement, pending) do
+          {:ok, pending} -> {functions, components, pending}
+          :error -> add_function(statement, acc)
         end
       end)
 
     {Map.new(functions, fn {key, clauses} -> {key, Enum.reverse(clauses)} end), components}
   end
 
-  defp declaration(name, meta, rest),
-    do: %Declaration{
-      name: name,
-      line: meta[:line],
-      type: declaration_type(rest),
-      opts: declaration_opts(rest)
-    }
-
-  # `attr :name, :type, opts` and `slot :name, opts`: the type is the first
-  # argument after the name unless that argument is the options list.
-  defp declaration_type([type | _rest]) when not is_list(type), do: type
-  defp declaration_type(_rest), do: nil
-
-  defp declaration_opts([opts]) when is_list(opts), do: opts
-  defp declaration_opts([_type, opts]) when is_list(opts), do: opts
-  defp declaration_opts([_type, opts, _block]) when is_list(opts), do: opts
-  defp declaration_opts(_rest), do: []
-
-  defp add_function(functions, components, pending, kind, meta, head, body) do
+  defp add_function({kind, meta, [head | body]}, {functions, components, pending} = acc)
+       when kind in [:def, :defp] do
     case head(head) do
       {name, args, guards} ->
         clause = %Clause{
@@ -434,26 +194,14 @@ defmodule Soundcheck.Elixir.ModuleIndex do
         }
 
         functions = Map.update(functions, {name, length(args)}, [clause], &[clause | &1])
-
-        components =
-          if pending.attrs != [] or pending.slots != [] do
-            declarations = %{
-              pending
-              | attrs: Enum.reverse(pending.attrs),
-                slots: Enum.reverse(pending.slots)
-            }
-
-            Map.put_new(components, name, declarations)
-          else
-            components
-          end
-
-        {functions, components, %Declarations{}}
+        {functions, Component.attach(components, name, pending), Component.pending()}
 
       nil ->
-        {functions, components, pending}
+        acc
     end
   end
+
+  defp add_function(_statement, acc), do: acc
 
   defp head({:when, _meta, [head | guards]}) do
     with {name, args, []} <- head(head), do: {name, args, guards}

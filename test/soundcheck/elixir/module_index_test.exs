@@ -185,6 +185,84 @@ defmodule Soundcheck.Elixir.ModuleIndexTest do
     assert [%{module: MyApp.Auth, arg: :default}] = router.on_mount
   end
 
+  test "records live routes with scope prefixes in source order" do
+    source = ~S"""
+    defmodule MyAppWeb.Router do
+      use MyAppWeb, :router
+
+      live "/", HomeLive
+
+      scope "/admin", MyAppWeb do
+        live_session :admin do
+          live "/users", UsersLive
+          live path(), DynamicLive
+        end
+      end
+
+      scope path: "/api" do
+        live "/status/", StatusLive
+      end
+    end
+
+    defmodule MyAppWeb.NotARouter do
+      live "/ignored", IgnoredLive
+    end
+    """
+
+    [router, other] = modules(source)
+
+    assert Enum.map(router.live_routes, &{&1.path, &1.line, &1.column}) == [
+             {"/", 4, 3},
+             {"/admin/users", 8, 7},
+             {"/api/status", 14, 5}
+           ]
+
+    assert other.live_routes == []
+  end
+
+  test "keeps attrs pending across a definition whose head it cannot read" do
+    source = ~S"""
+    defmodule MyAppWeb.CoreComponents do
+      use Phoenix.Component
+
+      attr :label, :string
+      def unquote(name)(assigns), do: assigns
+
+      slot :inner_block
+      def button(assigns), do: assigns
+      def button(assigns, _extra), do: assigns
+    end
+    """
+
+    [module] = modules(source)
+
+    assert Map.keys(module.functions) == [{:button, 1}, {:button, 2}]
+    assert %{attrs: [%{name: :label}], slots: [%{name: :inner_block}]} = module.components.button
+    assert module.components.button.line == 4
+  end
+
+  test "keeps the first clause's declarations when a later clause also has some" do
+    source = ~S"""
+    defmodule MyAppWeb.CoreComponents do
+      use Phoenix.Component
+
+      attr :first, :string
+      def card(assigns), do: assigns
+
+      attr :second, :string
+      def card(assigns), do: assigns
+
+      def plain(assigns), do: assigns
+    end
+    """
+
+    [module] = modules(source)
+
+    assert [%{name: :first}] = module.components.card.attrs
+    assert [_, _] = module.functions[{:card, 1}]
+    refute Map.has_key?(module.components, :plain)
+  end
+
   test "attaches attr and slot declarations to the next function" do
     source = ~S'''
     defmodule MyAppWeb.CoreComponents do
