@@ -12,8 +12,11 @@ defmodule Soundcheck.Baseline do
   # file) makes it new.
   #
   # Rewriting a baseline replaces only the entries the run could have
-  # reproduced: those of the checks that ran, in the files it analyzed.
-  # `outside/3` picks the entries to carry over.
+  # reproduced: those of the checks that ran. `outside/2` picks the entries
+  # to carry over. `mix soundcheck` writes a baseline only from a run over
+  # the default Elixir globs, because checks read across files: a run over
+  # some of them changes the findings of those files and of the templates
+  # and JavaScript they share.
 
   alias Soundcheck.Diagnostic
 
@@ -77,19 +80,10 @@ defmodule Soundcheck.Baseline do
 
   defp entry?(_ast), do: false
 
-  @doc """
-  The `entries` a run could not have reproduced: those whose rule id is not
-  in `ids`, or whose file is not in `files`. `files` is `:all` when the run
-  analyzed the whole project.
-  """
-  @spec outside([entry()], [String.t()], [Path.t()] | :all) :: [entry()]
-  def outside(entries, ids, files) do
-    files = if files == :all, do: :all, else: MapSet.new(files, &relative/1)
-
-    Enum.reject(entries, fn {id, file, _fingerprint} ->
-      id in ids and (files == :all or MapSet.member?(files, file))
-    end)
-  end
+  @doc "The `entries` a run could not have reproduced: those whose rule id is not in `ids`."
+  @spec outside([entry()], [String.t()]) :: [entry()]
+  def outside(entries, ids),
+    do: Enum.reject(entries, fn {id, _file, _fingerprint} -> id in ids end)
 
   @doc "Drops diagnostics whose fingerprint is in `baseline`, fingerprinting them first."
   @spec reject([Diagnostic.t()], MapSet.t(String.t())) :: [Diagnostic.t()]

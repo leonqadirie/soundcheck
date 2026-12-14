@@ -5,6 +5,7 @@ defmodule Mix.Tasks.SoundcheckTest do
 
   alias Mix.Shell.Process, as: ProcessShell
   alias Mix.Tasks.Soundcheck, as: SoundcheckTask
+  alias Soundcheck.Baseline
 
   @fixture_args [
     "--no-compile",
@@ -124,61 +125,85 @@ defmodule Mix.Tasks.SoundcheckTest do
     end
   end
 
+  # A project whose default paths (`lib`, `assets/js`) hold two fixtures, so
+  # a baseline write can analyze it without `--path`. The test run already
+  # compiled the fixtures' modules.
+  defp in_project(tmp_dir, fun) do
+    File.mkdir_p!(Path.join(tmp_dir, "lib"))
+    File.mkdir_p!(Path.join(tmp_dir, "assets"))
+
+    for file <- ~w(events.ex connected.ex),
+        do: File.cp!("test/support/fixtures/#{file}", Path.join([tmp_dir, "lib", file]))
+
+    File.cp_r!("test/support/fixtures/assets/js", Path.join(tmp_dir, "assets/js"))
+    File.cd!(tmp_dir, fun)
+  end
+
+  @write ["--all", "--no-compile", "--write-baseline"]
+
   @tag :tmp_dir
   test "a written baseline silences the recorded findings", %{tmp_dir: tmp_dir} do
-    path = Path.join(tmp_dir, "baseline.exs")
+    in_project(tmp_dir, fn ->
+      {0, output} = run_task(["--baseline", "custom.exs" | @write])
+      assert output =~ "recorded"
+      refute File.exists?(Baseline.default_path())
 
-    {0, output} = run_task(["--all", "--write-baseline", "--baseline", path | @fixture_args])
-    assert output =~ "recorded"
+      assert {0, output} = run_task(["--all", "--no-compile", "--baseline", "custom.exs"])
+      assert output =~ "0 findings"
 
-    assert {0, output} = run_task(["--all", "--baseline", path | @fixture_args])
-    assert output =~ "0 findings"
-
-    assert {1, _output} = run_task(["--all", "--no-baseline" | @fixture_args])
+      assert {1, _output} = run_task(["--all", "--no-compile", "--no-baseline"])
+    end)
   end
 
   @tag :tmp_dir
-  test "a narrowed --write-baseline keeps entries of other checks and files", %{tmp_dir: tmp_dir} do
-    path = Path.join(tmp_dir, "baseline.exs")
-    {0, _output} = run_task(["--all", "--write-baseline", "--baseline", path | @fixture_args])
+  test "a narrowed run leaves the baseline as a full run wrote it", %{tmp_dir: tmp_dir} do
+    in_project(tmp_dir, fn ->
+      {0, _output} = run_task(@write)
+      recorded = File.read!(Baseline.default_path())
+      entries = Baseline.entries(Baseline.default_path())
 
-    {0, output} =
-      run_task(["--only", "SC101", "--write-baseline", "--baseline", path | @fixture_args])
+      # Entries no run reproduces: one of the check --only runs, one in
+      # JavaScript of a check it does not run.
+      stale_sc101 = {"SC101", "lib/events.ex", "0000000000000000"}
+      stale_sc1002 = {"SC1002", "assets/js/app.js", "0000000000000000"}
 
-    assert output =~ "kept"
+      File.write!(
+        Baseline.default_path(),
+        Baseline.render([], [stale_sc101, stale_sc1002 | entries])
+      )
 
-    other_file =
-      ["--path", "test/support/fixtures/connected.ex"] ++
-        (@fixture_args -- ["--path", "test/support/fixtures/events.ex"])
+      {0, output} = run_task(["--only", "SC101" | @write])
+      assert output =~ "kept"
+      assert Baseline.entries(Baseline.default_path()) == Enum.sort([stale_sc1002 | entries])
+      seeded = File.read!(Baseline.default_path())
 
-    {0, _output} = run_task(["--all", "--write-baseline", "--baseline", path | other_file])
+      # A run over lib/connected.ex alone misses the template in
+      # lib/events.ex that uses the Chart and InfiniteScroll hooks, so it
+      # would record both as unused. A --path naming every file looks the same
+      # to the task, so it is refused too.
+      for paths <- [["lib/connected.ex"], ["lib/events.ex", "lib/connected.ex"]] do
+        args = @write ++ Enum.flat_map(paths, &["--path", &1])
+        assert_raise Mix.Error, ~r/remove --path/, fn -> run_task(args) end
+        assert File.read!(Baseline.default_path()) == seeded
+      end
 
-    assert {0, output} = run_task(["--all", "--baseline", path | @fixture_args])
-    assert output =~ "0 findings"
+      {0, _output} = run_task(@write)
+      assert File.read!(Baseline.default_path()) == recorded
+    end)
   end
 
   @tag :tmp_dir
   test "--write-baseline leaves the baseline untouched when a file does not parse",
        %{tmp_dir: tmp_dir} do
-    path = Path.join(tmp_dir, "baseline.exs")
-    {0, _output} = run_task(["--all", "--write-baseline", "--baseline", path | @fixture_args])
-    recorded = File.read!(path)
+    in_project(tmp_dir, fn ->
+      {0, _output} = run_task(@write)
+      recorded = File.read!(Baseline.default_path())
 
-    broken = Path.join(tmp_dir, "broken.ex")
-    File.write!(broken, "defmodule Broken do")
+      File.write!("lib/broken.ex", "defmodule Broken do")
+      assert_raise Mix.Error, ~r/baseline not written/, fn -> run_task(@write) end
 
-    assert_raise Mix.Error, ~r/baseline not written/, fn ->
-      run_task([
-        "--all",
-        "--write-baseline",
-        "--baseline",
-        path,
-        "--path",
-        broken | @fixture_args
-      ])
-    end
-
-    assert File.read!(path) == recorded
+      assert File.read!(Baseline.default_path()) == recorded
+    end)
   end
 
   @tag :tmp_dir

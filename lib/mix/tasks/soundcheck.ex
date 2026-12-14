@@ -39,8 +39,10 @@ defmodule Mix.Tasks.Soundcheck do
       (default `.soundcheck_baseline.exs` when it exists)
     * `--no-baseline` - report every finding
     * `--write-baseline` - record the current findings in the baseline file
-      and exit 0. Entries of checks that did not run, and with `--path`, of
-      files outside its globs, stay in the file.
+      and exit 0. Entries of checks that did not run stay in the file. It
+      analyzes the default Elixir globs and cannot be combined with
+      `--path`, because a run over part of the project reports different
+      findings for the files it covers.
 
   Checks run with the parameters `.credo.exs` sets for them, as in
   `mix credo`, and the checks that file enables or disables are added to or
@@ -81,6 +83,17 @@ defmodule Mix.Tasks.Soundcheck do
   @impl Mix.Task
   def run(argv) do
     {opts, _args} = OptionParser.parse!(argv, strict: @switches)
+
+    # Checks read across files, so leaving files out changes the findings of
+    # the files left in, and of the templates and JavaScript they share. The
+    # task cannot tell a `--path` that names the whole project from one that
+    # names part of it.
+    if opts[:write_baseline] && opts[:path],
+      do:
+        Mix.raise(
+          "soundcheck: baseline not written: checks read across files; " <>
+            "remove --path to analyze the default Elixir globs"
+        )
 
     # `compile --no-compile` still puts the project's and its deps' ebin
     # directories on the code path; skipping `compile` entirely would leave
@@ -134,27 +147,15 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
-  # A narrowed run (`--only`, `--path`) rewrites only the entries it could
-  # reproduce. Templates and JavaScript files fall outside `--path` globs, so
-  # a run with `--path` keeps their entries.
+  # A run narrowed with `--only` rewrites only the entries of its checks.
   defp write_baseline(diagnostics, opts, checks) do
     path = opts[:baseline] || Baseline.default_path()
-
-    files =
-      case Keyword.get_values(opts, :path) do
-        [] -> :all
-        globs -> Enum.flat_map(globs, &Path.wildcard/1)
-      end
-
-    kept = path |> Baseline.entries() |> Baseline.outside(Enum.map(checks, & &1.id()), files)
+    kept = path |> Baseline.entries() |> Baseline.outside(Enum.map(checks, & &1.id()))
     File.write!(path, Baseline.render(diagnostics, kept))
 
     Mix.shell().info(
       "soundcheck: recorded #{length(diagnostics)} findings in #{path}" <>
-        if(kept == [],
-          do: "",
-          else: ", kept #{length(kept)} from checks or files outside this run"
-        )
+        if(kept == [], do: "", else: ", kept #{length(kept)} from checks outside this run")
     )
   end
 
