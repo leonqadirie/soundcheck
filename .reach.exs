@@ -88,6 +88,7 @@
       "Soundcheck.Heex.Parser",
       "Soundcheck.Heex.OffsetMap",
       "Soundcheck.JS.Lexer",
+      "Soundcheck.JS.Tokens",
       "Soundcheck.Elixir.Names",
       "Soundcheck.Elixir.Sigils"
     ],
@@ -105,7 +106,9 @@
          "Soundcheck.Elixir.Sigils",
          "Soundcheck.Elixir.Sigils.*"
        ]},
-      {"Soundcheck.JS.Lexer", ["Soundcheck.JS.Extractor", "Soundcheck.JS.Extractor.*"]},
+      {"Soundcheck.JS.Lexer",
+       ["Soundcheck.JS.Extractor", "Soundcheck.JS.Extractor.*", "Soundcheck.JS.Tokens"]},
+      {"Soundcheck.JS.Tokens", ["Soundcheck.JS.Extractor", "Soundcheck.JS.Extractor.*"]},
       {"Soundcheck.Elixir.Names",
        [
          "Soundcheck.Elixir.ModuleIndex",

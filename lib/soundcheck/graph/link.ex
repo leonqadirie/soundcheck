@@ -8,7 +8,7 @@ defmodule Soundcheck.Graph.Link do
   # the reader so checks share the graph's original entries.
 
   alias Soundcheck.Analysis.Components
-  alias Soundcheck.Analysis.Events
+  alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Analysis.LiveHosts
   alias Soundcheck.Analysis.LiveModules
   alias Soundcheck.Analysis.MountHooks
@@ -39,7 +39,7 @@ defmodule Soundcheck.Graph.Link do
 
   defp stored(:live_modules, graph), do: LiveModules.kinds(graph)
   defp stored(:render_index, graph), do: Components.render_index(graph)
-  defp stored(:js_helpers, graph), do: Events.js_helpers(graph)
+  defp stored(:js_helpers, graph), do: Emitter.js_helpers(graph)
   defp stored(:live_hosts, graph), do: LiveHosts.infer(graph)
 
   defp stored(:routes, graph) do

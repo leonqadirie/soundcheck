@@ -14,13 +14,6 @@ defmodule Soundcheck.Analysis.EventsTest do
 
   @empty %Index{sites: %{}, delegators: %{}}
 
-  defp emitters(source), do: Events.emitters(Parser.parse(source))
-
-  defp emitter(source) do
-    [emitter] = emitters(source)
-    emitter
-  end
-
   # `EventComponents` compiles without a LiveView kind, so any function
   # under it can stand in for a function component.
   defp template(source, owner), do: Parser.parse(source, owner: owner, origin: :sigil)
@@ -28,68 +21,10 @@ defmodule Soundcheck.Analysis.EventsTest do
   defp index(callee, template, tag),
     do: %Index{sites: %{callee => [{template, element(template.root, tag)}]}, delegators: %{}}
 
-  describe "emitters/2 events" do
-    test "a JS.push after a JS argument, and through the full alias, names its event" do
-      assert %Emitter{event: {:literal, "save"}, via: "JS.push"} =
-               emitter(~S|<button phx-click={JS.push(%JS{}, "save")}>x</button>|)
-
-      assert %Emitter{event: {:literal, "save"}, span: %{start: {1, 20}, stop: {1, 44}}} =
-               emitter(~S|<button phx-click={Phoenix.LiveView.JS.push("save")}>x</button>|)
-    end
-
-    test "a JS.push whose event is not a literal is dynamic" do
-      assert %Emitter{event: :dynamic, via: "JS.push"} =
-               emitter(~S|<button phx-click={JS.push(@event)}>x</button>|)
-    end
-
-    test "an attr read forwards; any other expression is dynamic" do
-      assert emitter(~S|<button phx-click={@event}>x</button>|).event == {:forward, :event}
-      assert emitter(~S|<button phx-click={event_name(@row)}>x</button>|).event == :dynamic
-    end
-
-    test "an expression that does not parse is dynamic" do
-      assert emitter(~S|<button phx-click={broken(}>x</button>|).event == :dynamic
-    end
-
-    test "near miss: a bare event attribute emits nothing" do
-      assert emitters(~S|<button phx-click>x</button>|) == []
-    end
-  end
-
-  describe "emitters/2 targets" do
-    test "reads phx-target as a selector, @myself, another assign, or dynamic" do
-      for {target, expected} <- [
-            {~S|phx-target="#modal"|, {:selector, "#modal"}},
-            {~S|phx-target={"#modal"}|, {:selector, "#modal"}},
-            {~S|phx-target={@myself}|, :myself},
-            {~S|phx-target={@panel}|, {:assign, :panel}},
-            {~S|phx-target={target_for(@row)}|, :dynamic},
-            {~S|phx-target|, :dynamic},
-            {"", :none}
-          ] do
-        assert emitter(~s|<button phx-click="go" #{target}>x</button>|).target == expected
-      end
-    end
-
-    test "a JS.push target option overrides the element's phx-target" do
-      source =
-        ~S|<button phx-target="#outer" phx-click={JS.push("go", target: @myself)}>x</button>|
-
-      assert emitter(source).target == :myself
-    end
-
-    test "a JS.push without a target option takes the element's phx-target" do
-      source =
-        ~S|<button phx-target={@myself} phx-click={JS.push("go", value: %{id: 1})}>x</button>|
-
-      assert %Emitter{target: :myself, value: {:%{}, _, [id: 1]}} = emitter(source)
-    end
-  end
-
   describe "receiver_reach/3" do
     test "a dynamic or forwarded event is unverifiable" do
       template = template(~S|<button phx-click={name()}>x</button>|, {EventsLive, :render})
-      [emitter] = Events.emitters(template)
+      [emitter] = Emitter.from_template(template)
 
       assert Events.receiver_reach(template, emitter, @empty) == {:unverifiable, :dynamic_event}
       assert Events.receivers(template, emitter, @empty) == {:unverifiable, :dynamic_event}
@@ -98,26 +33,26 @@ defmodule Soundcheck.Analysis.EventsTest do
     test "a dynamic target is unverifiable" do
       source = ~S|<button phx-click="go" phx-target={target_for(@row)}>x</button>|
       template = template(source, {EventsLive, :render})
-      [emitter] = Events.emitters(template)
+      [emitter] = Emitter.from_template(template)
 
       assert Events.receiver_reach(template, emitter, @empty) == {:unverifiable, :dynamic_target}
     end
 
     test "a template without an owner has no render path and no component to target" do
       untargeted = Parser.parse(~S|<button phx-click="go">x</button>|)
-      [emitter] = Events.emitters(untargeted)
+      [emitter] = Emitter.from_template(untargeted)
 
       assert Events.receiver_reach(untargeted, emitter, @empty) ==
                {:unverifiable, :no_render_path}
 
       targeted = Parser.parse(~S|<button phx-click="go" phx-target={@myself}>x</button>|)
-      [emitter] = Events.emitters(targeted)
+      [emitter] = Emitter.from_template(targeted)
       assert Events.receiver_reach(targeted, emitter, @empty) == {:unverifiable, :dynamic_target}
     end
 
     test "an untargeted event in a LiveView's render reaches that LiveView" do
       template = template(~S|<button phx-click="go">x</button>|, {EventsLive, :render})
-      [emitter] = Events.emitters(template)
+      [emitter] = Emitter.from_template(template)
 
       assert Events.receiver_reach(template, emitter, @empty) == {:ok, %{EventsLive => false}}
     end
@@ -125,7 +60,7 @@ defmodule Soundcheck.Analysis.EventsTest do
     test "an untargeted event under a condition reaches its LiveView guarded" do
       source = ~S|<%= if @admin? do %><button phx-click="go">x</button><% end %>|
       template = template(source, {EventsLive, :render})
-      [emitter] = Events.emitters(template)
+      [emitter] = Emitter.from_template(template)
 
       assert Events.receiver_reach(template, emitter, @empty) == {:ok, %{EventsLive => true}}
     end
@@ -137,7 +72,7 @@ defmodule Soundcheck.Analysis.EventsTest do
 
     defp reach(index) do
       template = template(@button, {EventComponents, :panel})
-      [emitter] = Events.emitters(template)
+      [emitter] = Emitter.from_template(template)
       Events.receiver_reach(template, emitter, index)
     end
 
@@ -224,7 +159,7 @@ defmodule Soundcheck.Analysis.EventsTest do
 
   test "sites/1 preserves the original emitter when forwarding fails" do
     source = template(~S|<button phx-click={@event}>x</button>|, {EventComponents, :event_button})
-    [emitter] = Events.emitters(source)
+    [emitter] = Emitter.from_template(source)
     graph = %Graph{templates: [source], render_index: @empty, js_helpers: MapSet.new()}
 
     assert Enum.to_list(Events.sites(graph)) == [
@@ -239,7 +174,7 @@ defmodule Soundcheck.Analysis.EventsTest do
       template =
         template(~S|<button phx-click={@event}>x</button>|, {EventComponents, :event_button})
 
-      [emitter] = Events.emitters(template)
+      [emitter] = Emitter.from_template(template)
       {template, emitter}
     end
 
@@ -250,7 +185,7 @@ defmodule Soundcheck.Analysis.EventsTest do
 
     test "a literal or dynamic event comes back unchanged" do
       template = template(~S|<button phx-click="go">x</button>|, {EventsLive, :render})
-      [emitter] = Events.emitters(template)
+      [emitter] = Emitter.from_template(template)
 
       assert Events.expand(template, emitter, @empty) == [{:ok, template, emitter}]
     end
@@ -305,7 +240,7 @@ defmodule Soundcheck.Analysis.EventsTest do
           {EventComponents, :event_button}
         )
 
-      [emitter] = Events.emitters(template)
+      [emitter] = Emitter.from_template(template)
 
       assert Events.expand(template, emitter, @empty) == [{:unverifiable, :dynamic_target}]
     end
@@ -315,7 +250,7 @@ defmodule Soundcheck.Analysis.EventsTest do
             template(~S|<button phx-click={@event}>x</button>|, {EventsLive, :render}),
             Parser.parse(~S|<button phx-click={@event}>x</button>|)
           ] do
-        [emitter] = Events.emitters(template)
+        [emitter] = Emitter.from_template(template)
         assert Events.expand(template, emitter, @empty) == [{:unverifiable, :dynamic_event}]
       end
     end

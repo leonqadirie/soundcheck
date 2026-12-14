@@ -1,0 +1,71 @@
+defmodule Soundcheck.Analysis.Events.EmitterTest do
+  use ExUnit.Case, async: true
+
+  alias Soundcheck.Analysis.Events.Emitter
+  alias Soundcheck.Heex.Parser
+
+  defp emitters(source), do: Emitter.from_template(Parser.parse(source))
+
+  defp emitter(source) do
+    [emitter] = emitters(source)
+    emitter
+  end
+
+  describe "from_template/2 events" do
+    test "a JS.push after a JS argument, and through the full alias, names its event" do
+      assert %Emitter{event: {:literal, "save"}, via: "JS.push"} =
+               emitter(~S|<button phx-click={JS.push(%JS{}, "save")}>x</button>|)
+
+      assert %Emitter{event: {:literal, "save"}, span: %{start: {1, 20}, stop: {1, 44}}} =
+               emitter(~S|<button phx-click={Phoenix.LiveView.JS.push("save")}>x</button>|)
+    end
+
+    test "a JS.push whose event is not a literal is dynamic" do
+      assert %Emitter{event: :dynamic, via: "JS.push"} =
+               emitter(~S|<button phx-click={JS.push(@event)}>x</button>|)
+    end
+
+    test "an attr read forwards; any other expression is dynamic" do
+      assert emitter(~S|<button phx-click={@event}>x</button>|).event == {:forward, :event}
+      assert emitter(~S|<button phx-click={event_name(@row)}>x</button>|).event == :dynamic
+    end
+
+    test "an expression that does not parse is dynamic" do
+      assert emitter(~S|<button phx-click={broken(}>x</button>|).event == :dynamic
+    end
+
+    test "near miss: a bare event attribute emits nothing" do
+      assert emitters(~S|<button phx-click>x</button>|) == []
+    end
+  end
+
+  describe "from_template/2 targets" do
+    test "reads phx-target as a selector, @myself, another assign, or dynamic" do
+      for {target, expected} <- [
+            {~S|phx-target="#modal"|, {:selector, "#modal"}},
+            {~S|phx-target={"#modal"}|, {:selector, "#modal"}},
+            {~S|phx-target={@myself}|, :myself},
+            {~S|phx-target={@panel}|, {:assign, :panel}},
+            {~S|phx-target={target_for(@row)}|, :dynamic},
+            {~S|phx-target|, :dynamic},
+            {"", :none}
+          ] do
+        assert emitter(~s|<button phx-click="go" #{target}>x</button>|).target == expected
+      end
+    end
+
+    test "a JS.push target option overrides the element's phx-target" do
+      source =
+        ~S|<button phx-target="#outer" phx-click={JS.push("go", target: @myself)}>x</button>|
+
+      assert emitter(source).target == :myself
+    end
+
+    test "a JS.push without a target option takes the element's phx-target" do
+      source =
+        ~S|<button phx-target={@myself} phx-click={JS.push("go", value: %{id: 1})}>x</button>|
+
+      assert %Emitter{target: :myself, value: {:%{}, _, [id: 1]}} = emitter(source)
+    end
+  end
+end

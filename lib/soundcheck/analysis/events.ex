@@ -7,50 +7,22 @@ defmodule Soundcheck.Analysis.Events do
   # call site.
 
   alias Soundcheck.Analysis.Components
-  alias Soundcheck.Analysis.Guards
+  alias Soundcheck.Analysis.Events.Emitter
+  alias Soundcheck.Analysis.Events.Targets
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Analysis.MountHooks
+  alias Soundcheck.Analysis.RenderReach
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
-  alias Soundcheck.Heex.KeywordAttrs
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template
-  alias Soundcheck.Heex.Walker
-  alias Soundcheck.Span
-
-  @event_attrs ~w(phx-click phx-click-away phx-submit phx-change phx-blur phx-focus
-                  phx-keydown phx-keyup phx-window-blur phx-window-focus
-                  phx-window-keydown phx-window-keyup phx-viewport-top phx-viewport-bottom)
-
-  @type target ::
-          :none | :myself | {:assign, atom()} | :self_el | {:selector, String.t()} | :dynamic
-
-  @target_depth 4
-
-  defmodule Emitter do
-    @moduledoc false
-    # One event emitter: an event attribute or a `JS.push` call. `value` is
-    # the AST of a push's `:value` option, or `nil`.
-    @enforce_keys [:event, :target, :via, :span]
-    defstruct [:event, :target, :via, :span, :value]
-
-    @type t :: %__MODULE__{
-            event: {:literal, String.t()} | {:forward, atom()} | :dynamic,
-            target: Soundcheck.Analysis.Events.target() | nil,
-            via: String.t(),
-            span: Soundcheck.Span.t(),
-            value: Macro.t() | nil
-          }
-  end
-
-  @type emitter :: Emitter.t()
 
   @type receivers :: Diagnostic.resolved([module()])
 
   @type site ::
-          {:ok, Template.t(), emitter()}
-          | {:unverifiable, Template.t(), emitter(), Diagnostic.reason()}
+          {:ok, Template.t(), Emitter.t()}
+          | {:unverifiable, Template.t(), Emitter.t(), Diagnostic.reason()}
 
   @doc """
   Streams expanded template emitters in source order. When forwarding
@@ -63,7 +35,10 @@ defmodule Soundcheck.Analysis.Events do
     helpers = Graph.js_helpers(graph)
 
     Stream.flat_map(graph.templates, fn template ->
-      Stream.flat_map(emitters(template, helpers), &expanded_sites(template, &1, index))
+      Stream.flat_map(
+        Emitter.from_template(template, helpers),
+        &expanded_sites(template, &1, index)
+      )
     end)
   end
 
@@ -75,49 +50,12 @@ defmodule Soundcheck.Analysis.Events do
   end
 
   @doc """
-  Returns the event emitters in `template`: its elements' in source order,
-  then those of keyword attributes (`link(..., phx_click: "x")`, see
-  `Soundcheck.Heex.KeywordAttrs`). Events named `lv:...` are LiveView's
-  own (`lv:clear-flash`) and never appear.
-  """
-  @spec emitters(Template.t(), MapSet.t({atom(), arity()})) :: [emitter()]
-  def emitters(%Template{root: root}, js_helpers \\ MapSet.new()) do
-    (Walker.elements(root) ++ KeywordAttrs.elements(root))
-    |> Enum.flat_map(&element_emitters(&1, js_helpers))
-    |> Enum.reject(&match?(%Emitter{event: {:literal, "lv:" <> _}}, &1))
-  end
-
-  @doc """
-  Returns the `{name, arity}` of every project function that builds `JS`
-  commands without `JS.push`, such as a `toggle/2` helper around
-  `JS.toggle/2`. A template expression calling one emits no server event.
-  Arities include those that default arguments allow.
-  """
-  @spec js_helpers(Graph.t()) :: MapSet.t({atom(), arity()})
-  def js_helpers(%Graph{modules: modules}) do
-    for entry <- modules,
-        {{name, arity}, clauses} <- entry.functions,
-        Enum.all?(clauses, &push_free_js?(&1.body)),
-        callable <- callable_arities(clauses, arity),
-        into: MapSet.new(),
-        do: {name, callable}
-  end
-
-  defp push_free_js?(body),
-    do: js_command?(body, MapSet.new()) and js_pushes(body, "nofile") == []
-
-  defp callable_arities([%{args: args} | _], arity) do
-    defaults = Enum.count(args, &match?({:\\, _, [_, _]}, &1))
-    (arity - defaults)..arity
-  end
-
-  @doc """
   Resolves the modules that receive `emitter` from `template`, given the
   index from `Soundcheck.Analysis.Components.render_index/1`. A call
   site whose attrs rule out an `:if` guard around the emitter
   (`Soundcheck.Analysis.Guards`) renders no route to it.
   """
-  @spec receivers(Template.t(), emitter(), Components.Index.t()) :: receivers()
+  @spec receivers(Template.t(), Emitter.t(), Components.Index.t()) :: receivers()
   def receivers(%Template{} = template, emitter, index) do
     with {:ok, reach} <- receiver_reach(template, emitter, index),
          do: {:ok, reach |> Map.keys() |> Enum.sort()}
@@ -129,7 +67,7 @@ defmodule Soundcheck.Analysis.Events do
   `if`, `unless`, `case`, or `cond`) that no call site on the path proves.
   The emitter may never render for a guarded receiver.
   """
-  @spec receiver_reach(Template.t(), emitter(), Components.Index.t()) ::
+  @spec receiver_reach(Template.t(), Emitter.t(), Components.Index.t()) ::
           Diagnostic.resolved(%{module() => boolean()})
   def receiver_reach(
         %Template{} = template,
@@ -137,12 +75,8 @@ defmodule Soundcheck.Analysis.Events do
         index
       ) do
     case target do
-      :none -> root_reach(template, emitter.span, index, MapSet.new(), false)
-      :myself -> unguarded(target_component(template, :myself, index, @target_depth))
-      {:assign, key} -> unguarded(target_component(template, key, index, @target_depth))
-      :self_el -> unguarded(own_root(template))
-      {:selector, _selector} -> {:unverifiable, :css_selector}
-      :dynamic -> {:unverifiable, :dynamic_target}
+      :none -> RenderReach.views(template, emitter.span, index)
+      explicit -> unguarded(Targets.resolve(template, explicit, index))
     end
   end
 
@@ -163,8 +97,8 @@ defmodule Soundcheck.Analysis.Events do
   `{:unverifiable, reason}` for paths that do not resolve. Emitters with a
   literal or dynamic event come back unchanged.
   """
-  @spec expand(Template.t(), emitter(), Components.Index.t()) ::
-          [{:ok, Template.t(), emitter()} | Diagnostic.unverifiable()]
+  @spec expand(Template.t(), Emitter.t(), Components.Index.t()) ::
+          [{:ok, Template.t(), Emitter.t()} | Diagnostic.unverifiable()]
   def expand(template, emitter, call_sites), do: expand(template, emitter, call_sites, 3)
 
   defp expand(template, %Emitter{event: {:forward, key}} = emitter, call_sites, depth) do
@@ -204,7 +138,8 @@ defmodule Soundcheck.Analysis.Events do
         name = Atom.to_string(key)
 
         for {caller, element} <- sites,
-            %Node.Attr{name: ^name, value: value} <- element.attrs,
+            %Node.Attr{name: attr, value: value} <- element.attrs,
+            attr == name,
             result <- forwarded_value(caller, value, via, call_sites, depth) do
           result
         end
@@ -215,7 +150,7 @@ defmodule Soundcheck.Analysis.Events do
     do: [{:ok, caller, %Emitter{event: {:literal, event}, target: :none, via: via, span: span}}]
 
   defp forwarded_value(caller, {:expr, ast, _source, span}, via, call_sites, depth) do
-    case {expr_event(ast), js_pushes(ast, span.file)} do
+    case {Emitter.expr_event(ast), Emitter.js_pushes(ast, span.file)} do
       {{:forward, key}, _pushes} ->
         expand(
           caller,
@@ -233,228 +168,6 @@ defmodule Soundcheck.Analysis.Events do
   end
 
   defp forwarded_value(_caller, nil, _via, _call_sites, _depth), do: []
-
-  @doc """
-  Returns the event emitters of one element, in attribute order, given
-  the push-free JS helpers from `js_helpers/1`.
-  """
-  @spec element_emitters(Node.Element.t(), MapSet.t({atom(), arity()})) :: [emitter()]
-  def element_emitters(%Node.Element{attrs: attrs}, js_helpers) do
-    target = attrs |> Enum.find(&(&1.name == "phx-target")) |> element_target()
-
-    for %Node.Attr{name: name} = attr <- attrs,
-        name in @event_attrs,
-        emitter <- attr_emitters(attr, target, js_helpers) do
-      emitter
-    end
-  end
-
-  defp attr_emitters(
-         %Node.Attr{name: name, value: {:string, event, _delimiter, span}},
-         target,
-         _helpers
-       ), do: [%Emitter{event: {:literal, event}, target: target, via: name, span: span}]
-
-  defp attr_emitters(
-         %Node.Attr{name: name, value: {:expr, {:error, _reason}, _source, span}},
-         target,
-         _helpers
-       ), do: [%Emitter{event: :dynamic, target: target, via: name, span: span}]
-
-  # A `JS` command chain emits server events only through `JS.push`; a chain
-  # without one (`JS.toggle(...)`) emits none. Any other expression is a
-  # dynamic event name.
-  defp attr_emitters(%Node.Attr{name: name, value: {:expr, ast, _source, span}}, target, helpers) do
-    case {js_pushes(ast, span.file), js_command?(ast, helpers)} do
-      {[], true} ->
-        []
-
-      {[], false} ->
-        [%Emitter{event: expr_event(ast), target: target, via: name, span: span}]
-
-      {pushes, _js?} ->
-        Enum.map(pushes, &Map.update!(&1, :target, fn push_target -> push_target || target end))
-    end
-  end
-
-  defp attr_emitters(%Node.Attr{}, _target, _helpers), do: []
-
-  # `phx-click={@event}` in a function component forwards the caller's attr;
-  # `expand/3` resolves it per call site.
-  defp expr_event({:@, _, [{key, _, context}]}) when is_atom(key) and is_atom(context),
-    do: {:forward, key}
-
-  defp expr_event(_ast), do: :dynamic
-
-  defp element_target(nil), do: :none
-
-  defp element_target(%Node.Attr{value: {:string, selector, _delimiter, _span}}),
-    do: {:selector, selector}
-
-  defp element_target(%Node.Attr{value: {:expr, ast, _source, _span}}), do: expr_target(ast)
-  defp element_target(%Node.Attr{}), do: :dynamic
-
-  defp expr_target({:@, _, [{:myself, _, context}]}) when is_atom(context), do: :myself
-
-  defp expr_target({:@, _, [{key, _, context}]}) when is_atom(key) and is_atom(context),
-    do: {:assign, key}
-
-  defp expr_target(selector) when is_binary(selector), do: {:selector, selector}
-  defp expr_target(_ast), do: :dynamic
-
-  # `JS.push` accepts a leading command chain, including through a pipe, and
-  # trailing options. Neither argument names the event.
-  defp js_pushes(ast, file) do
-    for {{:., _, [{:__aliases__, meta, alias}, :push]}, _meta, args} <- Macro.prewalker(ast),
-        alias in [[:JS], [:Phoenix, :LiveView, :JS]],
-        do: push(args, meta, Enum.join(alias ++ [:push], "."), file)
-  end
-
-  defp js_command?(ast, helpers) do
-    ast
-    |> Macro.prewalker()
-    |> Enum.any?(fn
-      {{:., _, [{:__aliases__, _, alias}, _command]}, _meta, _args}
-      when alias in [[:JS], [:Phoenix, :LiveView, :JS]] ->
-        true
-
-      {name, _meta, args} when is_atom(name) and is_list(args) ->
-        MapSet.member?(helpers, {name, length(args)})
-
-      _node ->
-        false
-    end)
-  end
-
-  defp push(args, meta, call, file) do
-    {event, opts} =
-      case args do
-        [event | rest] when is_binary(event) -> {{:literal, event}, List.first(rest)}
-        [_js, event | rest] when is_binary(event) -> {{:literal, event}, List.first(rest)}
-        _dynamic -> {:dynamic, nil}
-      end
-
-    span = Span.covering(file, meta, call)
-
-    %Emitter{
-      event: event,
-      target: push_target(opts),
-      via: "JS.push",
-      span: span,
-      value: push_value(opts)
-    }
-  end
-
-  defp push_target(opts) when is_list(opts) do
-    case Keyword.fetch(opts, :target) do
-      {:ok, target} -> expr_target(target)
-      :error -> nil
-    end
-  end
-
-  defp push_target(_opts), do: nil
-
-  defp push_value(opts) when is_list(opts), do: Keyword.get(opts, :value)
-  defp push_value(_opts), do: nil
-
-  # Only `@myself` identifies a component in a socket render. In a function
-  # component, trace the attr back to the caller.
-  defp target_component(%Template{owner: {_module, _fun} = owner}, key, index, depth),
-    do: target_owner(owner, key, index, depth, MapSet.new())
-
-  defp target_component(_template, _key, _index, _depth), do: {:unverifiable, :dynamic_target}
-
-  defp target_owner({module, fun}, key, index, depth, seen) do
-    case {Introspect.live(module), fun, key} do
-      {{:ok, %{kind: :component}}, :render, :myself} ->
-        {:ok, [module]}
-
-      {{:ok, %{kind: :view}}, :render, :myself} ->
-        {:unverifiable, :myself_outside_component}
-
-      {{:ok, _live}, :render, _key} ->
-        {:unverifiable, :dynamic_target}
-
-      {{:error, :not_loadable}, _fun, :myself} ->
-        {:unverifiable, :not_loadable}
-
-      {{:error, :not_loadable}, _fun, _key} ->
-        {:unverifiable, :dynamic_target}
-
-      {_function_component, fun, key} ->
-        forwarded_target({:function, module, fun}, key, index, depth, seen)
-    end
-  end
-
-  # Every call site must pass the attr on as `{@myself}` or another `{@key}`
-  # that resolves. A function already on the path (a recursive component)
-  # adds no receivers.
-  defp forwarded_target(_callee, _key, _index, 0, _seen), do: {:unverifiable, :dynamic_target}
-
-  defp forwarded_target(callee, key, index, depth, seen) do
-    sites = Map.get(index.sites, callee, [])
-    delegators = Map.get(index.delegators, callee, [])
-    seen? = MapSet.member?(seen, {callee, key})
-    seen = MapSet.put(seen, {callee, key})
-
-    cond do
-      seen? ->
-        {:ok, []}
-
-      sites == [] and delegators == [] ->
-        {:unverifiable, :no_render_path}
-
-      true ->
-        name = Atom.to_string(key)
-
-        site_targets =
-          for {caller, element} <- sites do
-            attr = Enum.find(element.attrs, &(&1.name == name))
-            site_target(caller, attr, index, depth - 1, seen)
-          end
-
-        delegated = for owner <- delegators, do: target_owner(owner, key, index, depth - 1, seen)
-        union_modules(site_targets ++ delegated)
-    end
-  end
-
-  defp site_target(
-         %Template{owner: {_module, _fun} = owner},
-         %Node.Attr{value: {:expr, ast, _source, _span}},
-         index,
-         depth,
-         seen
-       ) do
-    case expr_target(ast) do
-      :myself -> target_owner(owner, :myself, index, depth, seen)
-      {:assign, key} -> target_owner(owner, key, index, depth, seen)
-      _other -> {:unverifiable, :dynamic_target}
-    end
-  end
-
-  defp site_target(_caller, _attr, _index, _depth, _seen), do: {:unverifiable, :dynamic_target}
-
-  defp union_modules(results) do
-    Enum.reduce_while(results, {:ok, []}, fn
-      {:ok, modules}, {:ok, acc} -> {:cont, {:ok, modules ++ acc}}
-      unverifiable, _acc -> {:halt, unverifiable}
-    end)
-    |> case do
-      {:ok, modules} -> {:ok, modules |> Enum.uniq() |> Enum.sort()}
-      unverifiable -> unverifiable
-    end
-  end
-
-  # `pushEventTo(this.el, ...)` from a hook goes to the LiveComponent or
-  # LiveView whose own render contains the hook's element.
-  defp own_root(%Template{owner: {module, :render}}) do
-    case Introspect.live(module) do
-      {:ok, _live} -> {:ok, [module]}
-      {:error, _reason} -> {:unverifiable, :not_loadable}
-    end
-  end
-
-  defp own_root(_template), do: {:unverifiable, :self_el_in_function_component}
 
   @doc """
   Checks `event` against each receiver's `handle_event/3` clauses. Returns
@@ -488,89 +201,4 @@ defmodule Soundcheck.Analysis.Events do
         {:missing, missing}
     end
   end
-
-  # Trace render paths back to each view. Mark a view guarded only if every
-  # path crosses a condition we cannot prove.
-  defp root_reach(%Template{owner: nil}, _span, _index, _seen, _guarded?),
-    do: {:unverifiable, :no_render_path}
-
-  defp root_reach(%Template{owner: owner} = template, span, index, seen, guarded?),
-    do: owner_reach(owner, {template, span}, index, seen, guarded?)
-
-  # A nil location means we entered the whole function through delegation or
-  # a LiveComponent's parent.
-  defp owner_reach({module, fun} = owner, location, index, seen, guarded?) do
-    if MapSet.member?(seen, owner) do
-      {:ok, %{}}
-    else
-      seen = MapSet.put(seen, owner)
-
-      case {Introspect.live(module), fun} do
-        {{:ok, %{kind: :view}}, :render} ->
-          {:ok, %{module => guarded? or conditions(location) != []}}
-
-        {{:ok, %{kind: :component}}, :render} ->
-          via_sites({:live_component, module}, location, index, seen, guarded?)
-
-        {{:error, :not_loadable}, _fun} ->
-          {:unverifiable, :not_loadable}
-
-        {_live_or_not, fun} ->
-          via_sites({:function, module, fun}, location, index, seen, guarded?)
-      end
-    end
-  end
-
-  defp conditions({template, span}), do: Guards.conditions(template.root, span)
-  defp conditions(nil), do: []
-
-  @doc """
-  The LiveViews that render LiveComponent `module`, along every render
-  path, given the index from `Soundcheck.Analysis.Components.render_index/1`.
-  """
-  @spec parent_views(module(), Components.Index.t()) :: receivers()
-  def parent_views(module, index) do
-    with {:ok, reach} <- via_sites({:live_component, module}, nil, index, MapSet.new(), false),
-         do: {:ok, reach |> Map.keys() |> Enum.sort()}
-  end
-
-  # If all callers rule out the element and nobody delegates here, the event
-  # never fires. Delegation supplies no explicit attrs to prove a guard.
-  defp via_sites(callee, location, index, seen, guarded?) do
-    guards = if location, do: Guards.at(elem(location, 0).root, elem(location, 1)), else: []
-    conditions = conditions(location)
-    sites = Map.get(index.sites, callee, [])
-    delegators = Map.get(index.delegators, callee, [])
-
-    if sites == [] and delegators == [] do
-      {:unverifiable, :no_render_path}
-    else
-      site_hops =
-        for {_template, element} = site <- sites,
-            not Guards.excluded?(guards, element, callee),
-            do: {site, guarded? or not Guards.holds?(conditions, element, callee)}
-
-      delegation_hops =
-        for owner <- delegators, do: {{:owner, owner}, guarded? or conditions != []}
-
-      union_reach(site_hops ++ delegation_hops, index, seen)
-    end
-  end
-
-  # Every hop's path must resolve; the first unverifiable one decides. A
-  # view reached on any unguarded path is unguarded.
-  defp union_reach(hops, index, seen) do
-    Enum.reduce_while(hops, {:ok, %{}}, fn {hop, guarded?}, {:ok, acc} ->
-      case hop_reach(hop, index, seen, guarded?) do
-        {:ok, reach} -> {:cont, {:ok, Map.merge(acc, reach, fn _view, a, b -> a and b end)}}
-        unverifiable -> {:halt, unverifiable}
-      end
-    end)
-  end
-
-  defp hop_reach({:owner, owner}, index, seen, guarded?),
-    do: owner_reach(owner, nil, index, seen, guarded?)
-
-  defp hop_reach({template, element}, index, seen, guarded?),
-    do: root_reach(template, element.span, index, seen, guarded?)
 end
