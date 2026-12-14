@@ -22,7 +22,7 @@ defmodule Soundcheck.ConfigTest do
       ]
     }
 
-    config = Config.from_data(data, "default")
+    {:ok, config} = Config.from_data(data, "default")
 
     assert config.plugin == [js_paths: ["web/js"]]
     assert Config.params(config, UnhandledEvent) == [ignore_events: ["ping"]]
@@ -31,7 +31,7 @@ defmodule Soundcheck.ConfigTest do
   end
 
   test "reads a plain checks list" do
-    config =
+    {:ok, config} =
       Config.from_data(
         %{configs: [%{name: "default", checks: [{UndefinedHook, false}]}]},
         "default"
@@ -49,8 +49,9 @@ defmodule Soundcheck.ConfigTest do
            ]
   end
 
-  test "a missing file or config name is empty" do
-    assert Config.read("does/not/exist.exs") == %Config{}
-    assert Config.from_data(%{configs: []}, "default") == %Config{}
+  test "reports a missing file or config name" do
+    assert Config.read("does/not/exist.exs") == {:error, :no_file}
+    assert Config.from_data(%{configs: []}, "default") == {:error, :no_config}
+    assert Config.from_data(%{configs: [%{name: "ci"}]}, "default") == {:error, :no_config}
   end
 end

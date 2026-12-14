@@ -15,33 +15,38 @@ defmodule Soundcheck.Config do
 
   @type t :: %__MODULE__{checks: %{module() => keyword() | false}, plugin: keyword()}
 
-  @doc "Reads `path`; a missing file is an empty config."
-  @spec read(Path.t(), String.t()) :: t()
+  @doc """
+  Reads the config named `name` from `path`. Returns `{:error, :no_file}`
+  when `path` is not a file and `{:error, :no_config}` when it has no
+  config of that name; the caller decides whether that means defaults.
+  """
+  @spec read(Path.t(), String.t()) :: {:ok, t()} | {:error, :no_file | :no_config}
   def read(path \\ ".credo.exs", name \\ "default") do
     if File.regular?(path) do
       {data, _binding} = Code.eval_file(path)
       from_data(data, name)
     else
-      %__MODULE__{}
+      {:error, :no_file}
     end
   end
 
   @doc "Extracts soundcheck's settings from evaluated `.credo.exs` data."
-  @spec from_data(map(), String.t()) :: t()
+  @spec from_data(term(), String.t()) :: {:ok, t()} | {:error, :no_config}
   def from_data(%{configs: configs}, name) when is_list(configs) do
     case Enum.find(configs, &(Map.get(&1, :name) == name)) do
       nil ->
-        %__MODULE__{}
+        {:error, :no_config}
 
       config ->
-        %__MODULE__{
-          checks: checks(Map.get(config, :checks)),
-          plugin: plugin(Map.get(config, :plugins, []))
-        }
+        {:ok,
+         %__MODULE__{
+           checks: checks(Map.get(config, :checks)),
+           plugin: plugin(Map.get(config, :plugins, []))
+         }}
     end
   end
 
-  def from_data(_data, _name), do: %__MODULE__{}
+  def from_data(_data, _name), do: {:error, :no_config}
 
   @doc """
   Selects the checks to run: the defaults, plus checks the config enables,

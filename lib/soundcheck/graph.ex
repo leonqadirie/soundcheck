@@ -29,9 +29,12 @@ defmodule Soundcheck.Graph do
   # `modules_by_name`, `templates_by_owner`, and `templates_by_module`
   # index `modules` and `templates` for `module/2`, `templates_of/3`, and
   # `templates_of/2`, which checks call inside loops over every module.
+  # `unreadable` lists the template and JavaScript files the build found
+  # but could not read, so callers can warn that the graph lacks them.
   defstruct modules: [],
             templates: [],
             js: [],
+            unreadable: [],
             modules_by_name: %{},
             templates_by_owner: %{},
             templates_by_module: %{},
@@ -45,6 +48,7 @@ defmodule Soundcheck.Graph do
           modules: [ModuleIndex.Entry.t()],
           templates: [Template.t()],
           js: [Extractor.Facts.t()],
+          unreadable: [Path.t()],
           modules_by_name: %{module() => ModuleIndex.Entry.t()},
           templates_by_owner: %{{module(), atom()} => [Template.t()]},
           templates_by_module: %{module() => [Template.t()]},
@@ -105,14 +109,20 @@ defmodule Soundcheck.Graph do
   def build(inputs, opts \\ []) do
     opts = Keyword.validate!(opts, js_paths: @default_js_paths)
 
-    modules = parallel_flat_map(inputs, &ModuleIndex.modules(&1.ast, &1.source, &1.file))
+    modules =
+      inputs
+      |> parallel_map(&ModuleIndex.modules(&1.ast, &1.source, &1.file))
+      |> Enum.concat()
 
-    templates = Enum.flat_map(modules, & &1.templates) ++ heex_templates(modules)
+    {heex, unreadable_heex} = heex_templates(modules)
+    templates = Enum.flat_map(modules, & &1.templates) ++ heex
+    {js, unreadable_js} = js_facts(Keyword.fetch!(opts, :js_paths))
 
     %__MODULE__{
       modules: modules,
       templates: templates,
-      js: js_facts(Keyword.fetch!(opts, :js_paths)),
+      js: js,
+      unreadable: unreadable_heex ++ unreadable_js,
       modules_by_name: index_modules(modules),
       templates_by_owner: Enum.group_by(templates, & &1.owner),
       templates_by_module: index_templates_by_module(templates)
@@ -221,11 +231,13 @@ defmodule Soundcheck.Graph do
     listings
     |> Enum.map(fn {file, _owner} -> file end)
     |> Enum.uniq()
-    |> parallel_flat_map(fn file ->
-      file
-      |> with_source(&Parser.parse(&1, file: file))
-      |> Enum.flat_map(fn template -> Enum.map(owners[file], &%{template | owner: &1}) end)
+    |> parallel_map(fn file ->
+      with_source(file, fn source ->
+        template = Parser.parse(source, file: file)
+        Enum.map(owners[file], &%{template | owner: &1})
+      end)
     end)
+    |> split_unreadable()
   end
 
   defp heex_files(%ModuleIndex.Entry{name: nil}), do: []
@@ -284,13 +296,18 @@ defmodule Soundcheck.Graph do
     paths
     |> Enum.flat_map(&js_files/1)
     |> Enum.uniq_by(&Path.expand/1)
-    |> parallel_flat_map(&js_file_facts/1)
+    |> parallel_map(&js_file_facts/1)
+    |> split_unreadable()
   end
 
-  # Skips `node_modules` and `vendor` directories inside `root`, but not the
-  # ones above it, so an explicitly listed root such as
-  # `assets/vendor/hooks` is still scanned.
-  defp js_files(root) do
+  @doc """
+  Lists the JavaScript sources under `root` that a graph reads. Skips
+  `node_modules` and `vendor` directories inside `root`, but not the ones
+  above it, so an explicitly listed root such as `assets/vendor/hooks` is
+  still scanned.
+  """
+  @spec js_files(Path.t()) :: [Path.t()]
+  def js_files(root) do
     expanded_root = Path.expand(root)
 
     root
@@ -306,24 +323,32 @@ defmodule Soundcheck.Graph do
     end)
   end
 
-  defp js_file_facts(file), do: with_source(file, &Extractor.extract(&1, file: file))
+  defp js_file_facts(file), do: with_source(file, &[Extractor.extract(&1, file: file)])
 
-  # Wraps `fun.(source)` in a list, or returns `[]` when `file` cannot be
-  # read (a broken symlink, a directory named `x.js`), so one unreadable
-  # file does not abort the whole graph build.
+  # Returns `{:ok, fun.(source)}`, where `fun` returns a list, or
+  # `{:unreadable, file}` when `file` cannot be read (a broken symlink, a
+  # directory named `x.js`), so one unreadable file does not abort the
+  # whole graph build.
   defp with_source(file, fun) do
     case File.read(file) do
-      {:ok, source} -> [fun.(source)]
-      {:error, _reason} -> []
+      {:ok, source} -> {:ok, fun.(source)}
+      {:error, _reason} -> {:unreadable, file}
     end
   end
 
-  # Maps `fun` over `items` in one task each and concatenates the results
-  # in input order. A front end reads one file at a time, so the files
-  # parse in parallel.
-  defp parallel_flat_map(items, fun) do
+  # Concatenates the lists `with_source/2` read, and lists the files it
+  # could not read, both in input order.
+  defp split_unreadable(results) do
+    read = for {:ok, items} <- results, item <- items, do: item
+    unreadable = for {:unreadable, file} <- results, do: file
+    {read, unreadable}
+  end
+
+  # Maps `fun` over `items` in one task each, in input order. A front end
+  # reads one file at a time, so the files parse in parallel.
+  defp parallel_map(items, fun) do
     items
     |> Task.async_stream(fun, ordered: true, timeout: :infinity)
-    |> Enum.flat_map(fn {:ok, results} -> results end)
+    |> Enum.map(fn {:ok, result} -> result end)
   end
 end

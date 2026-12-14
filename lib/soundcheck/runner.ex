@@ -14,15 +14,17 @@ defmodule Soundcheck.Runner do
 
   defmodule Result do
     @moduledoc false
-    # One run's findings, sorted by location, the graph's size, and the
-    # source files that did not parse.
-    @enforce_keys [:diagnostics, :graph, :unparsable]
-    defstruct [:diagnostics, :graph, :unparsable]
+    # One run's findings, sorted by location, the graph's size, the
+    # source files that did not parse, and the template and JavaScript
+    # files that could not be read.
+    @enforce_keys [:diagnostics, :graph, :unparsable, :unreadable]
+    defstruct [:diagnostics, :graph, :unparsable, :unreadable]
 
     @type t :: %__MODULE__{
             diagnostics: [Soundcheck.Diagnostic.t()],
             graph: Soundcheck.Graph.summary(),
-            unparsable: [Path.t()]
+            unparsable: [Path.t()],
+            unreadable: [Path.t()]
           }
   end
 
@@ -73,8 +75,22 @@ defmodule Soundcheck.Runner do
         |> Rule.drop_silenced(baseline(Keyword.fetch!(opts, :baseline)))
         |> Enum.sort_by(&{&1.primary.file, &1.primary.start, &1.id}),
       graph: Graph.summary(graph),
-      unparsable: unparsable
+      unparsable: unparsable,
+      unreadable: graph.unreadable
     }
+  end
+
+  @doc """
+  Returns the `:paths` globs in `opts` that match no file and the
+  `:js_paths` directories that hold no JavaScript source, in that order.
+  The defaults are not checked: a project may have no JavaScript.
+  """
+  @spec unmatched(keyword()) :: [{:paths | :js_paths, String.t()}]
+  def unmatched(opts) do
+    for(glob <- Keyword.get(opts, :paths, []), Path.wildcard(glob) == [], do: {:paths, glob}) ++
+      for dir <- Keyword.get(opts, :js_paths, []),
+          Graph.js_files(dir) == [],
+          do: {:js_paths, dir}
   end
 
   # Defaults, then the project's params, then `--strict` on top.
