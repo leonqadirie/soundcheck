@@ -4,6 +4,7 @@ defmodule Soundcheck.JS.ExtractorTest do
   import Soundcheck.HeexCase, only: [text_at: 2]
 
   alias Soundcheck.JS.Extractor
+  alias Soundcheck.JS.ObjectNames
 
   @app_js ~S"""
   import "phoenix_html"
@@ -52,7 +53,7 @@ defmodule Soundcheck.JS.ExtractorTest do
   end
 
   test "resolves the hook registry, leaving imported registries open", %{facts: facts} do
-    %{names: names, open: open} = Extractor.registry(facts)
+    %{names: names, open: open} = ObjectNames.registry(facts)
 
     assert names |> Map.keys() |> Enum.sort() == ["Chart", "Copy", "Flash", "InfiniteScroll"]
     assert names["Chart"] == {:ident, "Chart"}
@@ -68,7 +69,7 @@ defmodule Soundcheck.JS.ExtractorTest do
         "Flash" => {:object, flash}
       }
     } =
-      Extractor.registry(facts)
+      ObjectNames.registry(facts)
 
     assert %{
              pushes: [%{kind: :push_event, event: {:literal, "load-more"}, target: :view}],
@@ -161,7 +162,7 @@ defmodule Soundcheck.JS.ExtractorTest do
     new LiveSocket("/live", Socket, opts)
     """
 
-    %{names: names, open: open} = source |> Extractor.extract() |> Extractor.registry()
+    %{names: names, open: open} = source |> Extractor.extract() |> ObjectNames.registry()
     assert names |> Map.keys() |> Enum.sort() == ["A", "B"]
     assert open == []
   end
@@ -171,7 +172,7 @@ defmodule Soundcheck.JS.ExtractorTest do
     new LiveSocket("/live", Socket, {hooks: {[name]: {}, ...window.extraHooks, Known: {}}})
     """
 
-    %{names: names, open: open} = source |> Extractor.extract() |> Extractor.registry()
+    %{names: names, open: open} = source |> Extractor.extract() |> ObjectNames.registry()
     assert Map.keys(names) == ["Known"]
     assert :dynamic in open
   end
@@ -183,7 +184,7 @@ defmodule Soundcheck.JS.ExtractorTest do
     new LiveSocketish("/live", Socket, {hooks: {C: {}}})
     """
 
-    %{names: names, open: []} = source |> Extractor.extract() |> Extractor.registry()
+    %{names: names, open: []} = source |> Extractor.extract() |> ObjectNames.registry()
     assert names |> Map.keys() |> Enum.sort() == ["A", "B"]
   end
 
@@ -194,7 +195,7 @@ defmodule Soundcheck.JS.ExtractorTest do
     new LiveSocket("/live", Socket, {hooks: Hooks})
     """
 
-    %{names: names, open: open} = source |> Extractor.extract() |> Extractor.registry()
+    %{names: names, open: open} = source |> Extractor.extract() |> ObjectNames.registry()
     assert Map.keys(names) == ["Local"]
     assert open == [{:import, "./hooks", :default}]
   end
@@ -210,18 +211,18 @@ defmodule Soundcheck.JS.ExtractorTest do
     """
 
     assert %{names: names, open: []} =
-             closed |> Extractor.extract() |> Extractor.namespace_names()
+             closed |> Extractor.extract() |> ObjectNames.namespace()
 
     assert names |> Map.keys() |> Enum.sort() == ["A", "B", "C", "D", "F"]
 
     for source <- [~S|export * from "./more"|, ~S|export const {G, H} = hooks|] do
-      assert %{open: [:dynamic]} = source |> Extractor.extract() |> Extractor.namespace_names()
+      assert %{open: [:dynamic]} = source |> Extractor.extract() |> ObjectNames.namespace()
     end
   end
 
   test "a file without a LiveSocket registers nothing" do
     assert %{names: names, open: []} =
-             "const x = 1" |> Extractor.extract() |> Extractor.registry()
+             "const x = 1" |> Extractor.extract() |> ObjectNames.registry()
 
     assert names == %{}
   end

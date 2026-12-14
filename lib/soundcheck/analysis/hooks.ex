@@ -16,6 +16,7 @@ defmodule Soundcheck.Analysis.Hooks do
   alias Soundcheck.JS.Extractor
   alias Soundcheck.JS.Extractor.Facts
   alias Soundcheck.JS.Extractor.Push
+  alias Soundcheck.JS.ObjectNames
   alias Soundcheck.Span
 
   @js_extensions ["", ".js", ".ts", ".mjs", "/index.js", "/index.ts"]
@@ -94,7 +95,7 @@ defmodule Soundcheck.Analysis.Hooks do
     colocated = colocated(graph)
 
     Enum.reduce(sockets, %Registry{socket?: sockets != [], files: by_path}, fn facts, acc ->
-      %Extractor.Names{names: names, open: open} = Extractor.registry(facts)
+      %ObjectNames{names: names, open: open} = ObjectNames.registry(facts)
       acc = add_names(acc, facts, names)
       Enum.reduce(open, acc, &resolve_open(&1, facts, &2, by_path, colocated))
     end)
@@ -205,7 +206,7 @@ defmodule Soundcheck.Analysis.Hooks do
          _colocated
        ) do
     with {:ok, target} <- import_target(facts.file, source, by_path),
-         {:ok, %Extractor.Names{names: names, open: open}} <- imported_names(target, imported) do
+         {:ok, %ObjectNames{names: names, open: open}} <- imported_names(target, imported) do
       acc = add_names(acc, target, names)
       %{acc | open: Enum.uniq(acc.open ++ open)}
     else
@@ -218,11 +219,11 @@ defmodule Soundcheck.Analysis.Hooks do
 
   # `import * as X` binds every named export; any other import binds the
   # object one export refers to.
-  defp imported_names(target, :namespace), do: {:ok, Extractor.namespace_names(target)}
+  defp imported_names(target, :namespace), do: {:ok, ObjectNames.namespace(target)}
 
   defp imported_names(target, imported) do
     with {:ok, ref} <- Map.fetch(target.exports, imported),
-         do: {:ok, Extractor.object_names(target, ref)}
+         do: {:ok, ObjectNames.resolve(target, ref)}
   end
 
   defp import_target(importer, source, by_path) do

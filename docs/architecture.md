@@ -129,6 +129,7 @@ lib/
       lexer.ex                           # JS/TS lexer (strings, templates, comments, regex)
       tokens.ex                          # matched brackets and comma-separated arguments
       extractor.ex                       # hooks, pushEvent*, handleEvent, LiveSocket
+      object_names.ex                    # file-local hook names, bindings and spreads
     beam/
       debug_info.ex                      # :beam_lib + :elixir_v1 backend
       introspect.ex                      # __components__/0, __info__/1, routes
@@ -359,7 +360,7 @@ end
 
 1. **Tokenize.** `JS.Lexer` skips comments and whitespace and recognizes identifiers, punctuation, numbers, strings, templates and regexes. A slash after a token that ends an expression suggests division. A template with substitutions counts as dynamic even though the scanner balances nested braces and strings. TypeScript annotations pass through as tokens. The graph does not scan JSX or TSX.
 2. **Collect.** The recognizers try each token as a possible start, including tokens inside other constructs. They record bindings, imports, exports, `Object.assign`, member writes such as `Hooks.Chart = Chart` and `new LiveSocket(...)`, including a qualified constructor or separate options variable.
-3. **Resolve names.** `Extractor.registry/1` follows local objects and spreads. `{:import, source, name}` asks `Analysis.Hooks` to resolve an import. A computed key or unreadable spread can leave the set open without discarding the keys already known. A relative namespace import contributes the file's named exports.
+3. **Resolve names.** `ObjectNames.registry/1` follows local objects and spreads. `{:import, source, name}` asks `Analysis.Hooks` to resolve an import. A computed key or unreadable spread can leave the set open without discarding the keys already known. A relative namespace import contributes the file's named exports.
 4. **Locate calls.** `Extractor.events_in/2` compares call offsets with object ranges. It can associate calls with an object without executing the method. A call on `this`, a local alias of `this` or a field such as `this.hook` can count. A call outside the object can still reveal a literal event name without establishing which element receives it.
 5. **Collect listeners.** `this.handleEvent("reload", ...)` and `window.addEventListener("phx:reload", ...)` both supply evidence for a server `push_event` named `"reload"`. The window listener stores the name without the `phx:` prefix.
 
