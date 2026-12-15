@@ -111,6 +111,7 @@ defmodule Soundcheck.Rules.Components.LiveComponentCallsTest do
             <.live_component :for={post <- @posts} module={PostComponent} id={"post-#{post.id}"} />
             <.live_component :for={post <- @posts} module={PostComponent} id={post.id} />
             <.live_component module={PostComponent} id="header" />
+            <.live_component :for={widget <- @widgets} module={widget.module} id="widget" />
         """)
 
       assert [] = analyze(LiteralLiveComponentIdInLoop, source)

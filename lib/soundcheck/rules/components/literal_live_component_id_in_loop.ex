@@ -8,14 +8,13 @@ defmodule Soundcheck.Rules.Components.LiteralLiveComponentIdInLoop do
     tier: :syntactic,
     default: true,
     summary:
-      "`<.live_component>` with a literal `id` inside a `:for` loop, which raises once the loop renders two items",
+      "`<.live_component>` with a literal `module` and `id` inside a loop, which raises once the loop renders two items",
     explanations: [
       check: """
-      Flags `<.live_component>` calls with a literal `id` inside a loop: on
-      an element with `:for`, or under one or a `<%= for ... %>` block.
-      Every iteration renders the component under the same id, so LiveView
-      raises "found duplicate ID" once the list holds two items. Tests
-      whose fixtures hold zero or one item never see it.
+      Flags `<.live_component>` calls with a literal module and id inside
+      a loop: on an element with `:for`, or under one or a `<%= for ... %>`
+      block. LiveView identifies a component by its module and id, so it
+      raises "found duplicate ID" as soon as the loop renders two items.
 
       Before:
 
@@ -24,6 +23,10 @@ defmodule Soundcheck.Rules.Components.LiteralLiveComponentIdInLoop do
       After:
 
           <.live_component :for={post <- @posts} module={PostComponent} id={"post-\#{post.id}"} post={post} />
+
+      The check requires a literal module such as `module={PostComponent}`.
+      It skips `module={widget.module}` because different modules can share
+      an id.
 
       An id counts as literal when it is a plain string or an expression
       without variables or assigns, such as `id={"post"}` or `id={:new}`.
@@ -67,20 +70,28 @@ defmodule Soundcheck.Rules.Components.LiteralLiveComponentIdInLoop do
 
   defp looped_ids(_node, _in_loop?), do: []
 
-  defp literal_id(%Node.Element{tag: ".live_component", attrs: attrs}) do
-    Enum.flat_map(attrs, fn
-      %Node.Attr{name: "id", value: {:string, id, _delimiter, span}} ->
-        [{id, span}]
-
-      %Node.Attr{name: "id", value: {:expr, ast, _source, span}} ->
-        if constant?(ast), do: [{ast, span}], else: []
-
-      _attr ->
-        []
-    end)
+  # LiveView keys components by module and id, so iterations that may
+  # render different modules can share an id.
+  defp literal_id(%Node.Element{tag: ".live_component", attrs: attrs} = element) do
+    if literal_module?(element), do: Enum.flat_map(attrs, &id_attr/1), else: []
   end
 
   defp literal_id(_element), do: []
+
+  defp literal_module?(element) do
+    case Helpers.attr_value(element, "module") do
+      {:expr, {:__aliases__, _, parts}, _source, _span} -> Enum.all?(parts, &is_atom/1)
+      {:expr, module, _source, _span} -> is_atom(module) and module not in [nil, true, false]
+      _other -> false
+    end
+  end
+
+  defp id_attr(%Node.Attr{name: "id", value: {:string, id, _delimiter, span}}), do: [{id, span}]
+
+  defp id_attr(%Node.Attr{name: "id", value: {:expr, ast, _source, span}}),
+    do: if(constant?(ast), do: [{ast, span}], else: [])
+
+  defp id_attr(_attr), do: []
 
   # An expression without variables, assigns, or calls evaluates to the
   # same value on every iteration.
