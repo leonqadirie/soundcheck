@@ -117,11 +117,15 @@ defmodule Soundcheck.Output.Text do
     end
   end
 
+  # The prefix attributes the line in CI logs that interleave other tools.
+  # The blank line separates the summary from findings, so a clean run
+  # prints the summary alone.
   defp summary(diagnostics) do
     unverifiable = Enum.count(diagnostics, &Diagnostic.unverifiable?/1)
     findings = length(diagnostics) - unverifiable
+    separator = if diagnostics == [], do: "", else: "\n"
 
-    "\n#{findings} #{plural(findings, "finding")}" <>
+    "#{separator}soundcheck: #{findings} #{plural(findings, "finding")}" <>
       if(unverifiable > 0, do: ", #{unverifiable} unverifiable", else: "") <> "\n"
   end
 
