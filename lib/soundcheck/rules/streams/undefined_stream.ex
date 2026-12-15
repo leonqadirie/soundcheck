@@ -31,10 +31,11 @@ defmodule Soundcheck.Rules.Streams.UndefinedStream do
 
           <div :for={{id, post} <- @streams.posts} id={id}>{post.title}</div>
 
-      Definitions are `stream/3,4`, `stream_async/3,4`, and
-      `stream_configure/3` calls with a literal atom name in the module's
-      own functions and in the project functions it calls, through remote
-      calls and imports at any depth. Reads come from its `render/1`
+      Only `stream/3,4` and `stream_async/3,4` define a stream.
+      `stream_configure/3` sets options but does not create the stream.
+      The check looks for literal atom names in the module's own functions
+      and follows remote calls and imports into project functions at any
+      depth. Reads come from its `render/1`
       template, colocated or inline. The check skips a module when it and
       those functions define no stream, when any of them names one
       dynamically, or when it passes its socket to a function outside the
@@ -49,7 +50,7 @@ defmodule Soundcheck.Rules.Streams.UndefinedStream do
 
   @streams %SocketNames.Spec{
     assign: :streams,
-    defining: [:stream, :stream_async, :stream_configure],
+    defining: [:stream, :stream_async],
     using: [:stream_insert, :stream_delete, :stream_delete_by_dom_id]
   }
 

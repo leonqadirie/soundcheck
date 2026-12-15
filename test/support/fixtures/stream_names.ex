@@ -3,7 +3,11 @@ defmodule SoundcheckFixtures.StreamNamesLive do
   use Phoenix.LiveView
 
   def mount(_params, _session, socket) do
-    {:ok, socket |> stream(:posts, []) |> stream_configure(:comments, dom_id: & &1.id)}
+    {:ok,
+     socket
+     |> stream(:posts, [])
+     |> stream_configure(:comments, dom_id: & &1.id)
+     |> stream(:comments, [])}
   end
 
   def render(assigns) do
