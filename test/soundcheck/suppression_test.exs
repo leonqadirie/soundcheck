@@ -83,11 +83,19 @@ defmodule Soundcheck.SuppressionTest do
 
     test "match ids, family wildcards, and short names", %{diagnostic: diagnostic} do
       assert Suppression.matches?("SC1001", diagnostic)
-      assert Suppression.matches?("SC1xx", diagnostic)
       assert Suppression.matches?("SC10xx", diagnostic)
+      assert Suppression.matches?("SC1xxx", diagnostic)
       assert Suppression.matches?("UndefinedHook", diagnostic)
       refute Suppression.matches?("SC2xx", diagnostic)
       refute Suppression.matches?("SC100", diagnostic)
+    end
+
+    test "a wildcard matches only ids with one digit per x", %{diagnostic: hook} do
+      event = %{hook | rule: Soundcheck.Rules.Events.UnhandledEvent, id: "SC101"}
+
+      assert Suppression.matches?("SC1xx", event)
+      refute Suppression.matches?("SC1xx", hook)
+      refute Suppression.matches?("SC10xx", event)
     end
   end
 

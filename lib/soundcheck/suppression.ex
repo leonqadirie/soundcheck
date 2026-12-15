@@ -4,8 +4,9 @@ defmodule Soundcheck.Suppression do
   # lets a comment in a template silence a finding that Credo shows in the
   # owning Elixir file. Match either the primary or anchor location.
   #
-  # Selectors accept IDs, rule names (`Soundcheck.Rule.name/0`) and prefixes. For example,
-  # `SC1xx` matches both `SC101` and `SC1002`.
+  # Selectors accept IDs, rule names (`Soundcheck.Rule.name/0`) and
+  # wildcards. Each `x` stands for one digit, so `SC1xx` matches `SC101` but
+  # not `SC1002`.
 
   alias Soundcheck.Columns
   alias Soundcheck.Diagnostic
@@ -86,13 +87,27 @@ defmodule Soundcheck.Suppression do
       selector == id ->
         true
 
-      String.ends_with?(selector, "x") ->
-        String.starts_with?(id, String.trim_trailing(selector, "x"))
+      wildcard?(selector) ->
+        wildcard_matches?(selector, id)
 
       true ->
         rule.name() == selector
     end
   end
+
+  @doc "Returns `true` when `selector` is a wildcard such as `SC1xx`."
+  @spec wildcard?(String.t()) :: boolean()
+  def wildcard?(selector), do: selector =~ ~r/^SC\d*x+$/
+
+  @doc """
+  Returns `true` when the wildcard `selector` matches `id`: `id` starts with
+  the wildcard's digits and has one digit for each `x`.
+  """
+  @spec wildcard_matches?(String.t(), String.t()) :: boolean()
+  def wildcard_matches?(selector, id),
+    do:
+      byte_size(selector) == byte_size(id) and
+        String.starts_with?(id, String.trim_trailing(selector, "x"))
 
   defp suppressed?(%Diagnostic{} = diagnostic, directives) do
     [diagnostic.primary, diagnostic.anchor]
