@@ -370,7 +370,7 @@ For an intentional exception, add a `soundcheck:disable-*` comment with a reason
 | `disable-line` | The comment's own line |
 | `disable-file` | The whole file |
 
-Selectors can be rule IDs (`SC101`), family wildcards (`SC1xx`), or check names (`UnhandledEvent`). Separate multiple selectors with commas or spaces. A suppression applies when it covers the finding's location or the line Credo reports it on.
+Selectors can be rule IDs (`SC101`), family wildcards (`SC1xx`), or check names (`UnhandledEvent`). Each `x` matches exactly one digit. `SC1xx` matches SC101 through SC108, but not SC1001 through SC1003. Use `SC10xx` for those three. Separate multiple selectors with commas or spaces. A suppression applies when it covers the finding's location or the line Credo reports it on.
 
 SC001 reports missing or unknown selectors. With `strict: true`, it also reports suppression comments without a reason.
 

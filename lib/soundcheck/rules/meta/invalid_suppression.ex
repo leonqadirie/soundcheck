@@ -27,7 +27,10 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppression do
           <button phx-click="legacy">Open</button>
 
       A selector is a rule id (`SC101`), a family wildcard (`SC1xx`), or a
-      check's short name (`UnhandledEvent`). The check reads Elixir sources,
+      check's short name (`UnhandledEvent`). Each `x` matches exactly one
+      digit, so `SC1xx` matches SC101 and `SC10xx` matches SC1001.
+
+      The check reads Elixir sources,
       `.heex` templates, and JavaScript files; findings in JavaScript appear
       only in `mix soundcheck`.
       """,
@@ -99,7 +102,7 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppression do
 
   defp known?(selector, known) do
     selector in known or
-      (selector =~ ~r/^SC\d*x+$/ and
-         Enum.any?(known, &String.starts_with?(&1, String.trim_trailing(selector, "x"))))
+      (Suppression.wildcard?(selector) and
+         Enum.any?(known, &Suppression.wildcard_matches?(selector, &1)))
   end
 end

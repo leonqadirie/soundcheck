@@ -43,10 +43,17 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppressionTest do
     {_source, diagnostics} =
       analyze_file(
         tmp_dir,
-        "  # soundcheck:disable-file SC101, SC1xx, UndefinedHook -- generated"
+        "  # soundcheck:disable-file SC101, SC1xx, SC10xx, UndefinedHook -- generated"
       )
 
     assert diagnostics == []
+  end
+
+  test "fires on a wildcard whose width matches no rule id", %{tmp_dir: tmp_dir} do
+    {_source, diagnostics} =
+      analyze_file(tmp_dir, "  # soundcheck:disable-file SC2xxx -- generated")
+
+    assert [%{message: "`SC2xxx` matches no soundcheck rule" <> _}] = diagnostics
   end
 
   test "strict reports suppressions without a reason", %{tmp_dir: tmp_dir} do
