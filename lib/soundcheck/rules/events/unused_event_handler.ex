@@ -30,8 +30,10 @@ defmodule Soundcheck.Rules.Events.UnusedEventHandler do
       name (`phx-click={@action}`), selector target, unresolvable hook
       push, or `pushEvent` with a dynamic name anywhere in the project's
       JavaScript turns it off. A handler whose event name appears as a
-      string anywhere else in the project's Elixir code (helpers, tests), or
-      as a literal `pushEvent` name in its JavaScript, is never reported.
+      string elsewhere in the Elixir code Soundcheck reads, or as a literal
+      `pushEvent` name in its JavaScript, is never reported. By default,
+      `graph_excluded_paths` leaves tests out of the analysis, so a matching
+      string in a test does not count.
       """,
       params: [
         ignore_events: "Event names to skip: binaries or regexes."

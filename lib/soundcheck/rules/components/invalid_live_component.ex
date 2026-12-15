@@ -15,8 +15,9 @@ defmodule Soundcheck.Rules.Components.InvalidLiveComponent do
       check: """
       Flags `<.live_component>` calls that LiveView rejects when it
       renders them: a missing `id` or `module`, or a `module` that is not
-      a LiveComponent. Each raises `ArgumentError` on render, and the
-      compiler reports none of them.
+      a LiveComponent. A missing `id` or `module` raises `ArgumentError`,
+      as does passing a LiveView as the module. A module that does not
+      export `__live__/0` raises `UndefinedFunctionError`.
 
       Before:
 

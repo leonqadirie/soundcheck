@@ -73,6 +73,25 @@ defmodule Soundcheck.ReadmeTest do
     assert_entries(expected, documented, "README shared parameters")
   end
 
+  test "the strict row names exactly the checks whose strict param adds unverifiable findings" do
+    assert [[_, _, meaning]] =
+             @readme
+             |> File.read!()
+             |> section("Shared check parameters")
+             |> parameter_rows()
+             |> Enum.filter(&(hd(&1) == "`strict`"))
+
+    [listed, _rest] = String.split(meaning, ". ", parts: 2)
+    documented = Regex.scan(~r/SC\d+/, listed) |> List.flatten()
+
+    expected =
+      for rule <- Rules.all(),
+          rule.explanations()[:params][:strict] =~ "unverifiable",
+          do: rule.id()
+
+    assert_entries(expected, documented, "README strict parameter")
+  end
+
   test "check-specific parameter documentation covers every parameter without unknown entries" do
     readme = File.read!(@readme)
 

@@ -13,8 +13,8 @@ defmodule Soundcheck.Rules.Callbacks.SubscribedWithoutHandleInfo do
     explanations: [
       check: """
       Flags LiveViews that subscribe to PubSub in `mount/3` but define no
-      `handle_info/2` at all. The first broadcast on the topic crashes the
-      LiveView.
+      `handle_info/2` at all. LiveView logs each broadcast at debug level
+      and drops it.
 
       Before:
 
@@ -64,7 +64,7 @@ defmodule Soundcheck.Rules.Callbacks.SubscribedWithoutHandleInfo do
         __MODULE__,
         span,
         "`#{inspect(entry.name)}` subscribes with `#{written}` but defines no `handle_info/2`; " <>
-          "the first broadcast crashes it."
+          "LiveView drops the broadcasts."
       )
     end
   end

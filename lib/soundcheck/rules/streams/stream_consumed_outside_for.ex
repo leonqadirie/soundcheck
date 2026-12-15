@@ -12,8 +12,9 @@ defmodule Soundcheck.Rules.Streams.StreamConsumedOutsideFor do
       check: """
       Flags `@streams.name` passed straight to an enumerating function
       (`Enum`, `List`, `Stream`, `Map`, `MapSet`, `Keyword`, `length/1`,
-      `hd/1`, `tl/1`). LiveView raises at render time, because a stream is
-      not a list: its items are not kept on the server.
+      `hd/1`, `tl/1`). LiveView does not keep the full list on the server.
+      Most of these calls raise at render time. `Enum.count/1` counts only
+      pending inserts, so it can give the wrong total.
 
       Before:
 
@@ -42,8 +43,8 @@ defmodule Soundcheck.Rules.Streams.StreamConsumedOutsideFor do
       Diagnostic.new(
         __MODULE__,
         read.span,
-        "`@streams.#{read.name}` is enumerated outside a comprehension; LiveView raises, " <>
-          "because streams keep no items on the server.",
+        "Enumerating `@streams.#{read.name}` outside a comprehension can raise or give " <>
+          "the wrong result. `Enum.count/1` counts only pending inserts.",
         anchor: Anchors.for_template(graph, template, read.span)
       )
     end

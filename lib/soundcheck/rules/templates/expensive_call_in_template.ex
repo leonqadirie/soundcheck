@@ -7,7 +7,7 @@ defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplate do
     confidence: :medium,
     tier: :syntactic,
     default: false,
-    summary: "Database, HTTP, and sorting calls inside template expressions",
+    summary: "Database, HTTP, and expensive `Enum` calls inside template expressions",
     param_defaults: [
       expensive_modules: [~r/\.Repo$/, ~r/^Ecto\.Query$/, ~r/^(Req|Finch|HTTPoison|Tesla)$/],
       expensive_functions: [
@@ -19,10 +19,12 @@ defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplate do
     ],
     explanations: [
       check: """
-      Flags database, HTTP, and sorting calls inside template expressions.
-      LiveView re-evaluates an expression whenever an assign it reads
-      changes, so the query or request runs again on every such change, and
-      on every render when the expression reads no tracked assign.
+      Flags database and HTTP calls and expensive `Enum` operations such as
+      sorting, grouping, and counting frequencies in template expressions.
+      LiveView repeats the work whenever an assign the expression reads
+      changes. An expression that reads no assigns runs only on a full
+      render, such as a mount or reconnect. The count below can go stale
+      when someone adds a post.
 
       Before:
 
@@ -66,8 +68,8 @@ defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplate do
       Diagnostic.new(
         __MODULE__,
         span,
-        "`#{written}` runs inside the template, again whenever its inputs change; " <>
-          "compute it in a callback and assign the result.",
+        "`#{written}` runs again when an assign it reads changes and can go stale otherwise. " <>
+          "Compute it in a callback and assign the result.",
         anchor: Anchors.for_template(graph, template, span)
       )
     end

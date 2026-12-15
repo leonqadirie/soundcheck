@@ -11,7 +11,9 @@ Some checks analyse source code directly. Others read compiled modules to resolv
 > [!WARNING]
 > This project is experimental and might break frequently.
 
-A set of high-confidence checks runs by default. All other checks are opt-in; the [checks table](#checks) lists which are enabled. When Soundcheck cannot resolve a dynamic value or external hook, it can report an **unverifiable** finding. These findings appear only when you enable Soundcheck's `strict` parameter or pass `mix soundcheck --strict`.
+Soundcheck runs the checks marked `on` in the [checks table](#checks). Some high-confidence checks are opt-in.
+
+Some checks can report **unverifiable** findings when Soundcheck cannot resolve a dynamic value or external hook. To see them, set `strict: true` on those checks or run `mix soundcheck --strict`.
 
 The name comes from the check musicians run before going live.
 
@@ -114,7 +116,7 @@ Then run `mix lint`. Credo's `--strict` option controls Credo's reporting; to in
 | SC306 | `Soundcheck.Check.Warning.StreamConsumedOutsideFor` | warning | on | syntactic | high | `@streams.name` passed to `Enum`, `length/1`, and other enumerating functions |
 | SC307 | `Soundcheck.Check.Refactor.StreamCandidate` | refactor | off | syntactic | low | List assigns grown one item at a time and rendered with `:for` |
 | SC308 | `Soundcheck.Check.Refactor.TemporaryAssignCandidate` | refactor | off | syntactic | low | List assigns replaced whole, rendered once with `:for`, and never read in code |
-| SC309 | `Soundcheck.Check.Refactor.ExpensiveCallInTemplate` | refactor | off | syntactic | medium | Database, HTTP, and sorting calls inside template expressions |
+| SC309 | `Soundcheck.Check.Refactor.ExpensiveCallInTemplate` | refactor | off | syntactic | medium | Database, HTTP, and expensive `Enum` calls inside template expressions |
 | SC310 | `Soundcheck.Check.Warning.UndefinedStream` | warning | off | syntactic | medium | `@streams.name` reads and `stream_insert`/`stream_delete` calls on stream names the module never defines |
 | SC311 | `Soundcheck.Check.Warning.InvalidLiveComponent` | warning | on | semantic | high | `<.live_component>` calls without `id` or `module`, or whose `module` is not a LiveComponent, which raise on render |
 | SC312 | `Soundcheck.Check.Warning.InvalidLiveRender` | warning | on | semantic | high | Nested `live_render(socket, ...)` calls without an `:id`, or of a module that is not a LiveView, which raise on render |
@@ -126,12 +128,12 @@ Then run `mix lint`. Credo's `--strict` option controls Credo's reporting; to in
 | SC503 | `Soundcheck.Check.Warning.UndefinedMountHook` | warning | on | semantic | high | `on_mount` hooks whose module has no `on_mount/4` clause for the hook's argument, which crash every mount they guard |
 | SC601 | `Soundcheck.Check.Warning.SubscribedWithoutHandleInfo` | warning | on | semantic | high | LiveViews that subscribe in `mount/3` but define no `handle_info/2` |
 | SC602 | `Soundcheck.Check.Warning.BlockingCallInHandler` | warning | off | syntactic | medium | Sleeps, awaits, HTTP calls, and unbounded `receive` in event, info, and params handlers |
-| SC603 | `Soundcheck.Check.Warning.CrashingMatchInCallback` | warning | off | syntactic | medium | `{:ok, _} = call()` matches in LiveView callbacks, which crash the process and lose unsaved state when the call fails |
+| SC603 | `Soundcheck.Check.Warning.CrashingMatchInCallback` | warning | off | syntactic | medium | `{:ok, _} = call()` matches in LiveView callbacks that crash the process and discard its assigns on failure |
 | SC604 | `Soundcheck.Check.Warning.LiveViewCallbackInComponent` | warning | on | syntactic | high | LiveView-only callbacks (`handle_info/2`, `mount/3`, `handle_params/3`, ...) in a LiveComponent, which LiveView never calls |
 | SC605 | `Soundcheck.Check.Warning.InvalidSendUpdate` | warning | on | semantic | high | `send_update` calls without an `:id`, or targeting a module that is not a LiveComponent, whose update raises or goes nowhere |
 | SC701 | `Soundcheck.Check.Warning.PatchToForeignLiveView` | warning | on | semantic | high | `push_patch` to a route another LiveView renders, which raises |
 | SC702 | `Soundcheck.Check.Refactor.NavigateAcrossLiveSession` | refactor | off | semantic | low | `push_navigate`, `<.link navigate>`, and `JS.navigate` into another live_session, which reloads the page |
-| SC703 | `Soundcheck.Check.Warning.PatchWithoutHandleParams` | warning | on | semantic | high | `push_patch`, `<.link patch>`, and `JS.patch` back to a LiveView that defines no `handle_params/3`, which raises |
+| SC703 | `Soundcheck.Check.Warning.PatchWithoutHandleParams` | warning | on | semantic | high | `push_patch`, `<.link patch>`, and `JS.patch` back to a LiveView without a `handle_params/3` callback or hook |
 | SC801 | `Soundcheck.Check.Refactor.FormForChangeset` | refactor | off | syntactic | medium | Forms built from a changeset assign instead of `to_form/2` |
 | SC802 | `Soundcheck.Check.Refactor.ChangeWithoutDebounce` | refactor | off | syntactic | medium | Text inputs in `phx-change` forms without `phx-debounce` |
 | SC803 | `Soundcheck.Check.Warning.FormWithoutRecovery` | warning | off | syntactic | medium | `phx-submit` forms without an `id` or `phx-change`, whose input LiveView cannot restore after a reconnect |
@@ -314,7 +316,7 @@ Every check accepts:
 | Parameter | Default | Meaning |
 |---|---|---|
 | `excluded_paths` | `[~r"/test/", "test"]`; `[]` under `mix soundcheck` | Files the check does not report in; they still feed the analysis (see [Elixir sources](#elixir-sources)). Strings match whole path segments or full file paths; `"test"` skips `test/foo.ex`, but not `contest/foo.ex`. Regexes match the full filename. Regexes and relative strings match the filename relative to the working directory; an absolute string matches the absolute path. |
-| `strict` | `false` | Include unverifiable findings. For SC001, also require a reason in suppression comments. |
+| `strict` | `false` | Include unverifiable findings for SC101, SC103, SC104, SC106, SC107, SC201, SC202, SC701, SC703, and SC1001. SC001 requires a reason in suppression comments. Other checks ignore `strict`. |
 
 ### Check-specific parameters
 

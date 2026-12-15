@@ -9,13 +9,14 @@ defmodule Soundcheck.Rules.Navigation.PatchWithoutHandleParams do
     needs: [:live_modules, :routes, :live_hosts],
     default: true,
     summary:
-      "`push_patch`, `<.link patch>`, and `JS.patch` back to a LiveView that defines no `handle_params/3`, which raises",
+      "`push_patch`, `<.link patch>`, and `JS.patch` back to a LiveView without a `handle_params/3` callback or hook",
     explanations: [
       check: ~S"""
       Flags `push_patch`, `<.link patch={...}>`, and `JS.patch` in a
       LiveView that defines no `handle_params/3`, when the path routes back
-      to that LiveView. A patch keeps the LiveView and calls `handle_params/3`
-      with the new URL, so LiveView raises `UndefinedFunctionError`.
+      to that LiveView. A patch keeps the LiveView and passes it the new
+      URL. LiveView raises `RuntimeError` if neither a `handle_params/3`
+      callback nor a `handle_params` hook handles the patch.
 
       Before:
 
@@ -33,8 +34,8 @@ defmodule Soundcheck.Rules.Navigation.PatchWithoutHandleParams do
       skipped. A `handle_params/3` injected by a `use` macro counts, because
       the check reads the compiled module. The finding is unverifiable when
       the LiveView or one of its `on_mount` hooks attaches a `handle_params`
-      hook with `attach_hook/4`, because a hook that halts takes the
-      callback's place.
+      hook with `attach_hook/4`. Any attached hook prevents the error,
+      even one that returns `{:cont, socket}`.
 
       A routed LiveView that names the calling LiveView in its code counts
       as its host: it may delegate its callbacks to it or nest it with
@@ -43,7 +44,10 @@ defmodule Soundcheck.Rules.Navigation.PatchWithoutHandleParams do
       route and no LiveView that renders one defines `handle_params/3`.
       A `handle_params` hook on one of them makes that finding unverifiable
       too.
-      """
+      """,
+      params: [
+        strict: "Report unverifiable findings too."
+      ]
     ]
 
   alias Soundcheck.Analysis.AttachHooks
@@ -77,7 +81,8 @@ defmodule Soundcheck.Rules.Navigation.PatchWithoutHandleParams do
         __MODULE__,
         span,
         "This patch returns to `#{inspect(entry.name)}`, which defines no " <>
-          "`handle_params/3`; LiveView raises. Define `handle_params/3` or navigate instead.",
+          "`handle_params/3`. Without a `handle_params` hook, LiveView raises. " <>
+          "Define `handle_params/3` or navigate instead.",
         anchor: anchor,
         resolution: hook_resolution([entry.name], route_hooks)
       )
@@ -103,16 +108,16 @@ defmodule Soundcheck.Rules.Navigation.PatchWithoutHandleParams do
         span,
         "This patch from `#{inspect(entry.name)}` goes to a route rendered by " <>
           "#{Enum.map_join(rendering, " or ", &"`#{inspect(&1)}`")}, which names it and " <>
-          "defines no `handle_params/3`; LiveView raises. Define `handle_params/3` there " <>
-          "or navigate instead.",
+          "defines no `handle_params/3`. Without a `handle_params` hook, LiveView raises. " <>
+          "Define `handle_params/3` there or navigate instead.",
         anchor: anchor,
         resolution: hook_resolution(targets, route_hooks)
       )
     end
   end
 
-  # A `handle_params` hook that halts keeps LiveView from calling the
-  # callback, so the patch may be valid without one.
+  # LiveView raises only when the view has neither the callback nor any
+  # `handle_params` hook, so an attached hook may make the patch valid.
   defp hook_resolution(modules, route_hooks) do
     case Enum.flat_map(modules, &AttachHooks.reasons(&1, :handle_params, route_hooks)) do
       [] -> :resolved

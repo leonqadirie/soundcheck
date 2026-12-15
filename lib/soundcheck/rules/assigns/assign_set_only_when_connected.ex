@@ -35,6 +35,8 @@ defmodule Soundcheck.Rules.Assigns.AssignSetOnlyWhenConnected do
             {:ok, assign(socket, :stats, stats)}
           end
 
+          def render(assigns), do: ~H"<p :if={@stats}>{@stats.total}</p>"
+
       The check interprets `mount/3` once per context, following
       `if connected?(socket)`, its negations, and compounds such as
       `connected?(socket) and enabled?()`. Keys that `handle_params/3`

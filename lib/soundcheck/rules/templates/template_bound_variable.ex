@@ -23,8 +23,10 @@ defmodule Soundcheck.Rules.Templates.TemplateBoundVariable do
 
       After:
 
-          def mount(_params, _session, socket),
-            do: {:ok, assign(socket, prices: prices, total: Enum.sum(prices))}
+          def mount(_params, _session, socket) do
+            prices = [10, 15, 20]
+            {:ok, assign(socket, :total, Enum.sum(prices))}
+          end
 
           <p>Total: {@total}</p>
 

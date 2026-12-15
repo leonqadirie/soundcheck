@@ -54,9 +54,7 @@ defmodule Soundcheck.Rules.Assigns.UndeclaredComponentAttr do
       declared.
       """,
       params: [
-        implicit_assigns:
-          "Assign keys never reported (Phoenix-provided or global by convention).",
-        strict: "Report unverifiable findings too."
+        implicit_assigns: "Assign keys never reported (Phoenix-provided or global by convention)."
       ]
     ]
 

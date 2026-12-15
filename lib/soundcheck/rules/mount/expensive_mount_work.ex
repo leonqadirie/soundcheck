@@ -30,6 +30,10 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
             {:ok, assign_async(socket, :posts, fn -> {:ok, %{posts: Repo.all(Post)}} end)}
           end
 
+      Use `assign_async/3` and render the result with `<.async_result>`.
+      If you load the data only when connected, assign a placeholder such
+      as `[]` for the disconnected render so the template can read `@posts`.
+
       Calls inside closures (`assign_async/3`, `start_async/3`) and inside
       `if connected?(socket)` (or a compound such as
       `if connected?(socket) and enabled?()`) do not count. Modules match
@@ -63,7 +67,8 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
         __MODULE__,
         span,
         "`#{call.written}` in `mount/3` runs for both the disconnected and the connected mount; " <>
-          "load it with `assign_async/3` or inside `if connected?(socket)`."
+          "use `assign_async/3` or load the data when connected and assign a placeholder " <>
+          "when disconnected."
       )
     end
   end
