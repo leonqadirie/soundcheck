@@ -6,7 +6,8 @@ defmodule Soundcheck.JS.Lexer do
   #
   # A slash starts a regex unless the previous token can end an expression.
   # Scan unfinished literals and comments to end of input so partial files
-  # still produce tokens.
+  # still produce tokens. The scanners return the unconsumed rest, and a
+  # token's offsets follow from the sizes of the input before and after it.
 
   @type offset :: non_neg_integer()
 
@@ -21,164 +22,188 @@ defmodule Soundcheck.JS.Lexer do
   # Keywords after which `/` starts a regex rather than dividing.
   @regex_after_keywords ~w(return typeof instanceof in of new delete void throw case do else yield await)
 
-  defguardp is_ident_char(c) when c in ?a..?z or c in ?A..?Z or c in ?0..?9 or c in [?_, ?$]
+  # Brackets map to their closers; the lexer's consumers match on them.
+  @pairs %{"(" => ")", "[" => "]", "{" => "}"}
+  @closers Map.values(@pairs)
+
+  defguardp is_ident_start(c) when c in ?a..?z or c in ?A..?Z or c in [?_, ?$]
+  defguardp is_ident_char(c) when is_ident_start(c) or c in ?0..?9
 
   @spec tokenize(String.t()) :: [token()]
-  def tokenize(source) when is_binary(source), do: source |> scan(0, nil, []) |> Enum.reverse()
+  def tokenize(source) when is_binary(source),
+    do: source |> scan(byte_size(source), nil, []) |> Enum.reverse()
 
-  defp scan("", _i, _prev, acc), do: acc
+  defp scan("", _size, _prev, acc), do: acc
 
-  defp scan(<<c, rest::binary>>, i, prev, acc) when c in [?\s, ?\t, ?\n, ?\r, ?\f, ?\v],
-    do: scan(rest, i + 1, prev, acc)
+  defp scan(<<c, rest::binary>>, size, prev, acc) when c in [?\s, ?\t, ?\n, ?\r, ?\f, ?\v],
+    do: scan(rest, size, prev, acc)
 
-  defp scan("//" <> rest, i, prev, acc) do
-    skip = until(rest, "\n")
-    scan(skip_bytes(rest, skip), i + 2 + skip, prev, acc)
+  defp scan("//" <> rest, size, prev, acc), do: scan(skip_past(rest, "\n"), size, prev, acc)
+  defp scan("/*" <> rest, size, prev, acc), do: scan(skip_past(rest, "*/"), size, prev, acc)
+
+  defp scan(<<quote, rest::binary>> = source, size, _prev, acc) when quote in [?", ?'] do
+    {value, rest} = string(rest, quote, "")
+    emit(:string, value, source, rest, size, acc)
   end
 
-  defp scan("/*" <> rest, i, prev, acc) do
-    skip = until(rest, "*/")
-    skip = if skip < byte_size(rest), do: skip + 2, else: skip
-    scan(skip_bytes(rest, skip), i + 2 + skip, prev, acc)
+  defp scan("`" <> rest = source, size, _prev, acc) do
+    {value, rest} = template(rest, "")
+    emit(:template, value, source, rest, size, acc)
   end
 
-  defp scan(<<quote, rest::binary>>, i, _prev, acc) when quote in [?", ?'] do
-    {value, length} = string(rest, quote)
-    token = {:string, value, i, i + 1 + length}
-    scan(skip_bytes(rest, length), i + 1 + length, token, [token | acc])
+  defp scan("/" <> rest = source, size, prev, acc) do
+    if regex_allowed?(prev),
+      do: emit(:regex, source, regex(rest, false), size, acc),
+      else: emit(:punct, source, rest, size, acc)
   end
 
-  defp scan("`" <> rest, i, _prev, acc) do
-    {value, length} = template(rest, "", false, 0)
-    token = {:template, value, i, i + 1 + length}
-    scan(skip_bytes(rest, length), i + 1 + length, token, [token | acc])
-  end
+  defp scan(<<c, _::binary>> = source, size, _prev, acc) when is_ident_start(c),
+    do: emit(:ident, source, skip_ident(source, false), size, acc)
 
-  defp scan("/" <> rest, i, prev, acc) do
-    if regex_allowed?(prev) do
-      length = regex(rest, false, 0)
-      token = {:regex, nil, i, i + 1 + length}
-      scan(skip_bytes(rest, length), i + 1 + length, token, [token | acc])
-    else
-      punct("/", rest, i, acc)
-    end
-  end
-
-  defp scan(<<c, _::binary>> = source, i, _prev, acc)
-       when c in ?a..?z or c in ?A..?Z or c in [?_, ?$] do
-    {name, rest} = split_at(source, ident_length(source, 0))
-    token = {:ident, name, i, i + byte_size(name)}
-    scan(rest, i + byte_size(name), token, [token | acc])
-  end
-
-  defp scan(<<c, _::binary>> = source, i, _prev, acc) when c in ?0..?9 do
-    {digits, rest} = split_at(source, number_length(source, 0))
-    token = {:number, nil, i, i + byte_size(digits)}
-    scan(rest, i + byte_size(digits), token, [token | acc])
-  end
+  # Keep radix prefixes, exponents and BigInt suffixes with the number.
+  defp scan(<<c, _::binary>> = source, size, _prev, acc) when c in ?0..?9,
+    do: emit(:number, source, skip_ident(source, true), size, acc)
 
   for op <- @puncts do
-    defp scan(unquote(op) <> rest, i, _prev, acc), do: punct(unquote(op), rest, i, acc)
+    defp scan(unquote(op) <> rest = source, size, _prev, acc),
+      do: emit(:punct, source, rest, size, acc)
   end
 
-  defp scan(<<c::utf8, rest::binary>>, i, _prev, acc), do: punct(<<c::utf8>>, rest, i, acc)
+  defp scan(<<_::utf8, rest::binary>> = source, size, _prev, acc),
+    do: emit(:punct, source, rest, size, acc)
 
   # A byte that is not valid UTF-8 becomes a one-byte token.
-  defp scan(<<c, rest::binary>>, i, _prev, acc), do: punct(<<c>>, rest, i, acc)
+  defp scan(<<_, rest::binary>> = source, size, _prev, acc),
+    do: emit(:punct, source, rest, size, acc)
 
-  defp punct(op, rest, i, acc) do
-    token = {:punct, op, i, i + byte_size(op)}
-    scan(rest, i + byte_size(op), token, [token | acc])
+  # Identifiers and punctuation carry their text; numbers and regexes none.
+  defp emit(type, source, rest, size, acc) do
+    text = binary_part(source, 0, byte_size(source) - byte_size(rest))
+    emit(type, if(type in [:ident, :punct], do: text), source, rest, size, acc)
+  end
+
+  defp emit(type, value, source, rest, size, acc) do
+    token = {type, value, size - byte_size(source), size - byte_size(rest)}
+    scan(rest, size, token, [token | acc])
   end
 
   defp regex_allowed?(nil), do: true
   defp regex_allowed?({:ident, name, _, _}), do: name in @regex_after_keywords
-  defp regex_allowed?({:punct, op, _, _}), do: op not in [")", "]", "}"]
+  defp regex_allowed?({:punct, op, _, _}), do: op not in @closers
   defp regex_allowed?(_literal), do: false
 
-  # Count both the escape bytes and closing quote even though the decoded
-  # string omits them.
-  defp string(source, quote), do: string(source, quote, "", 0)
+  # The decoded value omits escape bytes and the closing quote. A newline
+  # ends an unterminated string without being consumed.
+  defp string(<<quote, rest::binary>>, quote, acc), do: {acc, rest}
 
-  defp string("", _quote, acc, n), do: {acc, n}
-  defp string(<<quote, _::binary>>, quote, acc, n), do: {acc, n + 1}
+  defp string(<<?\\, c::utf8, rest::binary>>, quote, acc),
+    do: string(rest, quote, <<acc::binary, c::utf8>>)
 
-  defp string(<<?\\, c::utf8, rest::binary>>, quote, acc, n),
-    do: string(rest, quote, <<acc::binary, c::utf8>>, n + 1 + byte_size(<<c::utf8>>))
+  defp string(<<c, rest::binary>>, quote, acc) when c != ?\n,
+    do: string(rest, quote, <<acc::binary, c>>)
 
-  defp string(<<?\n, _::binary>>, _quote, acc, n), do: {acc, n}
-
-  defp string(<<c, rest::binary>>, quote, acc, n),
-    do: string(rest, quote, <<acc::binary, c>>, n + 1)
+  defp string(rest, _quote, acc), do: {acc, rest}
 
   # Substitutions make the value dynamic. Still scan nested strings, braces
   # and templates to find the real closing backtick.
-  defp template("", acc, dynamic?, n), do: {template_value(acc, dynamic?), n}
-  defp template("`" <> _, acc, dynamic?, n), do: {template_value(acc, dynamic?), n + 1}
+  defp template("`" <> rest, acc), do: {acc, rest}
+  defp template("${" <> rest, _acc), do: template(substitution(rest, 0), :dynamic)
+  defp template(<<?\\, c::utf8, rest::binary>>, acc), do: template(rest, append(acc, <<c::utf8>>))
+  defp template(<<c, rest::binary>>, acc), do: template(rest, append(acc, <<c>>))
+  defp template("", acc), do: {acc, ""}
 
-  defp template(<<?\\, c::utf8, rest::binary>>, acc, dynamic?, n),
-    do: template(rest, <<acc::binary, c::utf8>>, dynamic?, n + 1 + byte_size(<<c::utf8>>))
+  defp append(:dynamic, _text), do: :dynamic
+  defp append(acc, text), do: acc <> text
 
-  defp template("${" <> rest, acc, _dynamic?, n) do
-    skip = substitution(rest, 0, 0)
-    template(skip_bytes(rest, skip), acc, true, n + 2 + skip)
-  end
+  # The rest after the `}` that closes a `${` substitution.
+  defp substitution("}" <> rest, 0), do: rest
+  defp substitution("}" <> rest, depth), do: substitution(rest, depth - 1)
+  defp substitution("{" <> rest, depth), do: substitution(rest, depth + 1)
 
-  defp template(<<c, rest::binary>>, acc, dynamic?, n),
-    do: template(rest, <<acc::binary, c>>, dynamic?, n + 1)
+  defp substitution(<<quote, rest::binary>>, depth) when quote in [?", ?'],
+    do: rest |> string(quote, "") |> elem(1) |> substitution(depth)
 
-  defp template_value(_acc, true), do: :dynamic
-  defp template_value(acc, false), do: acc
+  defp substitution("`" <> rest, depth),
+    do: rest |> template("") |> elem(1) |> substitution(depth)
 
-  # Bytes up to and including the `}` that closes a `${` substitution.
-  defp substitution("", _depth, n), do: n
-  defp substitution("}" <> _, 0, n), do: n + 1
-  defp substitution("}" <> rest, depth, n), do: substitution(rest, depth - 1, n + 1)
-  defp substitution("{" <> rest, depth, n), do: substitution(rest, depth + 1, n + 1)
+  defp substitution(<<_, rest::binary>>, depth), do: substitution(rest, depth)
+  defp substitution("", _depth), do: ""
 
-  defp substitution(<<quote, rest::binary>>, depth, n) when quote in [?", ?'] do
-    {_value, length} = string(rest, quote)
-    substitution(skip_bytes(rest, length), depth, n + 1 + length)
-  end
+  # A slash inside a character class cannot close a regex. The flags after
+  # the closing slash belong to the regex.
+  defp regex(<<?\\, _, rest::binary>>, class?), do: regex(rest, class?)
+  defp regex("[" <> rest, _class?), do: regex(rest, true)
+  defp regex("]" <> rest, _class?), do: regex(rest, false)
+  defp regex("/" <> rest, false), do: skip_ident(rest, false)
+  defp regex(<<c, rest::binary>>, class?) when c != ?\n, do: regex(rest, class?)
+  defp regex(rest, _class?), do: rest
 
-  defp substitution("`" <> rest, depth, n) do
-    {_value, length} = template(rest, "", false, 0)
-    substitution(skip_bytes(rest, length), depth, n + 1 + length)
-  end
-
-  defp substitution(<<_, rest::binary>>, depth, n), do: substitution(rest, depth, n + 1)
-
-  # A slash inside a character class cannot close a regex.
-  defp regex("", _class?, n), do: n
-  defp regex(<<?\n, _::binary>>, _class?, n), do: n
-  defp regex(<<?\\, _c, rest::binary>>, class?, n), do: regex(rest, class?, n + 2)
-  defp regex("[" <> rest, _class?, n), do: regex(rest, true, n + 1)
-  defp regex("]" <> rest, _class?, n), do: regex(rest, false, n + 1)
-
-  defp regex("/" <> rest, false, n) do
-    n + 1 + ident_length(rest, 0)
-  end
-
-  defp regex(<<_, rest::binary>>, class?, n), do: regex(rest, class?, n + 1)
-
-  defp until(binary, pattern) do
-    case :binary.match(binary, pattern) do
-      {at, _length} -> at
-      :nomatch -> byte_size(binary)
+  defp skip_past(binary, pattern) do
+    case :binary.split(binary, pattern) do
+      [_skipped, rest] -> rest
+      [_unterminated] -> ""
     end
   end
 
-  defp skip_bytes(binary, n), do: binary_part(binary, n, byte_size(binary) - n)
+  defp skip_ident(<<?., rest::binary>>, true), do: skip_ident(rest, true)
+  defp skip_ident(<<c, rest::binary>>, dot?) when is_ident_char(c), do: skip_ident(rest, dot?)
 
-  defp split_at(binary, n), do: {binary_part(binary, 0, n), skip_bytes(binary, n)}
+  defp skip_ident(rest, _dot?), do: rest
 
-  defp ident_length(<<c, rest::binary>>, n) when is_ident_char(c), do: ident_length(rest, n + 1)
-  defp ident_length(_rest, n), do: n
+  @doc """
+  Splits the bracketed list that `tokens` starts with into its top-level
+  comma-separated items, and returns them with the closing token. An
+  unmatched opener stands in for its own closer and yields no items.
+  """
+  @spec arguments([token()]) :: {[[token()]], token()}
+  def arguments([open | _] = tokens) do
+    case enclosed(tokens) do
+      {:ok, inner, close, _rest} -> {split_commas(inner, [], []), close}
+      :error -> {[], open}
+    end
+  end
 
-  # Keep radix prefixes, exponents and BigInt suffixes with the number.
-  defp number_length(<<?., rest::binary>>, n), do: number_length(rest, n + 1)
+  @doc """
+  Returns the tokens between the bracket `tokens` starts with and its
+  closer. Only the innermost open bracket can match; mismatched closers
+  are ordinary tokens.
+  """
+  @spec enclosed([token()]) :: {:ok, [token()], token(), [token()]} | :error
+  def enclosed([{:punct, open, _, _} | rest]) when is_map_key(@pairs, open),
+    do: enclosed(rest, [@pairs[open]], [])
 
-  defp number_length(<<c, rest::binary>>, n) when is_ident_char(c), do: number_length(rest, n + 1)
+  defp enclosed([], _closers, _inner), do: :error
 
-  defp number_length(_rest, n), do: n
+  defp enclosed([{:punct, c, _, _} = token | rest], [c], inner),
+    do: {:ok, Enum.reverse(inner), token, rest}
+
+  defp enclosed([{:punct, c, _, _} = token | rest], [c | closers], inner),
+    do: enclosed(rest, closers, [token | inner])
+
+  defp enclosed([{:punct, open, _, _} = token | rest], closers, inner)
+       when is_map_key(@pairs, open),
+       do: enclosed(rest, [@pairs[open] | closers], [token | inner])
+
+  defp enclosed([token | rest], closers, inner), do: enclosed(rest, closers, [token | inner])
+
+  # Split only at top-level commas. Preserve empty items between commas but
+  # ignore a trailing comma.
+  defp split_commas([], [], items), do: Enum.reverse(items)
+  defp split_commas([], item, items), do: Enum.reverse([Enum.reverse(item) | items])
+
+  defp split_commas([{:punct, ",", _, _} | rest], item, items),
+    do: split_commas(rest, [], [Enum.reverse(item) | items])
+
+  defp split_commas([{:punct, open, _, _} = token | rest] = tokens, item, items)
+       when is_map_key(@pairs, open) do
+    case enclosed(tokens) do
+      {:ok, inner, close, rest} ->
+        split_commas(rest, [close | Enum.reverse(inner, [token | item])], items)
+
+      :error ->
+        split_commas(rest, [token | item], items)
+    end
+  end
+
+  defp split_commas([token | rest], item, items), do: split_commas(rest, [token | item], items)
 end
