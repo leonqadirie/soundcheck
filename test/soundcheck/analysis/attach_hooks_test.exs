@@ -24,6 +24,11 @@ defmodule Soundcheck.Analysis.AttachHooksTest do
       end
     end
 
+    test "follows calls inside an anonymous capture" do
+      assert AttachHooks.reasons(SoundcheckFixtures.AnonCaptureAttachLive, :handle_info, hooks()) ==
+               [:attach_hook]
+    end
+
     test "a cycle that attaches a non-literal stage and reaches an unreadable helper opens every stage for both reasons" do
       # The second LiveView enters the cycle at the other function and reads
       # the result the first walk stored.

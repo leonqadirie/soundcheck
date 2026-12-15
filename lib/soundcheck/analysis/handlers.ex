@@ -189,12 +189,8 @@ defmodule Soundcheck.Analysis.Handlers do
   defp event_patterns({:<<>>, _, [{:"::", _, [prefix, _type]} | _rest]}, _guards)
        when is_binary(prefix), do: [{:prefix, prefix}]
 
-  defp event_patterns({:=, _, [left, right]}, guards) do
-    case {event_patterns(left, guards), event_patterns(right, guards)} do
-      {[:any], specific} -> specific
-      {specific, _right} -> specific
-    end
-  end
+  defp event_patterns({:=, _, [left, right]}, guards),
+    do: specific(event_patterns(left, guards), event_patterns(right, guards), [:any])
 
   defp event_patterns({name, _, context} = var, guards) when is_atom(name) and is_atom(context) do
     case guard_literals(guards, var) do
@@ -230,15 +226,15 @@ defmodule Soundcheck.Analysis.Handlers do
 
   defp term_pattern({:{}, _, elements}) when is_list(elements), do: {:tuple, length(elements)}
 
-  defp term_pattern({:=, _, [left, right]}) do
-    case {term_pattern(left), term_pattern(right)} do
-      {:any, specific} -> specific
-      {specific, _right} -> specific
-    end
-  end
+  defp term_pattern({:=, _, [left, right]}),
+    do: specific(term_pattern(left), term_pattern(right), :any)
 
   defp term_pattern({name, _, context}) when is_atom(name) and is_atom(context), do: :any
   defp term_pattern(_pattern), do: :other
+
+  # In `left = right`, the side that is not a bare variable decides.
+  defp specific(any, right, any), do: right
+  defp specific(left, _right, _any), do: left
 
   defp matches?(:any, _message), do: true
   defp matches?(pattern, pattern), do: true
@@ -249,17 +245,13 @@ defmodule Soundcheck.Analysis.Handlers do
   defp collect_calls(module, fun) do
     with {:ok, %DebugInfo.Info{definitions: definitions}} <- DebugInfo.definitions(module) do
       emitters =
-        for {_name_arity, _kind, _meta, clauses} <- definitions,
-            {_meta, _args, _guards, body} <- clauses,
-            emitter <- calls_in(body, fun),
+        for body <- DebugInfo.bodies(definitions),
+            node <- Macro.prewalker(body),
+            emitter = fun.(node),
             do: emitter
 
       {:ok, emitters |> Enum.uniq() |> Enum.sort_by(&{&1.line, &1.column})}
     end
-  end
-
-  defp calls_in(body, fun) do
-    for node <- Macro.prewalker(body), emitter = fun.(node), do: emitter
   end
 
   # Macro-generated calls can carry another file's location. Keep only calls

@@ -236,23 +236,13 @@ defmodule Soundcheck.Analysis.AttachHooks do
 
   # Stop at `&Hooks.on_event/3` so the inner AST does not also count as a
   # zero-argument call.
-  defp collect({:&, _, [{:/, _, [{name, _, context}, arity]}]}, summary, module)
-       when is_atom(name) and is_atom(context) and is_integer(arity),
-       do: {nil, call(summary, module, name, arity)}
+  defp collect(node, summary, module) do
+    case {node, DebugInfo.reference(node, module)} do
+      {_node, nil} -> {node, summary}
+      {{:&, _, _}, callee} -> {nil, call(summary, callee)}
+      {_node, callee} -> {node, call(summary, callee)}
+    end
+  end
 
-  defp collect({:&, _, [{:/, _, [{{:., _, [target, name]}, _, []}, arity]}]}, summary, _module)
-       when is_atom(target) and is_atom(name) and is_integer(arity),
-       do: {nil, call(summary, target, name, arity)}
-
-  defp collect({{:., _, [target, name]}, _, args} = node, summary, _module)
-       when is_atom(target) and is_atom(name) and is_list(args),
-       do: {node, call(summary, target, name, length(args))}
-
-  defp collect({name, _, args} = node, summary, module) when is_atom(name) and is_list(args),
-    do: {node, call(summary, module, name, length(args))}
-
-  defp collect(node, summary, _module), do: {node, summary}
-
-  defp call(summary, module, name, arity),
-    do: %{summary | callees: [{module, {name, arity}} | summary.callees]}
+  defp call(summary, callee), do: %{summary | callees: [callee | summary.callees]}
 end

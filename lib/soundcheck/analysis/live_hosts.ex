@@ -56,8 +56,7 @@ defmodule Soundcheck.Analysis.LiveHosts do
 
   # Expanded code holds an alias as the module's atom.
   defp named_modules(definitions) do
-    for {_name_arity, _kind, _meta, clauses} <- definitions,
-        {_meta, _args, _guards, body} <- clauses,
+    for body <- DebugInfo.bodies(definitions),
         atom when is_atom(atom) <- Macro.prewalker(body),
         module?(atom),
         into: MapSet.new(),

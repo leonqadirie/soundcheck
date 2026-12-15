@@ -48,6 +48,37 @@ defmodule Soundcheck.Beam.DebugInfo do
     end
   end
 
+  @doc "The clause bodies of expanded `definitions`."
+  @spec bodies([definition()]) :: [Macro.t()]
+  def bodies(definitions) do
+    for {_name_arity, _kind, _meta, clauses} <- definitions,
+        {_meta, _args, _guards, body} <- clauses,
+        do: body
+  end
+
+  @doc """
+  The `{module, {name, arity}}` a call or capture node names, with `module`
+  for local ones, or `nil`. Anonymous captures such as `&foo(&1)` give
+  `nil`; walks should stop at named captures, whose inner AST also
+  matches as a call.
+  """
+  @spec reference(Macro.t(), module()) :: {module(), {atom(), arity()}} | nil
+  def reference({:&, _, [{:/, _, [{name, _, context}, arity]}]}, module)
+      when is_atom(name) and is_atom(context) and is_integer(arity), do: {module, {name, arity}}
+
+  def reference({:&, _, [{:/, _, [{{:., _, [target, name]}, _, []}, arity]}]}, _module)
+      when is_atom(target) and is_atom(name) and is_integer(arity), do: {target, {name, arity}}
+
+  def reference({:&, _, _}, _module), do: nil
+
+  def reference({{:., _, [target, name]}, _, args}, _module)
+      when is_atom(target) and is_atom(name) and is_list(args), do: {target, {name, length(args)}}
+
+  def reference({name, _, args}, module) when is_atom(name) and is_list(args),
+    do: {module, {name, length(args)}}
+
+  def reference(_node, _module), do: nil
+
   defp read(module) do
     with {:module, ^module} <- Code.ensure_loaded(module),
          {^module, binary, _path} <- :code.get_object_code(module) do

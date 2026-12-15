@@ -185,9 +185,8 @@ defmodule Soundcheck.Analysis.AssignUse do
         not component?(name, arity, clause),
         reduce: {MapSet.new(), false} do
       {keys, open?} ->
-        {head_keys, _open?} = walk(clause.args, true)
-        {body_keys, body_open?} = walk(clause.body, false)
-        {keys |> MapSet.union(head_keys) |> MapSet.union(body_keys), open? or body_open?}
+        {clause_keys, clause_open?} = clause_reads(clause)
+        {MapSet.union(keys, clause_keys), open? or clause_open?}
     end
   end
 
@@ -214,7 +213,7 @@ defmodule Soundcheck.Analysis.AssignUse do
     {keys, next} =
       Enum.reduce(fresh, {keys, []}, fn {helper, key}, {keys, next} ->
         clauses = Map.fetch!(helper.functions, key)
-        keys = Enum.reduce(clauses, keys, &MapSet.union(&2, clause_keys(&1)))
+        keys = Enum.reduce(clauses, keys, &MapSet.union(&2, elem(clause_reads(&1), 0)))
         {keys, [Enum.flat_map(clauses, &socket_calls(&1.body, helper, graph)) | next]}
       end)
 
@@ -223,10 +222,11 @@ defmodule Soundcheck.Analysis.AssignUse do
 
   defp helper_id({%Entry{name: name}, key}), do: {name, key}
 
-  defp clause_keys(clause) do
+  # Only the body can open the read set.
+  defp clause_reads(clause) do
     {head_keys, _open?} = walk(clause.args, true)
-    {body_keys, _open?} = walk(clause.body, false)
-    MapSet.union(head_keys, body_keys)
+    {body_keys, open?} = walk(clause.body, false)
+    {MapSet.union(head_keys, body_keys), open?}
   end
 
   # Treat a piped value or an argument named `socket` as a possible socket.

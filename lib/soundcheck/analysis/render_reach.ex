@@ -2,6 +2,7 @@ defmodule Soundcheck.Analysis.RenderReach do
   @moduledoc false
 
   alias Soundcheck.Analysis.Guards
+  alias Soundcheck.Analysis.Traverse
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph.RenderIndex
@@ -85,12 +86,9 @@ defmodule Soundcheck.Analysis.RenderReach do
   # Every hop's path must resolve; the first unverifiable one decides. A
   # view reached on any unguarded path is unguarded.
   defp union_reach(hops, index, seen) do
-    Enum.reduce_while(hops, {:ok, %{}}, fn {hop, guarded?}, {:ok, acc} ->
-      case hop_reach(hop, index, seen, guarded?) do
-        {:ok, reach} -> {:cont, {:ok, Map.merge(acc, reach, fn _view, a, b -> a and b end)}}
-        unverifiable -> {:halt, unverifiable}
-      end
-    end)
+    hops
+    |> Stream.map(fn {hop, guarded?} -> hop_reach(hop, index, seen, guarded?) end)
+    |> Traverse.all_ok(%{}, &Map.merge(&1, &2, fn _view, a, b -> a and b end))
   end
 
   defp hop_reach({:owner, owner}, index, seen, guarded?),

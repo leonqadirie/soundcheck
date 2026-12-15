@@ -9,6 +9,7 @@ defmodule Soundcheck.Analysis.Components do
   # function. Follow those calls like `defdelegate`, even when the caller
   # has no template of its own.
 
+  alias Soundcheck.Analysis.Traverse
   alias Soundcheck.Beam.DebugInfo
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Elixir.Scope
@@ -46,19 +47,11 @@ defmodule Soundcheck.Analysis.Components do
   """
   @spec render_templates(Graph.t(), module(), atom()) :: [Template.t()]
   def render_templates(%Graph{} = graph, module, fun \\ :render) do
-    {module, fun}
-    |> delegated_functions(graph, [])
+    [{module, fun}]
+    |> Traverse.reachable(fn {module, fun} ->
+      for {^fun, target} <- delegates(module, graph), do: target
+    end)
     |> Enum.flat_map(fn {module, fun} -> Graph.templates_of(graph, module, fun) end)
-  end
-
-  defp delegated_functions({module, fun} = function, graph, seen) do
-    if function in seen do
-      seen
-    else
-      for {^fun, target} <- delegates(module, graph),
-          reduce: seen ++ [function],
-          do: (acc -> delegated_functions(target, graph, acc))
-    end
   end
 
   defp parallel_map(items, fun) do
@@ -252,8 +245,7 @@ defmodule Soundcheck.Analysis.Components do
   defp read_captures(module) do
     case DebugInfo.definitions(module) do
       {:ok, %DebugInfo.Info{definitions: definitions}} ->
-        for {_name_arity, _kind, _meta, clauses} <- definitions,
-            {_meta, _args, _guards, body} <- clauses,
+        for body <- DebugInfo.bodies(definitions),
             {mod, fun} <- component_captures(module, body),
             reduce: %{} do
           acc -> Map.update(acc, Atom.to_string(fun), [{mod, fun}], &Enum.uniq([{mod, fun} | &1]))
@@ -273,11 +265,12 @@ defmodule Soundcheck.Analysis.Components do
         do: callee
   end
 
-  defp captured({:&, _, [{:/, _, [{{:., _, [module, fun]}, _, []}, 1]}]}, _owner)
-       when is_atom(module) and is_atom(fun), do: {module, fun}
-
-  defp captured({:&, _, [{:/, _, [{fun, _, context}, 1]}]}, owner)
-       when is_atom(fun) and is_atom(context), do: {owner, fun}
+  defp captured({:&, _, _} = capture, owner) do
+    case DebugInfo.reference(capture, owner) do
+      {module, {fun, 1}} -> {module, fun}
+      _other -> nil
+    end
+  end
 
   defp captured(_capture, _owner), do: nil
 
