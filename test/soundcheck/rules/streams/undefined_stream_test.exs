@@ -32,6 +32,27 @@ defmodule Soundcheck.Rules.Streams.UndefinedStreamTest do
            )
   end
 
+  test "fires on a name that stream_configure/3 configures but no stream/4 defines" do
+    source = """
+    defmodule Demo.FeedLive do
+      use Phoenix.LiveView
+
+      def mount(_params, _session, socket) do
+        {:ok, socket |> stream(:comments, []) |> stream_configure(:posts, dom_id: & &1.slug)}
+      end
+
+      def render(assigns), do: ~H(<div :for={{id, c} <- @streams.comments} id={id}>{c}</div>)
+
+      def handle_info({:created, post}, socket),
+        do: {:noreply, stream_insert(socket, :posts, post)}
+    end
+    """
+
+    assert [diagnostic] = analyze(UndefinedStream, [{"lib/feed.ex", source}])
+    assert text_at(source, diagnostic.primary) == "stream_insert"
+    assert diagnostic.message =~ "uses the stream :posts but defines only :comments"
+  end
+
   describe "helper-defined streams" do
     @board """
     defmodule Demo.Board do
