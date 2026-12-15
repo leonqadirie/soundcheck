@@ -53,7 +53,10 @@ defmodule Soundcheck.Rules.Navigation.PatchToForeignLiveView do
       patch's route gets a resolved finding, although a host that does not
       name it directly, such as one that nests it through a component of
       another module, stays unseen.
-      """
+      """,
+      params: [
+        strict: "Report unverifiable findings too."
+      ]
     ]
 
   alias Soundcheck.Analysis.Navigation

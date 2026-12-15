@@ -43,7 +43,10 @@ defmodule Soundcheck.Rules.Navigation.PatchWithoutHandleParams do
       route and no LiveView that renders one defines `handle_params/3`.
       A `handle_params` hook on one of them makes that finding unverifiable
       too.
-      """
+      """,
+      params: [
+        strict: "Report unverifiable findings too."
+      ]
     ]
 
   alias Soundcheck.Analysis.AttachHooks

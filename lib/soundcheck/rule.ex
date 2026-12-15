@@ -71,7 +71,7 @@ defmodule Soundcheck.Rule do
       "Paths the check does not report in (binaries as path segments, or regexes). " <>
         "The files still feed the analysis; the plugin's `graph_excluded_paths` leaves files out of it. " <>
         "`mix soundcheck` applies it only where it is set.",
-    strict: "Unused."
+    strict: "Has no effect on this check."
   ]
 
   @tier_notes [

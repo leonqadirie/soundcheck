@@ -11,7 +11,7 @@ Some checks analyse source code directly. Others read compiled modules to resolv
 > [!WARNING]
 > This project is experimental and might break frequently.
 
-A set of high-confidence checks runs by default. All other checks are opt-in; the [checks table](#checks) lists which are enabled. When Soundcheck cannot resolve a dynamic value or external hook, it can report an **unverifiable** finding. These findings appear only when you enable Soundcheck's `strict` parameter or pass `mix soundcheck --strict`.
+A set of high-confidence checks runs by default. All other checks are opt-in; the [checks table](#checks) lists which are enabled. Some checks can report **unverifiable** findings when Soundcheck cannot resolve a dynamic value or external hook. To see them, set `strict: true` on those checks or run `mix soundcheck --strict`.
 
 The name comes from the check musicians run before going live.
 
@@ -314,7 +314,7 @@ Every check accepts:
 | Parameter | Default | Meaning |
 |---|---|---|
 | `excluded_paths` | `[~r"/test/", "test"]`; `[]` under `mix soundcheck` | Files the check does not report in; they still feed the analysis (see [Elixir sources](#elixir-sources)). Strings match whole path segments or full file paths; `"test"` skips `test/foo.ex`, but not `contest/foo.ex`. Regexes match the full filename. Regexes and relative strings match the filename relative to the working directory; an absolute string matches the absolute path. |
-| `strict` | `false` | Include unverifiable findings. For SC001, also require a reason in suppression comments. |
+| `strict` | `false` | Include unverifiable findings for SC101, SC103, SC104, SC106, SC107, SC201, SC202, SC701, SC703, and SC1001. SC001 requires a reason in suppression comments. Other checks ignore `strict`. |
 
 ### Check-specific parameters
 
