@@ -11,11 +11,10 @@ defmodule Soundcheck.Rules.Accessibility.ClickOnNonInteractiveElement do
     param_defaults: [non_interactive_tags: ~w(div span li td tr img p section article)],
     explanations: [
       check: """
-      Flags `phx-click` on elements that are not interactive (`div`,
-      `span`, `li`, ...) and give keyboard and assistive-technology users no
-      way in: no `role`, no `tabindex`, and no `phx-keydown` or `phx-keyup`.
-      Screen readers do not announce the element as clickable, and keyboard
-      users cannot reach it.
+      Flags `phx-click` on non-interactive elements such as `div`, `span`,
+      and `li` when any of three things is missing: a `role` for screen
+      readers, a `tabindex` for keyboard focus, or a `phx-keydown` or
+      `phx-keyup` handler to activate the element.
 
       Before:
 
@@ -28,6 +27,13 @@ defmodule Soundcheck.Rules.Accessibility.ClickOnNonInteractiveElement do
       or, when the element must stay a `div`:
 
           <div role="button" tabindex="0" phx-click="open" phx-keydown="open" phx-key="Enter">
+            Details
+          </div>
+
+      `phx-window-keydown` listens on the window. It neither makes the
+      element focusable nor handles keys on the element itself. The check
+      skips elements with `{@rest}` because the spread may supply the
+      missing attributes.
       """,
       params: [
         non_interactive_tags: "HTML tags that are not interactive by default."
@@ -41,7 +47,13 @@ defmodule Soundcheck.Rules.Accessibility.ClickOnNonInteractiveElement do
   alias Soundcheck.Heex.Walker
   alias Soundcheck.Rules.Helpers
 
-  @accessible ["role", "tabindex", "phx-keydown", "phx-keyup", "phx-window-keydown", :root]
+  # Each entry is a missing item's phrase and the attributes that supply it.
+  # `phx-window-keydown` listens on the window, so it supplies none of them.
+  @requirements [
+    {"a `role`", ["role"]},
+    {"a `tabindex`", ["tabindex"]},
+    {"a `phx-keydown` or `phx-keyup` handler", ["phx-keydown", "phx-keyup"]}
+  ]
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, params) do
@@ -50,14 +62,26 @@ defmodule Soundcheck.Rules.Accessibility.ClickOnNonInteractiveElement do
           Walker.elements(template.root),
         tag in Keyword.fetch!(params, :non_interactive_tags),
         Helpers.attr?(element, "phx-click"),
-        not Enum.any?(attrs, &(&1.name in @accessible)) do
+        # A spread such as `{@rest}` may supply any of them.
+        not Helpers.attr?(element, :root),
+        missing = missing(attrs),
+        missing != [],
+        additions = Enum.join(missing, " and ") do
       Diagnostic.new(
         __MODULE__,
         element.open_span,
-        "`<#{tag} phx-click>` is not reachable by keyboard or announced as clickable; " <>
-          "use a `<button>`, or add `role`, `tabindex`, and a key handler.",
+        "`<#{tag} phx-click>` lacks keyboard or screen reader support; use a `<button>`, " <>
+          "or add #{additions}.",
         anchor: Anchors.for_template(graph, template, element.open_span)
       )
     end
+  end
+
+  defp missing(attrs) do
+    names = Enum.map(attrs, & &1.name)
+
+    for {phrase, supplying} <- @requirements,
+        not Enum.any?(supplying, &(&1 in names)),
+        do: phrase
   end
 end

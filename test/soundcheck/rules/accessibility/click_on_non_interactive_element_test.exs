@@ -27,12 +27,29 @@ defmodule Soundcheck.Rules.Accessibility.ClickOnNonInteractiveElementTest do
       assert text_at(source, diagnostic.primary) == ~S|<div phx-click="open">|
     end
 
-    test "near miss: buttons, and divs with role, tabindex, or key handlers" do
+    test "names each missing piece, and phx-window-keydown supplies none" do
+      source =
+        live(~S'''
+            <div phx-click="open" role="button">a</div>
+            <div phx-click="open" tabindex="0" phx-window-keydown="open">b</div>
+        ''')
+
+      assert [role_only, window_key] = analyze(ClickOnNonInteractiveElement, source)
+
+      assert role_only.message =~
+               "add a `tabindex` and a `phx-keydown` or `phx-keyup` handler."
+
+      assert window_key.message =~
+               "add a `role` and a `phx-keydown` or `phx-keyup` handler."
+    end
+
+    test "near miss: buttons, divs with role, tabindex, and a key handler, and spreads" do
       source =
         live(~S'''
             <button phx-click="open">a</button>
             <div phx-click="open" role="button" tabindex="0" phx-keydown="open" phx-key="Enter">b</div>
-            <div phx-click="open" tabindex="0">c</div>
+            <span phx-click="open" role="button" tabindex="0" phx-keyup="open">c</span>
+            <div phx-click="open" {@rest}>d</div>
         ''')
 
       assert [] = analyze(ClickOnNonInteractiveElement, source)
