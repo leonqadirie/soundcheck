@@ -32,9 +32,8 @@ defmodule Soundcheck.Rules.Assigns.UnreadAssign do
 
       Only literal keys count. When code passes the assigns map along whole
       (`helper(socket.assigns)`, `<.panel {assigns} />`), any key could be
-      read there, and the check skips the module. Keys read only by an
-      `on_mount` hook or a parent are reported; list them in
-      `ignore_assigns`.
+      read there, and the check skips the module. The check reports keys
+      read only by an `on_mount` hook. List them in `ignore_assigns`.
       """,
       params: [
         ignore_assigns: "Keys never reported (atoms)."

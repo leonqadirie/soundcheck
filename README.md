@@ -11,7 +11,9 @@ Some checks analyse source code directly. Others read compiled modules to resolv
 > [!WARNING]
 > This project is experimental and might break frequently.
 
-A set of high-confidence checks runs by default. All other checks are opt-in; the [checks table](#checks) lists which are enabled. Some checks can report **unverifiable** findings when Soundcheck cannot resolve a dynamic value or external hook. To see them, set `strict: true` on those checks or run `mix soundcheck --strict`.
+Soundcheck runs the checks marked `on` in the [checks table](#checks). Some high-confidence checks are opt-in.
+
+Some checks can report **unverifiable** findings when Soundcheck cannot resolve a dynamic value or external hook. To see them, set `strict: true` on those checks or run `mix soundcheck --strict`.
 
 The name comes from the check musicians run before going live.
 
