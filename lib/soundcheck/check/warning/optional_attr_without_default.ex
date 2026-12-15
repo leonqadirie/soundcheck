@@ -36,6 +36,7 @@ defmodule Soundcheck.Check.Warning.OptionalAttrWithoutDefault do
     ]
 
   alias Soundcheck.Analysis.ComponentAssigns
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Reads
@@ -46,7 +47,7 @@ defmodule Soundcheck.Check.Warning.OptionalAttrWithoutDefault do
         module.name != nil,
         {fun, declarations} <- module.components,
         not ComponentAssigns.live_render?(module, fun),
-        clauses = Map.get(module.functions, {fun, 1}, []),
+        clauses = Helpers.clauses(module, fun, 1),
         {:ok, assigned} <- [ComponentAssigns.keys(clauses)],
         risky = risky_attrs(declarations, assigned),
         risky != MapSet.new(),

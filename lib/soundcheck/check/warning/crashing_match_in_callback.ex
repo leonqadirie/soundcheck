@@ -45,6 +45,7 @@ defmodule Soundcheck.Check.Warning.CrashingMatchInCallback do
     ]
 
   alias Soundcheck.Analysis.Calls
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Span
@@ -82,10 +83,9 @@ defmodule Soundcheck.Check.Warning.CrashingMatchInCallback do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, _params) do
-    for %{kind: kind} = entry <- graph.modules,
-        kind in [:live_view, :live_component],
-        {name, arity} = callback <- @callbacks,
-        clause <- Map.get(entry.functions, callback, []),
+    for %{kind: kind} = entry <- Helpers.live_entries(graph),
+        {name, arity} <- @callbacks,
+        clause <- Helpers.clauses(entry, name, arity),
         {tag, call} <- matches(clause.body),
         {{line, column}, written} <- [describe(call, entry.aliases)] do
       span = Span.covering(entry.file, {line, column}, written)

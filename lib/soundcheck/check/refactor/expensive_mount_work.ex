@@ -43,6 +43,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveMountWork do
     ]
 
   alias Soundcheck.Analysis.Calls
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.NameFilter
@@ -51,7 +52,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveMountWork do
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, params) do
     for %{kind: :live_view} = entry <- graph.modules,
-        clause <- Map.get(entry.functions, {:mount, 3}, []),
+        clause <- Helpers.clauses(entry, :mount, 3),
         %{module: module} = call <- Calls.remote(clause.body, entry.aliases, guard: :connected),
         module != nil,
         NameFilter.matches_any?(module, Keyword.fetch!(params, :expensive_modules)) do

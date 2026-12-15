@@ -40,6 +40,7 @@ defmodule Soundcheck.Check.Warning.AsyncAssignFieldRead do
   alias Soundcheck.Analysis.AssignUse
   alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Components
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Reads
@@ -49,8 +50,7 @@ defmodule Soundcheck.Check.Warning.AsyncAssignFieldRead do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, _params) do
-    for %{kind: kind} = entry <- graph.modules,
-        kind in [:live_view, :live_component],
+    for entry <- Helpers.live_entries(graph),
         keys = async_keys(entry),
         keys != [],
         template <- Components.render_templates(graph, entry.name),

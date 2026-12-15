@@ -40,14 +40,14 @@ defmodule Soundcheck.Check.Refactor.StreamCandidate do
     ]
 
   alias Soundcheck.Analysis.AssignUse
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, _params) do
-    for %{kind: kind} = entry <- graph.modules,
-        kind in [:live_view, :live_component],
+    for entry <- Helpers.live_entries(graph),
         looped = AssignUse.for_sources(graph, entry),
         MapSet.size(looped) > 0,
         write <- entry |> AssignUse.writes() |> Enum.filter(&grows?/1) |> Enum.uniq_by(& &1.key),

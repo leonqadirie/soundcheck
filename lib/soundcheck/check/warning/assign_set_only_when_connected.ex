@@ -52,6 +52,7 @@ defmodule Soundcheck.Check.Warning.AssignSetOnlyWhenConnected do
   alias Soundcheck.Analysis.Assigns
   alias Soundcheck.Analysis.Components
   alias Soundcheck.Analysis.MountHooks
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Links
@@ -83,14 +84,14 @@ defmodule Soundcheck.Check.Warning.AssignSetOnlyWhenConnected do
   # Ignore disconnected mounts that always navigate away. A mount hook or
   # `handle_params/3` can still supply a key before render.
   defp candidates(entry, route_hooks) do
-    mount = Map.get(entry.functions, {:mount, 3}, [])
+    mount = Helpers.clauses(entry, :mount, 3)
     connected = Assigns.mount(mount, true)
     disconnected = Assigns.mount(mount, false)
 
     if disconnected.open? or disconnected.halted? do
       {MapSet.new(), :resolved}
     else
-      params = Assigns.any_path(Map.get(entry.functions, {:handle_params, 3}, []))
+      params = Assigns.any_path(Helpers.clauses(entry, :handle_params, 3))
       {hook_keys, hooks_known?} = MountHooks.keys(entry.name, route_hooks)
 
       keys =
@@ -99,14 +100,7 @@ defmodule Soundcheck.Check.Warning.AssignSetOnlyWhenConnected do
         |> MapSet.difference(params.may)
         |> MapSet.difference(hook_keys)
 
-      resolution =
-        cond do
-          params.open? -> {:unverifiable, :open_handle_params}
-          not hooks_known? -> {:unverifiable, :unreadable_on_mount}
-          true -> :resolved
-        end
-
-      {keys, resolution}
+      {keys, Helpers.mount_resolution(params, hooks_known?)}
     end
   end
 end

@@ -60,6 +60,7 @@ defmodule Soundcheck.Check.Warning.UndeclaredComponentAttr do
     ]
 
   alias Soundcheck.Analysis.ComponentAssigns
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Reads
@@ -73,7 +74,7 @@ defmodule Soundcheck.Check.Warning.UndeclaredComponentAttr do
         {fun, declarations} <- module.components,
         not ComponentAssigns.live_render?(module, fun),
         not called_directly?(module, fun),
-        {:ok, assigned} <- [ComponentAssigns.keys(Map.get(module.functions, {fun, 1}, []))],
+        {:ok, assigned} <- [ComponentAssigns.keys(Helpers.clauses(module, fun, 1))],
         declared = declared(declarations, assigned, implicit),
         template <- Graph.templates_of(graph, module.name, fun),
         read <- first_reads(template),

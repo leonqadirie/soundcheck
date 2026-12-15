@@ -35,6 +35,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveRender do
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.Calls
   alias Soundcheck.Beam.Introspect
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
@@ -48,7 +49,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveRender do
           {owner, _fun} <- [template.owner],
           ast <- Reads.expressions(template),
           {call, span} <- calls(ast, template.file),
-          problem <- problems(call, aliases(graph, owner)) do
+          problem <- problems(call, Helpers.aliases_of(graph, owner)) do
         diagnostic(span, Anchors.for_template(graph, template, span), problem)
       end
 
@@ -69,13 +70,6 @@ defmodule Soundcheck.Check.Warning.InvalidLiveRender do
       "This nested `live_render` #{problem}, so LiveView raises when it renders.",
       anchor: anchor
     )
-  end
-
-  defp aliases(graph, owner) do
-    case Graph.module(graph, owner) do
-      %{aliases: aliases} -> aliases
-      nil -> %{}
-    end
   end
 
   defp calls(ast, file) do

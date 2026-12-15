@@ -49,6 +49,7 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
   alias Soundcheck.Analysis.Events
   alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Analysis.Handlers
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Links
@@ -69,7 +70,7 @@ defmodule Soundcheck.Check.Warning.EventPayloadMismatch do
 
     for template <- graph.templates,
         %Node.Element{} = element <- Walker.elements(template.root),
-        not Enum.any?(element.attrs, &(&1.name == :root)),
+        not Helpers.attr?(element, :root),
         click = %{element | attrs: Enum.filter(element.attrs, &(&1.name in @click_attrs))},
         original <- Emitter.from_element(click, js_helpers),
         {:ok, site, %{event: {:literal, event}} = emitter} <-

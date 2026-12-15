@@ -35,6 +35,7 @@ defmodule Soundcheck.Check.Refactor.ChangeWithoutDebounce do
     ]
 
   alias Soundcheck.Analysis.Anchors
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
@@ -47,11 +48,11 @@ defmodule Soundcheck.Check.Refactor.ChangeWithoutDebounce do
     for template <- graph.templates,
         %Node.Element{} = form <- Walker.elements(template.root),
         form?(form),
-        attr?(form, "phx-change"),
-        not Enum.any?(@rate_limits, &attr?(form, &1)),
+        Helpers.attr?(form, "phx-change"),
+        not Enum.any?(@rate_limits, &Helpers.attr?(form, &1)),
         input <- Walker.elements(form.children),
         text_input?(input, Keyword.fetch!(params, :input_types)),
-        not Enum.any?(@rate_limits, &attr?(input, &1)) do
+        not Enum.any?(@rate_limits, &Helpers.attr?(input, &1)) do
       Diagnostic.new(
         __MODULE__,
         input.open_span,
@@ -80,6 +81,4 @@ defmodule Soundcheck.Check.Refactor.ChangeWithoutDebounce do
       _dynamic -> nil
     end
   end
-
-  defp attr?(%Node.Element{attrs: attrs}, name), do: Enum.any?(attrs, &(&1.name == name))
 end

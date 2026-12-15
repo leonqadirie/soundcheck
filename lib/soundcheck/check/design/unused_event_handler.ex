@@ -40,6 +40,7 @@ defmodule Soundcheck.Check.Design.UnusedEventHandler do
   alias Soundcheck.Analysis.Events
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Analysis.Hooks
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Links
@@ -107,8 +108,8 @@ defmodule Soundcheck.Check.Design.UnusedEventHandler do
   end
 
   defp clause_for(entry, event) do
-    entry.functions
-    |> Map.get({:handle_event, 3}, [])
+    entry
+    |> Helpers.clauses(:handle_event, 3)
     |> Enum.filter(&match?(%{args: [^event | _]}, &1))
     |> Enum.take(1)
   end

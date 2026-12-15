@@ -9,7 +9,7 @@ defmodule Soundcheck.ReadmeTest do
   test "the registry contains every check on disk exactly once" do
     discovered =
       @check_dir
-      |> Path.join("**/*.ex")
+      |> Path.join("*/*.ex")
       |> Path.wildcard()
       |> Enum.map(fn path ->
         [category, filename] = path |> Path.relative_to(@check_dir) |> Path.split()

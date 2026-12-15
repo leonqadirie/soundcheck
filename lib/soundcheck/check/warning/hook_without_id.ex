@@ -28,6 +28,7 @@ defmodule Soundcheck.Check.Warning.HookWithoutId do
     ]
 
   alias Soundcheck.Analysis.Anchors
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.KeywordAttrs
@@ -37,12 +38,11 @@ defmodule Soundcheck.Check.Warning.HookWithoutId do
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, _params) do
     for template <- graph.templates,
-        %Node.Element{kind: :html, attrs: attrs} = element <-
+        %Node.Element{kind: :html} = element <-
           Walker.elements(template.root) ++ KeywordAttrs.elements(template.root),
-        names = Enum.map(attrs, & &1.name),
-        "phx-hook" in names,
-        "id" not in names,
-        :root not in names do
+        Helpers.attr?(element, "phx-hook"),
+        not Helpers.attr?(element, "id"),
+        not Helpers.attr?(element, :root) do
       Diagnostic.new(
         __MODULE__,
         element.open_span,
