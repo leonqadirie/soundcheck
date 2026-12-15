@@ -181,3 +181,26 @@ defmodule SoundcheckFixtures.CycleMixedAttachLive do
   def render(assigns), do: ~H'<button phx-click="x">x</button>'
   def handle_event("x", _params, socket), do: {:noreply, socket}
 end
+
+defmodule SoundcheckFixtures.AnonCaptureAttachHelper do
+  @moduledoc false
+  def attach(socket),
+    do: Phoenix.LiveView.attach_hook(socket, :anon, :handle_info, fn _msg, s -> {:cont, s} end)
+end
+
+defmodule SoundcheckFixtures.AnonCaptureAttachLive do
+  @moduledoc false
+  use Phoenix.LiveView
+
+  # The helper call sits inside an anonymous `&` capture.
+  def mount(_params, _session, socket),
+    do:
+      {:ok,
+       Enum.reduce(
+         [1],
+         socket,
+         &elem({&1, SoundcheckFixtures.AnonCaptureAttachHelper.attach(&2)}, 1)
+       )}
+
+  def render(assigns), do: ~H'<p>x</p>'
+end

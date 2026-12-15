@@ -208,14 +208,15 @@ defmodule Soundcheck.Analysis.Hooks do
     with {:ok, target} <- import_target(facts.file, source, by_path),
          {:ok, %ObjectNames{names: names, open: open}} <- imported_names(target, imported) do
       acc = add_names(acc, target, names)
-      %{acc | open: Enum.uniq(acc.open ++ open)}
+      add_open(acc, open)
     else
-      _unresolved -> %{acc | open: Enum.uniq(acc.open ++ [reason])}
+      _unresolved -> add_open(acc, [reason])
     end
   end
 
-  defp resolve_open(reason, _facts, acc, _by_path, _colocated),
-    do: %{acc | open: Enum.uniq(acc.open ++ [reason])}
+  defp resolve_open(reason, _facts, acc, _by_path, _colocated), do: add_open(acc, [reason])
+
+  defp add_open(acc, open), do: %{acc | open: Enum.uniq(acc.open ++ open)}
 
   # `import * as X` binds every named export; any other import binds the
   # object one export refers to.

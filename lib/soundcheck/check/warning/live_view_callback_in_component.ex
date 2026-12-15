@@ -36,6 +36,7 @@ defmodule Soundcheck.Check.Warning.LiveViewCallbackInComponent do
       """
     ]
 
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
@@ -55,8 +56,8 @@ defmodule Soundcheck.Check.Warning.LiveViewCallbackInComponent do
     called = remote_calls(graph)
 
     for %{kind: :live_component, name: module} = entry <- graph.modules,
-        {name, arity} = callback <- @callbacks,
-        [first | _] <- [Map.get(entry.functions, callback, [])],
+        {name, arity} <- @callbacks,
+        [first | _] <- [Helpers.clauses(entry, name, arity)],
         {module, name, arity} not in called do
       span = Span.new(entry.file, {first.line, first.column}, {first.line, first.column + 3})
 

@@ -87,8 +87,8 @@ defmodule Soundcheck.Heex.OffsetMap do
     meta = remap_position(meta, map, start)
 
     Enum.map(meta, fn
-      {key, nested} when is_list(nested) and key != :line and key != :column ->
-        if Keyword.keyword?(nested) and Keyword.has_key?(nested, :line),
+      {key, nested} when is_list(nested) ->
+        if Keyword.keyword?(nested),
           do: {key, remap_position(nested, map, start)},
           else: {key, nested}
 
@@ -97,18 +97,16 @@ defmodule Soundcheck.Heex.OffsetMap do
     end)
   end
 
+  # A position without a column keeps only its remapped line.
   defp remap_position(meta, map, start) do
-    case {Keyword.fetch(meta, :line), Keyword.fetch(meta, :column)} do
-      {{:ok, line}, {:ok, column}} ->
-        {file_line, file_column} = to_file(map, in_body({line, column}, start))
-        meta |> Keyword.put(:line, file_line) |> Keyword.put(:column, file_column)
-
-      {{:ok, line}, :error} ->
-        {file_line, _column} = to_file(map, in_body({line, 1}, start))
-        Keyword.put(meta, :line, file_line)
-
-      _ ->
+    case meta[:line] do
+      nil ->
         meta
+
+      line ->
+        {file_line, file_column} = to_file(map, in_body({line, meta[:column] || 1}, start))
+        meta = Keyword.put(meta, :line, file_line)
+        if meta[:column], do: Keyword.put(meta, :column, file_column), else: meta
     end
   end
 

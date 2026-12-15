@@ -39,6 +39,7 @@ defmodule Soundcheck.Check.Warning.SubscribedWithoutHandleInfo do
     ]
 
   alias Soundcheck.Analysis.Handlers
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
@@ -53,7 +54,7 @@ defmodule Soundcheck.Check.Warning.SubscribedWithoutHandleInfo do
     for {entry, :view} <- Links.live_modules(links),
         {:ok, %{patterns: [], closed?: true}} <-
           [Handlers.handler_set(entry.name, :handle_info, route_hooks)],
-        clause <- Map.get(entry.functions, {:mount, 3}, []),
+        clause <- Helpers.clauses(entry, :mount, 3),
         {name, meta, written} <- remote_calls(clause.body, entry),
         NameFilter.matches_any?(name, Keyword.fetch!(params, :subscribe_functions)) do
       span = Span.covering(entry.file, meta, written)

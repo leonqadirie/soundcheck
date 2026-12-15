@@ -29,16 +29,15 @@ defmodule Soundcheck.Check.Consistency.Configuration do
 
   alias Soundcheck.Beam.DebugInfo
   alias Soundcheck.Beam.Introspect
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.ModuleIndex.Entry
   alias Soundcheck.Graph
   alias Soundcheck.Span
 
-  @live_kinds [:live_view, :live_component]
-
   @impl Soundcheck.Rule
-  def analyze(%Graph{modules: modules}, _links, _params) do
-    live = Enum.filter(modules, &(&1.kind in @live_kinds and &1.name != nil))
+  def analyze(%Graph{} = graph, _links, _params) do
+    live = Enum.filter(Helpers.live_entries(graph), &(&1.name != nil))
 
     cond do
       live == [] ->

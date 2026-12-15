@@ -227,10 +227,7 @@ defmodule Soundcheck.Analysis.Calls do
 
   defp collect({kind, _, [condition, branches]}, skipping?, guard?, acc)
        when guard? and kind in [:if, :unless] and is_list(branches) do
-    branches = Keyword.new(branches)
-
-    {taken, other} =
-      if kind == :if, do: {branches[:do], branches[:else]}, else: {branches[:else], branches[:do]}
+    {taken, other} = Connected.branches(kind, Keyword.new(branches))
 
     # `guard: :connected` keeps what the disconnected run can reach: the
     # operands it evaluates and the branch its outcome selects.

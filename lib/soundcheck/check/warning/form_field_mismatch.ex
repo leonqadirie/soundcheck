@@ -42,6 +42,7 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
   alias Soundcheck.Analysis.AssignUse
   alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Handlers
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
@@ -51,11 +52,10 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, _params) do
-    for %{kind: kind, name: module} = entry <- graph.modules,
-        kind in [:live_view, :live_component],
+    for %{name: module} = entry <- Helpers.live_entries(graph),
         forms = forms(graph, entry),
         forms != [],
-        clause <- Map.get(entry.functions, {:handle_event, 3}, []),
+        clause <- Helpers.clauses(entry, :handle_event, 3),
         [event, pattern, _socket] = clause.args,
         is_binary(event),
         emitting = Enum.filter(forms, &(event in &1.events)),
@@ -115,21 +115,22 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
 
   # A LiveView's own form sends to it unless it names a target; a
   # LiveComponent's form sends to it with `phx-target={@myself}`.
-  defp targets_self?(element, :live_view), do: attribute(element, "phx-target") == nil
+  defp targets_self?(element, :live_view), do: Helpers.attr_value(element, "phx-target") == nil
 
   defp targets_self?(element, :live_component),
-    do: match?({:expr, {:@, _, [{:myself, _, _}]}, _, _}, attribute(element, "phx-target"))
+    do:
+      match?({:expr, {:@, _, [{:myself, _, _}]}, _, _}, Helpers.attr_value(element, "phx-target"))
 
   defp events(element) do
     for name <- ["phx-submit", "phx-change"],
-        {:string, event, _delimiter, _span} <- [attribute(element, name)],
+        {:string, event, _delimiter, _span} <- [Helpers.attr_value(element, name)],
         do: event
   end
 
   # An explicit `as` overrides the name inferred from the form or changeset
   # assign.
   defp form(element, names) do
-    with {:expr, {:@, _, [{key, _, _}]}, _, _} <- attribute(element, "for"),
+    with {:expr, {:@, _, [{key, _, _}]}, _, _} <- Helpers.attr_value(element, "for"),
          {:ok, name} <- element_name(element, Map.get(names, key)) do
       {:ok, let_var(element) || {:@, key}, name}
     else
@@ -138,7 +139,7 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
   end
 
   defp element_name(element, resolved) do
-    case attribute(element, "as") do
+    case Helpers.attr_value(element, "as") do
       {:expr, as, _, _} when is_atom(as) and not is_nil(as) -> {:ok, Atom.to_string(as)}
       {:string, as, _, _} -> {:ok, as}
       nil when is_binary(resolved) -> {:ok, resolved}
@@ -147,17 +148,10 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
   end
 
   defp let_var(element) do
-    case attribute(element, ":let") do
+    case Helpers.attr_value(element, ":let") do
       {:expr, {var, _, context}, _, _} when is_atom(var) and is_atom(context) -> {:var, var}
       _other -> nil
     end
-  end
-
-  defp attribute(%Node.Element{attrs: attrs}, name) do
-    Enum.find_value(attrs, fn
-      %Node.Attr{name: ^name, value: value} -> value
-      _attr -> nil
-    end)
   end
 
   # Count `form[:key]` and literal `name="form[key]"` fields. Passing the
@@ -217,6 +211,9 @@ defmodule Soundcheck.Check.Warning.FormFieldMismatch do
     do: resolve_to_form(args)
 
   defp resolve(_value), do: nil
+
+  # `to_form()` without data names no form.
+  defp resolve_to_form([]), do: nil
 
   defp resolve_to_form([data | rest]) do
     case Enum.find_value(rest, &(Keyword.keyword?(&1) && Keyword.get(&1, :as))) do

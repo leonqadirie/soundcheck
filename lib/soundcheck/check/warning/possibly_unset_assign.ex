@@ -55,6 +55,7 @@ defmodule Soundcheck.Check.Warning.PossiblyUnsetAssign do
   alias Soundcheck.Analysis.Assigns
   alias Soundcheck.Analysis.Components
   alias Soundcheck.Analysis.MountHooks
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Links
@@ -95,14 +96,14 @@ defmodule Soundcheck.Check.Warning.PossiblyUnsetAssign do
   # `handle_params/3` and project conventions to supply other keys. Count
   # writes in `render/1` separately for each template.
   defp guaranteed(entry, route_hooks, assumed) do
-    mount = Map.get(entry.functions, {:mount, 3}, [])
+    mount = Helpers.clauses(entry, :mount, 3)
     disconnected = Assigns.mount(mount, false)
     connected = Assigns.mount(mount, true)
 
     if disconnected.open? or connected.open? or disconnected.halted? or connected.halted? do
       :skip
     else
-      params = Assigns.any_path(Map.get(entry.functions, {:handle_params, 3}, []))
+      params = Assigns.any_path(Helpers.clauses(entry, :handle_params, 3))
       {hook_keys, hooks_known?} = MountHooks.keys(entry.name, route_hooks)
       elsewhere = params.may |> MapSet.union(hook_keys) |> MapSet.union(assumed)
 
@@ -112,15 +113,7 @@ defmodule Soundcheck.Check.Warning.PossiblyUnsetAssign do
         connected_only: MapSet.difference(connected.may, disconnected.may)
       }
 
-      {:ok, guaranteed, resolution(params, hooks_known?)}
-    end
-  end
-
-  defp resolution(params, hooks_known?) do
-    cond do
-      params.open? -> {:unverifiable, :open_handle_params}
-      not hooks_known? -> {:unverifiable, :unreadable_on_mount}
-      true -> :resolved
+      {:ok, guaranteed, Helpers.mount_resolution(params, hooks_known?)}
     end
   end
 end

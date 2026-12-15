@@ -45,6 +45,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveCallInTemplate do
     ]
 
   alias Soundcheck.Analysis.Anchors
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
@@ -71,12 +72,7 @@ defmodule Soundcheck.Check.Refactor.ExpensiveCallInTemplate do
     end
   end
 
-  defp aliases(graph, %{owner: {module, _fun}}) do
-    case Graph.module(graph, module) do
-      nil -> %{}
-      entry -> entry.aliases
-    end
-  end
+  defp aliases(graph, %{owner: {module, _fun}}), do: Helpers.aliases_of(graph, module)
 
   defp aliases(_graph, _template), do: %{}
 

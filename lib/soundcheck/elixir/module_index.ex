@@ -4,16 +4,33 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   # ModuleIndex walks modules and function clauses; Scope follows aliases
   # and the Phoenix modules read framework declarations.
 
-  alias Soundcheck.Elixir.Names
   alias Soundcheck.Elixir.Phoenix.Component
   alias Soundcheck.Elixir.Phoenix.EmbedTemplates
   alias Soundcheck.Elixir.Phoenix.Hook
-  alias Soundcheck.Elixir.Phoenix.Kind
   alias Soundcheck.Elixir.Phoenix.Router
   alias Soundcheck.Elixir.Scope
   alias Soundcheck.Elixir.Sigils
   alias Soundcheck.Heex.Template
   alias Soundcheck.Span
+
+  # Source `use` calls only suggest a module's kind;
+  # `Beam.Introspect.live/1` checks the compiled module.
+  @type kind :: :live_view | :live_component | :component | :router | :other
+
+  @kinds %{
+    Phoenix.LiveView => :live_view,
+    Phoenix.LiveComponent => :live_component,
+    Phoenix.Component => :component,
+    Phoenix.Router => :router
+  }
+
+  @use_kinds %{
+    live_view: :live_view,
+    live_component: :live_component,
+    html: :component,
+    component: :component,
+    router: :router
+  }
 
   defmodule Entry do
     @moduledoc false
@@ -38,7 +55,7 @@ defmodule Soundcheck.Elixir.ModuleIndex do
             name: module() | nil,
             file: Path.t(),
             span: Span.t(),
-            kind: Kind.t(),
+            kind: Soundcheck.Elixir.ModuleIndex.kind(),
             uses: [Soundcheck.Elixir.ModuleIndex.Use.t()],
             aliases: Scope.aliases(),
             imports: [module() | Macro.t()],
@@ -111,7 +128,7 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   end
 
   defp collect_modules({:defmodule, meta, [name, [{_do, body}]]}, parent, file, env, acc) do
-    module_name = Names.module_name(name, parent)
+    module_name = Scope.module_name(name, parent)
     {scoped, module_env} = Scope.scoped(body, module_name, env)
     module = index_module(module_name, meta, scoped, module_env, file)
     collect_scoped(scoped, module_name, file, [module | acc])
@@ -139,7 +156,7 @@ defmodule Soundcheck.Elixir.ModuleIndex do
     uses =
       for {{:use, meta, [target | args]}, env} <- scoped, do: use_call(target, args, meta, env)
 
-    kind = Kind.from_uses(uses)
+    kind = kind(uses)
     {functions, components} = functions(statements)
 
     %Entry{
@@ -157,6 +174,21 @@ defmodule Soundcheck.Elixir.ModuleIndex do
       on_mount:
         if(kind == :router, do: Router.hooks(scoped, file), else: Hook.on_mount(scoped, file))
     }
+  end
+
+  # The kind the first recognized `use` suggests: a Phoenix module, or an
+  # atom argument such as `use MyAppWeb, :live_view`.
+  defp kind(uses) do
+    Enum.find_value(uses, :other, fn
+      %Use{module: module, args: [kind | _]} when is_atom(module) and is_atom(kind) ->
+        Map.get(@kinds, module) || Map.get(@use_kinds, kind)
+
+      %Use{module: module} when is_atom(module) ->
+        Map.get(@kinds, module)
+
+      _use ->
+        nil
+    end)
   end
 
   defp use_call(target, args, meta, env),
@@ -212,6 +244,5 @@ defmodule Soundcheck.Elixir.ModuleIndex do
   defp head(_head), do: nil
 
   defp body_of([[{_do, body} | _]]), do: body
-  defp body_of([]), do: nil
   defp body_of(_body), do: nil
 end

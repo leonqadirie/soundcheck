@@ -23,80 +23,66 @@ defmodule Soundcheck.Analysis.Guards do
 
   @doc "The guards of every element in `nodes` that encloses `span`."
   @spec at([Node.t()], Span.t()) :: [guard()]
-  def at(nodes, %Span{start: start}) when is_list(nodes), do: around(nodes, start)
-
-  defp around(nodes, position), do: Enum.flat_map(nodes, &enclosing(&1, position))
-
-  defp enclosing(%Node.Element{span: span, attrs: attrs, children: children}, position) do
-    if Span.contains?(span, position),
-      do: Enum.flat_map(attrs, &attr_guards/1) ++ around(children, position),
-      else: []
+  def at(nodes, %Span{start: start}) when is_list(nodes) do
+    for {:if, {:expr, ast, _source, _span}} <- enclosing(nodes, start),
+        guard <- elem(guards(ast, :truthy), 0),
+        do: guard
   end
-
-  defp enclosing(%Node.EexBlock{clauses: clauses}, position),
-    do: Enum.flat_map(clauses, &around(&1.children, position))
-
-  defp enclosing(_node, _position), do: []
-
-  defp attr_guards(%Node.Attr{name: ":if", value: {:expr, ast, _source, _span}}),
-    do: guards(ast, :truthy, [])
-
-  defp attr_guards(_attr), do: []
 
   @doc "Every condition in `nodes` that encloses `span`, outermost first."
   @spec conditions([Node.t()], Span.t()) :: [condition()]
   def conditions(nodes, %Span{start: start}) when is_list(nodes),
-    do: conditions_around(nodes, start)
+    do: Enum.map(enclosing(nodes, start), &condition/1)
 
-  defp conditions_around(nodes, position),
-    do: Enum.flat_map(nodes, &enclosing_conditions(&1, position))
+  defp condition({:if, {:expr, ast, _source, _span}}) do
+    case guards(ast, :truthy) do
+      {guards, true} -> {:guards, guards}
+      {_partial, false} -> :opaque
+    end
+  end
 
-  defp enclosing_conditions(%Node.Element{span: span} = element, position) do
+  defp condition(_other_if_or_eex_conditional), do: :opaque
+
+  # `{:if, value}` for each `:if` attr and `:eex` for each conditional EEx
+  # block that encloses `position`, outermost first.
+  defp enclosing(nodes, position), do: Enum.flat_map(nodes, &enclosing_node(&1, position))
+
+  defp enclosing_node(%Node.Element{span: span} = element, position) do
     if Span.contains?(span, position),
       do:
-        Enum.flat_map(element.attrs, &attr_condition/1) ++
-          conditions_around(element.children, position),
+        for(%Node.Attr{name: ":if", value: value} <- element.attrs, do: {:if, value}) ++
+          enclosing(element.children, position),
       else: []
   end
 
-  defp enclosing_conditions(%Node.EexBlock{span: span, head: head, clauses: clauses}, position) do
+  defp enclosing_node(%Node.EexBlock{span: span, head: head, clauses: clauses}, position) do
     if Span.contains?(span, position) do
-      inner = Enum.flat_map(clauses, &conditions_around(&1.children, position))
-      if eex_conditional?(head.ast), do: [:opaque | inner], else: inner
+      inner = Enum.flat_map(clauses, &enclosing(&1.children, position))
+
+      if match?({kind, _, _} when kind in @eex_conditionals, head.ast),
+        do: [:eex | inner],
+        else: inner
     else
       []
     end
   end
 
-  defp enclosing_conditions(_node, _position), do: []
+  defp enclosing_node(_node, _position), do: []
 
-  defp attr_condition(%Node.Attr{name: ":if", value: {:expr, ast, _source, _span}}) do
-    case full_guards(ast, :truthy) do
-      {:ok, guards} -> [{:guards, guards}]
-      :error -> [:opaque]
-    end
+  # The guards `ast` reads, and whether it reads nothing else.
+  defp guards({:@, _, [{key, _, context}]}, want) when is_atom(key) and is_atom(context),
+    do: {[{key, want}], true}
+
+  defp guards({negation, _, [operand]}, want) when negation in [:!, :not],
+    do: guards(operand, flip(want))
+
+  defp guards({conjunction, _, [left, right]}, :truthy) when conjunction in [:&&, :and] do
+    {left, left_full?} = guards(left, :truthy)
+    {right, right_full?} = guards(right, :truthy)
+    {left ++ right, left_full? and right_full?}
   end
 
-  defp attr_condition(%Node.Attr{name: ":if"}), do: [:opaque]
-  defp attr_condition(_attr), do: []
-
-  defp eex_conditional?({kind, _, _}) when kind in @eex_conditionals, do: true
-  defp eex_conditional?(_ast), do: false
-
-  # Like `guards/3`, but fails unless the whole expression reads guards.
-  defp full_guards({:@, _, [{key, _, context}]}, want) when is_atom(key) and is_atom(context),
-    do: {:ok, [{key, want}]}
-
-  defp full_guards({negation, _, [operand]}, want) when negation in [:!, :not],
-    do: full_guards(operand, flip(want))
-
-  defp full_guards({conjunction, _, [left, right]}, :truthy) when conjunction in [:&&, :and] do
-    with {:ok, left} <- full_guards(left, :truthy),
-         {:ok, right} <- full_guards(right, :truthy),
-         do: {:ok, left ++ right}
-  end
-
-  defp full_guards(_ast, _want), do: :error
+  defp guards(_ast, _want), do: {[], false}
 
   @doc """
   Whether the call site `element` of `callee` proves every one of
@@ -115,17 +101,6 @@ defmodule Soundcheck.Analysis.Guards do
         false
     end)
   end
-
-  defp guards({:@, _, [{key, _, context}]}, want, acc) when is_atom(key) and is_atom(context),
-    do: [{key, want} | acc]
-
-  defp guards({negation, _, [operand]}, want, acc) when negation in [:!, :not],
-    do: guards(operand, flip(want), acc)
-
-  defp guards({conjunction, _, [left, right]}, :truthy, acc) when conjunction in [:&&, :and],
-    do: guards(right, :truthy, guards(left, :truthy, acc))
-
-  defp guards(_ast, _want, acc), do: acc
 
   defp flip(:truthy), do: :falsy
   defp flip(:falsy), do: :truthy

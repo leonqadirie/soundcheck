@@ -23,7 +23,7 @@ defmodule Soundcheck.Cache do
   @doc "Returns the value at `key`, or `default` on a miss or a missing table."
   @spec get(term(), term()) :: term()
   def get(key, default \\ nil) do
-    if table_exists?() do
+    if available?() do
       case :ets.lookup(@table, key) do
         [{^key, value}] -> value
         [] -> default
@@ -37,7 +37,7 @@ defmodule Soundcheck.Cache do
   @doc "Stores `value` at `key`. A no-op when the table is missing."
   @spec put(term(), term()) :: :ok
   def put(key, value) do
-    if table_exists?(), do: :ets.insert(@table, {key, value}), else: warn_missing_table()
+    if available?(), do: :ets.insert(@table, {key, value}), else: warn_missing_table()
     :ok
   end
 
@@ -48,7 +48,7 @@ defmodule Soundcheck.Cache do
   """
   @spec put_shared(term(), term()) :: :ok
   def put_shared(key, value) do
-    if table_exists?() do
+    if available?() do
       :ets.insert(@table, {{__MODULE__, :shared, key}, true})
       :persistent_term.put({__MODULE__, :shared, key}, value)
     else
@@ -66,7 +66,7 @@ defmodule Soundcheck.Cache do
   @doc "Deletes every entry, shared ones included. A no-op when the table is missing."
   @spec clear() :: :ok
   def clear do
-    if table_exists?() do
+    if available?() do
       for [key] <- :ets.match(@table, {{__MODULE__, :shared, :"$1"}, :_}),
           do: :persistent_term.erase({__MODULE__, :shared, key})
 
@@ -78,38 +78,22 @@ defmodule Soundcheck.Cache do
 
   @doc "Returns `true` when the cache table exists."
   @spec available?() :: boolean()
-  def available?, do: table_exists?()
+  def available?, do: :ets.whereis(@table) != :undefined
 
-  defp table_exists?, do: :ets.whereis(@table) != :undefined
-
-  # Several checks can see the flag unset at once. Atomic registration picks
-  # one helper to print the hint. Use a helper because the caller may
-  # already have a registered name. Wait for it so stderr includes the hint
-  # when the call returns.
+  # Several checks can see the flag unset at once. A lock on this node
+  # lets one of them print the hint; the others wait for it, so stderr
+  # includes the hint when the call returns. Passing `[node()]` keeps
+  # `:global` from taking the lock on connected nodes.
   defp warn_missing_table do
-    if not hint_emitted?(), do: claim_and_emit_hint()
+    if not hint_emitted?(), do: :global.trans({__MODULE__, self()}, &emit_hint/0, [node()])
     :ok
   end
 
-  defp claim_and_emit_hint do
-    {pid, ref} =
-      spawn_monitor(fn ->
-        if claim_registered?() and not hint_emitted?() do
-          :persistent_term.put(@hint_emitted_key, true)
-          IO.puts(:stderr, @missing_table_hint)
-        end
-      end)
-
-    receive do
-      {:DOWN, ^ref, :process, ^pid, _reason} -> :ok
+  defp emit_hint do
+    if not hint_emitted?() do
+      :persistent_term.put(@hint_emitted_key, true)
+      IO.puts(:stderr, @missing_table_hint)
     end
-  end
-
-  defp claim_registered? do
-    Process.register(self(), __MODULE__.MissingTableHintClaim)
-    true
-  rescue
-    ArgumentError -> false
   end
 
   defp hint_emitted?, do: :persistent_term.get(@hint_emitted_key, false)

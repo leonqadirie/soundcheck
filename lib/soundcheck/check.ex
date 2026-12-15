@@ -129,15 +129,17 @@ defmodule Soundcheck.Check do
   def run_on_all(_check, _exec, [], _params), do: :ok
 
   def run_on_all(check, exec, [first | _] = source_files, params) do
-    resolved = Rule.Config.resolve(check, params)
-    by_bucket = Enum.group_by(diagnostics(check, resolved), &bucket/1)
+    {by_bucket, params} = analyze(check, params)
+    anchored = Enum.flat_map(source_files, &file_issues(check, &1, by_bucket, params))
 
-    anchored =
-      for source_file <- source_files,
-          issue <- file_issues(check, source_file, by_bucket, resolved),
-          do: issue
+    # IssueMeta needs a parsed file even for JavaScript. Borrow one and
+    # replace its filename on the issue.
+    unanchored =
+      for diagnostic <- Map.get(by_bucket, :unanchored, []),
+          issue = to_issue(diagnostic, IssueMeta.for(first, params), check),
+          do: %{issue | filename: Reporting.file(diagnostic)}
 
-    ExecutionIssues.append(exec, anchored ++ unanchored_issues(check, first, by_bucket, resolved))
+    ExecutionIssues.append(exec, anchored ++ unanchored)
   end
 
   @doc """
@@ -147,40 +149,32 @@ defmodule Soundcheck.Check do
   """
   @spec run_on_file(module(), SourceFile.t(), keyword()) :: [Credo.Issue.t()]
   def run_on_file(check, %SourceFile{} = source_file, params) do
-    resolved = Rule.Config.resolve(check, params)
-    by_bucket = Enum.group_by(diagnostics(check, resolved), &bucket/1)
-    file_issues(check, source_file, by_bucket, resolved)
+    {by_bucket, params} = analyze(check, params)
+    file_issues(check, source_file, by_bucket, params)
   end
 
   # Expand paths before matching: Credo uses relative filenames but the
   # graph can hold absolute ones.
   defp file_issues(check, %SourceFile{filename: filename} = source_file, by_bucket, params) do
     issue_meta = IssueMeta.for(source_file, params)
-
-    by_bucket
-    |> Map.get(Path.expand(filename), [])
-    |> Enum.map(&to_issue(&1, issue_meta, check))
+    by_bucket |> Map.get(Path.expand(filename), []) |> Enum.map(&to_issue(&1, issue_meta, check))
   end
 
-  # IssueMeta needs a parsed file even for JavaScript. Borrow one and
-  # replace its filename on the issue.
-  defp unanchored_issues(check, source_file, by_bucket, params) do
-    issue_meta = IssueMeta.for(source_file, params)
-
-    for diagnostic <- Map.get(by_bucket, :unanchored, []),
-        do: %{to_issue(diagnostic, issue_meta, check) | filename: Reporting.file(diagnostic)}
-  end
-
-  defp diagnostics(check, params) do
+  defp analyze(check, params) do
+    params = Rule.Config.resolve(check, params)
     {graph, links} = Graph.Current.get(check.needs())
 
-    check
-    |> Rule.run(graph, links, params)
-    |> Reporting.report(
-      baseline: baseline(),
-      directives: &directives/1,
-      excluded_paths: %{check => Keyword.fetch!(params, :excluded_paths)}
-    )
+    by_bucket =
+      check
+      |> Rule.run(graph, links, params)
+      |> Reporting.report(
+        baseline: Once.run({__MODULE__, :baseline}, &Baseline.load/0),
+        directives: &directives/1,
+        excluded_paths: %{check => Keyword.fetch!(params, :excluded_paths)}
+      )
+      |> Enum.group_by(&bucket/1)
+
+    {by_bucket, params}
   end
 
   # Checks run concurrently and each reports on its own, so share parsed
@@ -191,8 +185,6 @@ defmodule Soundcheck.Check do
   defp bucket(%Diagnostic{anchor: nil}), do: :unanchored
   defp bucket(%Diagnostic{anchor: anchor}), do: Path.expand(anchor.file)
 
-  defp baseline, do: Once.run({__MODULE__, :baseline}, &Baseline.load/0)
-
   @doc """
   Projects a diagnostic onto a single-location Credo issue at its anchor.
   When the defect sits elsewhere (a `.heex` file), the message leads with
@@ -200,13 +192,14 @@ defmodule Soundcheck.Check do
   line number, and its message leads with the primary location.
   """
   @spec to_issue(Diagnostic.t(), IssueMeta.t(), module()) :: Credo.Issue.t()
-  def to_issue(%Diagnostic{} = diagnostic, issue_meta, check) do
-    {line, column} = if diagnostic.anchor, do: diagnostic.anchor.start, else: {nil, nil}
+  def to_issue(%Diagnostic{anchor: anchor, primary: primary} = diagnostic, issue_meta, check) do
+    {line, column} = if anchor, do: anchor.start, else: {nil, nil}
+    {primary_line, primary_column} = primary.start
 
     location =
-      if diagnostic.anchor && diagnostic.primary.file == diagnostic.anchor.file,
+      if anchor && primary.file == anchor.file,
         do: "",
-        else: "#{format_position(diagnostic.primary)}: "
+        else: "#{primary.file}:#{primary_line}:#{primary_column}: "
 
     suggestion = if diagnostic.suggestion, do: " #{diagnostic.suggestion}", else: ""
 
@@ -225,6 +218,4 @@ defmodule Soundcheck.Check do
     # with columns, and the sentinel tuple would raise.
     |> Map.merge(%{trigger: nil, meta: [soundcheck: diagnostic]})
   end
-
-  defp format_position(%{file: file, start: {line, column}}), do: "#{file}:#{line}:#{column}"
 end

@@ -38,6 +38,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveComponent do
 
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Beam.Introspect
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
@@ -79,13 +80,7 @@ defmodule Soundcheck.Check.Warning.InvalidLiveComponent do
   defp module_problem(_graph, _template, _attr), do: nil
 
   defp expand(graph, %{owner: {owner, _fun}}, {:__aliases__, _, _} = ast) do
-    aliases =
-      case Graph.module(graph, owner) do
-        %{aliases: aliases} -> aliases
-        nil -> %{}
-      end
-
-    Scope.expand(ast, aliases)
+    Scope.expand(ast, Helpers.aliases_of(graph, owner))
   end
 
   defp expand(_graph, _template, _ast), do: nil

@@ -37,7 +37,7 @@ defmodule Soundcheck.Check.Warning.UnhandledServerPushEvent do
 
   alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Hooks
-  alias Soundcheck.Analysis.Suggest
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Span
@@ -64,7 +64,7 @@ defmodule Soundcheck.Check.Warning.UnhandledServerPushEvent do
         span,
         "`push_event(socket, \"#{event}\", ...)` has no listener: no hook calls " <>
           "`handleEvent(\"#{event}\")` and no `phx:#{event}` window listener exists.",
-        suggestion: suggestion(event, listened),
+        suggestion: Helpers.did_you_mean(event, MapSet.to_list(listened)),
         resolution: resolution
       )
     end
@@ -83,11 +83,4 @@ defmodule Soundcheck.Check.Warning.UnhandledServerPushEvent do
     do: {event, meta[:line], meta[:column]}
 
   defp literal_event(_args, _meta), do: nil
-
-  defp suggestion(event, listened) do
-    case Suggest.closest(event, MapSet.to_list(listened)) do
-      nil -> nil
-      closest -> "Did you mean \"#{closest}\"?"
-    end
-  end
 end

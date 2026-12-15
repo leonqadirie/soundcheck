@@ -41,6 +41,7 @@ defmodule Soundcheck.Check.Design.UnreadAssign do
     ]
 
   alias Soundcheck.Analysis.AssignUse
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Span
@@ -49,8 +50,7 @@ defmodule Soundcheck.Check.Design.UnreadAssign do
   def analyze(%Graph{} = graph, _links, params) do
     layout_reads = AssignUse.layout_reads(graph)
 
-    for %{kind: kind, name: name} = entry <- graph.modules,
-        kind in [:live_view, :live_component],
+    for %{name: name} = entry <- Helpers.live_entries(graph),
         Graph.templates_of(graph, name) != [],
         reads = AssignUse.reads(graph, entry, layout_reads),
         not reads.open?,

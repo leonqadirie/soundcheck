@@ -59,63 +59,62 @@ defmodule Soundcheck.Heex.Lexer do
 
   defp text("", i, _src, text_start, acc, _no_curly), do: flush(acc, text_start, i)
 
-  defp text("<%!--" <> _, i, src, text_start, acc, no_curly) do
-    acc = flush(acc, text_start, i)
-    {token, next} = delimited(src, i, i + 5, "--%>", :eex, "unclosed EEx comment `<%!--`")
-    resume(src, next, [token | acc], no_curly)
-  end
-
   defp text("<%%" <> _, i, src, text_start, acc, no_curly),
     do: text(rest_at(src, i + 3), i + 3, src, text_start, acc, no_curly)
 
-  defp text("<%#" <> _, i, src, text_start, acc, no_curly) do
-    acc = flush(acc, text_start, i)
-    {token, next} = delimited(src, i, i + 3, "%>", :eex, "unclosed EEx comment `<%#`")
-    resume(src, next, [token | acc], no_curly)
-  end
+  # Plain text skips the `token/4` dispatch, which only `<` and `{` can start.
+  defp text(<<c, rest::binary>>, i, src, text_start, acc, no_curly) when c not in [?<, ?{],
+    do: text(rest, i + 1, src, text_start, acc, no_curly)
 
-  defp text("<%" <> _, i, src, text_start, acc, no_curly) do
-    acc = flush(acc, text_start, i)
-    {token, next} = eex(src, i)
-    resume(src, next, [token | acc], no_curly)
-  end
+  defp text(<<_, rest::binary>> = bin, i, src, text_start, acc, no_curly) do
+    case token(bin, i, src, no_curly) do
+      nil ->
+        text(rest, i + 1, src, text_start, acc, no_curly)
 
-  defp text("<!--" <> _, i, src, text_start, acc, no_curly) do
-    acc = flush(acc, text_start, i)
-    {token, next} = delimited(src, i, i + 4, "-->", :html, "unclosed HTML comment `<!--`")
-    resume(src, next, [token | acc], no_curly)
-  end
+      {tokens, next, no_curly} ->
+        acc = tokens ++ flush(acc, text_start, i)
+        text(rest_at(src, next), next, src, next, acc, no_curly)
 
-  defp text("</" <> _, i, src, text_start, acc, no_curly) do
-    acc = flush(acc, text_start, i)
-    {token, next} = close_tag(src, i)
-    resume(src, next, [token | acc], track_close(no_curly, token))
-  end
-
-  defp text(<<?<, c, _::binary>>, i, src, text_start, acc, no_curly)
-       when c in ?a..?z or c in ?A..?Z or c in [?., ?:] do
-    acc = flush(acc, text_start, i)
-    {open, tokens, next} = open_tag(src, i)
-    resume(src, next, tokens ++ acc, track_open(no_curly, open))
-  end
-
-  defp text("{" <> _, i, src, text_start, acc, nil) do
-    acc = flush(acc, text_start, i)
-
-    case expr(rest_at(src, i + 1), i + 1, 0) do
-      {:ok, close} ->
-        meta = %{start: i, stop: close + 1, code_start: i + 1, code_stop: close}
-        resume(src, close + 1, [{:body_expr, meta} | acc], nil)
-
-      :error ->
-        [error("unclosed `{` expression", i, byte_size(src)) | acc]
+      {:halt, tokens} ->
+        tokens ++ flush(acc, text_start, i)
     end
   end
 
-  defp text(<<_, rest::binary>>, i, src, text_start, acc, no_curly),
-    do: text(rest, i + 1, src, text_start, acc, no_curly)
+  # The reversed tokens that start at `i`, the offset after them and the
+  # new `no_curly` depth. Nil means `i` holds plain text.
+  defp token("<%" <> _, i, src, no_curly) do
+    {token, next} = eex_tag(src, i)
+    {[token], next, no_curly}
+  end
 
-  defp resume(src, i, acc, no_curly), do: text(rest_at(src, i), i, src, i, acc, no_curly)
+  defp token("<!--" <> _, i, src, no_curly) do
+    {token, next} = delimited(src, i, i + 4, "-->", :html, "unclosed HTML comment `<!--`")
+    {[token], next, no_curly}
+  end
+
+  defp token("</" <> _, i, src, no_curly) do
+    {token, next} = close_tag(src, i)
+    {[token], next, track_close(no_curly, token)}
+  end
+
+  defp token(<<?<, c, _::binary>>, i, src, no_curly)
+       when c in ?a..?z or c in ?A..?Z or c in [?., ?:] do
+    {open, tokens, next} = open_tag(src, i)
+    {tokens, next, track_open(no_curly, open)}
+  end
+
+  defp token("{" <> rest, i, src, nil) do
+    case expr(rest, i + 1, 0) do
+      {:ok, close} ->
+        meta = %{start: i, stop: close + 1, code_start: i + 1, code_stop: close}
+        {[{:body_expr, meta}], close + 1, nil}
+
+      :error ->
+        {:halt, [error("unclosed `{` expression", i, byte_size(src))]}
+    end
+  end
+
+  defp token(_rest, _i, _src, _no_curly), do: nil
 
   defp flush(acc, start, stop) when stop > start, do: [{:text, %{start: start, stop: stop}} | acc]
   defp flush(acc, _start, _stop), do: acc
@@ -127,18 +126,27 @@ defmodule Soundcheck.Heex.Lexer do
         {{:comment, kind, %{start: start, stop: stop}}, stop}
 
       :error ->
-        stop = byte_size(src)
-        {error(message, start, stop), stop}
+        {error(message, start, byte_size(src)), byte_size(src)}
     end
   end
 
-  defp eex(src, start) do
-    {marker, code_start} =
-      case binary_part(src, start + 2, min(1, byte_size(src) - start - 2)) do
-        "=" -> {"=", start + 3}
-        _ -> {"", start + 2}
-      end
+  defp eex_tag(src, start) do
+    case rest_at(src, start) do
+      "<%!--" <> _ ->
+        delimited(src, start, start + 5, "--%>", :eex, "unclosed EEx comment `<%!--`")
 
+      "<%#" <> _ ->
+        delimited(src, start, start + 3, "%>", :eex, "unclosed EEx comment `<%#`")
+
+      "<%=" <> _ ->
+        eex(src, start, "=", start + 3)
+
+      _ ->
+        eex(src, start, "", start + 2)
+    end
+  end
+
+  defp eex(src, start, marker, code_start) do
     case find(src, "%>", code_start) do
       {:ok, at} ->
         code = binary_part(src, code_start, at - code_start)
@@ -146,8 +154,7 @@ defmodule Soundcheck.Heex.Lexer do
         {{:eex, classify(code), marker, meta}, at + 2}
 
       :error ->
-        stop = byte_size(src)
-        {error("unclosed EEx tag `<%`", start, stop), stop}
+        {error("unclosed EEx tag `<%`", start, byte_size(src)), byte_size(src)}
     end
   end
 
@@ -206,35 +213,19 @@ defmodule Soundcheck.Heex.Lexer do
         nil -> byte_size(src)
       end
 
-    {raw_segments(src, from, stop, from, []), stop}
+    {raw_segments(src, from, stop, []), stop}
   end
 
   defp raw_text(_src, _name, _closing, from), do: {[], from}
 
-  defp raw_segments(_src, i, stop, text_start, acc) when i >= stop,
-    do: flush(acc, text_start, stop)
-
-  defp raw_segments(src, i, stop, text_start, acc) do
+  defp raw_segments(src, i, stop, acc) do
     case find(src, "<%", i) do
       {:ok, at} when at < stop ->
-        acc = flush(acc, text_start, at)
-
-        {token, next} =
-          case rest_at(src, at) do
-            "<%!--" <> _ ->
-              delimited(src, at, at + 5, "--%>", :eex, "unclosed EEx comment `<%!--`")
-
-            "<%#" <> _ ->
-              delimited(src, at, at + 3, "%>", :eex, "unclosed EEx comment `<%#`")
-
-            _ ->
-              eex(src, at)
-          end
-
-        raw_segments(src, next, stop, next, [token | acc])
+        {token, next} = eex_tag(src, at)
+        raw_segments(src, next, stop, [token | flush(acc, i, at)])
 
       _ ->
-        flush(acc, text_start, stop)
+        flush(acc, i, stop)
     end
   end
 
@@ -252,14 +243,7 @@ defmodule Soundcheck.Heex.Lexer do
         {:ok, acc, :normal, i + 1, errors}
 
       "{" <> _ ->
-        case expr(rest_at(src, i + 1), i + 1, 0) do
-          {:ok, close} ->
-            attr = {:root, {:expr, i + 1, close}, %{start: i, stop: close + 1}}
-            attrs(src, close + 1, [attr | acc], errors)
-
-          :error ->
-            {:eof, acc, [error("unclosed `{` in attribute", i, byte_size(src)) | errors]}
-        end
+        braced(src, i, acc, errors, &{:root, {:expr, i + 1, &1}, %{start: i, stop: &1 + 1}})
 
       _ ->
         attribute(src, i, acc, errors)
@@ -267,60 +251,55 @@ defmodule Soundcheck.Heex.Lexer do
   end
 
   defp attribute(src, start, acc, errors) do
-    {name, name_stop} = attr_name(src, start)
+    case attr_name(src, start) do
+      {"", _stop} ->
+        # A character that cannot start an attribute, such as a stray quote.
+        error = error("unexpected character in tag", start, start + 1)
+        attrs(src, start + 1, acc, [error | errors])
 
-    if name == "" do
-      # A character that cannot start an attribute, such as a stray quote.
-      error = error("unexpected character in tag", start, start + 1)
-      attrs(src, start + 1, acc, [error | errors])
-    else
-      after_name = skip_whitespace(src, name_stop)
+      {name, name_stop} ->
+        after_name = skip_whitespace(src, name_stop)
+        bare = named_attr(name, nil, start, name_stop, name_stop)
 
-      case rest_at(src, after_name) do
-        "=" <> _ ->
-          attr_value(
-            src,
-            name,
-            start,
-            name_stop,
-            skip_whitespace(src, after_name + 1),
-            acc,
-            errors
-          )
-
-        _ ->
-          bare = named_attr(name, nil, start, name_stop, name_stop)
-          attrs(src, name_stop, [bare | acc], errors)
-      end
+        case rest_at(src, after_name) do
+          "=" <> _ -> attr_value(src, name, start, name_stop, after_name + 1, acc, errors)
+          _ -> attrs(src, name_stop, [bare | acc], errors)
+        end
     end
   end
 
-  defp attr_value(src, name, start, name_stop, i, acc, errors) do
+  defp attr_value(src, name, start, name_stop, after_equals, acc, errors) do
+    i = skip_whitespace(src, after_equals)
+    attr = &named_attr(name, &1, start, &2 + 1, name_stop)
+
     case rest_at(src, i) do
       <<quote, _::binary>> when quote in [?", ?'] ->
         case find(src, <<quote>>, i + 1) do
           {:ok, close} ->
-            attr = named_attr(name, {:string, quote, i + 1, close}, start, close + 1, name_stop)
-            attrs(src, close + 1, [attr | acc], errors)
+            attrs(src, close + 1, [attr.({:string, quote, i + 1, close}, close) | acc], errors)
 
           :error ->
             {:eof, acc, [error("unclosed attribute value", i, byte_size(src)) | errors]}
         end
 
       "{" <> _ ->
-        case expr(rest_at(src, i + 1), i + 1, 0) do
-          {:ok, close} ->
-            attr = named_attr(name, {:expr, i + 1, close}, start, close + 1, name_stop)
-            attrs(src, close + 1, [attr | acc], errors)
-
-          :error ->
-            {:eof, acc, [error("unclosed `{` in attribute", i, byte_size(src)) | errors]}
-        end
+        braced(src, i, acc, errors, &attr.({:expr, i + 1, &1}, &1))
 
       _ ->
         error = error("expected attribute value after `=`", start, i)
         bare = named_attr(name, nil, start, name_stop, name_stop)
         attrs(src, i, [bare | acc], [error | errors])
+    end
+  end
+
+  # Builds the attribute for the `{...}` at `i` from its closing offset.
+  defp braced(src, i, acc, errors, build) do
+    case expr(rest_at(src, i + 1), i + 1, 0) do
+      {:ok, close} ->
+        attrs(src, close + 1, [build.(close) | acc], errors)
+
+      :error ->
+        {:eof, acc, [error("unclosed `{` in attribute", i, byte_size(src)) | errors]}
     end
   end
 

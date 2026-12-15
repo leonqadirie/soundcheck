@@ -34,6 +34,7 @@ defmodule Soundcheck.Check.Design.ClickOnNonInteractiveElement do
     ]
 
   alias Soundcheck.Analysis.Anchors
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
@@ -47,7 +48,7 @@ defmodule Soundcheck.Check.Design.ClickOnNonInteractiveElement do
         %Node.Element{kind: :html, tag: tag, attrs: attrs} = element <-
           Walker.elements(template.root),
         tag in Keyword.fetch!(params, :non_interactive_tags),
-        Enum.any?(attrs, &(&1.name == "phx-click")),
+        Helpers.attr?(element, "phx-click"),
         not Enum.any?(attrs, &(&1.name in @accessible)) do
       Diagnostic.new(
         __MODULE__,

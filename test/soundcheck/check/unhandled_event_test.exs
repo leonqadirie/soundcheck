@@ -64,6 +64,25 @@ defmodule Soundcheck.Check.Warning.UnhandledEventTest do
     assert {"never-handled", :no_render_path} in unverifiable(diagnostics)
   end
 
+  test "marks an expression event attribute unverifiable" do
+    source = """
+    defmodule Demo.DynamicLive do
+      use Phoenix.LiveView
+
+      def render(assigns) do
+        ~H\"\"\"
+        <button phx-click={if @a, do: "x", else: "y"}>Go</button>
+        \"\"\"
+      end
+    end
+    """
+
+    assert [%{resolution: {:unverifiable, :dynamic_event}} = diagnostic] =
+             analyze(UnhandledEvent, [{"lib/demo/dynamic_live.ex", source}])
+
+    assert diagnostic.message =~ "Cannot verify that `phx-click=(dynamic)` is handled"
+  end
+
   test "skips JS chains without a push and LiveView's own lv: events", %{diagnostics: diagnostics} do
     refute Enum.any?(diagnostics, &(&1.message =~ "lv:clear-flash"))
 

@@ -30,6 +30,7 @@ defmodule Soundcheck.Check.Warning.LiteralLiveComponentIdInLoop do
     ]
 
   alias Soundcheck.Analysis.Anchors
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
@@ -52,8 +53,8 @@ defmodule Soundcheck.Check.Warning.LiteralLiveComponentIdInLoop do
   defp looped_ids(nodes, in_loop?) when is_list(nodes),
     do: Enum.flat_map(nodes, &looped_ids(&1, in_loop?))
 
-  defp looped_ids(%Node.Element{attrs: attrs, children: children} = element, in_loop?) do
-    in_loop? = in_loop? or Enum.any?(attrs, &(&1.name == ":for"))
+  defp looped_ids(%Node.Element{children: children} = element, in_loop?) do
+    in_loop? = in_loop? or Helpers.attr?(element, ":for")
     own = if in_loop?, do: literal_id(element), else: []
     List.flatten([own, looped_ids(children, in_loop?)])
   end

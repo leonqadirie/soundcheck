@@ -53,6 +53,7 @@ defmodule Soundcheck.Check.Warning.BlockingCallInHandler do
     ]
 
   alias Soundcheck.Analysis.Calls
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.NameFilter
@@ -62,10 +63,9 @@ defmodule Soundcheck.Check.Warning.BlockingCallInHandler do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, params) do
-    for %{kind: kind} = entry <- graph.modules,
-        kind in [:live_view, :live_component],
-        {name, arity} = handler <- @handlers,
-        clause <- Map.get(entry.functions, handler, []),
+    for entry <- Helpers.live_entries(graph),
+        {name, arity} <- @handlers,
+        clause <- Helpers.clauses(entry, name, arity),
         {start, written} <- blocking(clause.body, entry.aliases, params) do
       span = Span.covering(entry.file, start, written)
 

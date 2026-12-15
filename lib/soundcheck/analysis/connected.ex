@@ -38,6 +38,11 @@ defmodule Soundcheck.Analysis.Connected do
   defp combine(:either, _right, _decisive), do: :either
   defp combine(_left, right, _decisive), do: right
 
+  @doc "The `{taken, other}` bodies of an `if` or `unless` when its condition holds."
+  @spec branches(:if | :unless, keyword()) :: {Macro.t(), Macro.t()}
+  def branches(:if, branches), do: {branches[:do], branches[:else]}
+  def branches(:unless, branches), do: {branches[:else], branches[:do]}
+
   @doc """
   The operands of `condition` that the selected run can evaluate, in source
   order. A connective skips its right operand when the left one decides it:

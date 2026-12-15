@@ -4,6 +4,7 @@ defmodule Soundcheck.Analysis.Streams do
 
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template
+  alias Soundcheck.Heex.Walker
   alias Soundcheck.Span
 
   defmodule Read do
@@ -45,7 +46,7 @@ defmodule Soundcheck.Analysis.Streams do
   @doc "Every element with `phx-update=\"stream\"`."
   @spec containers(Template.t()) :: [Node.Element.t()]
   def containers(%Template{root: root}) do
-    for {element, _parent} <- with_parents(root, nil),
+    for element <- Walker.elements(root),
         Enum.any?(
           element.attrs,
           &match?(%Node.Attr{name: "phx-update", value: {:string, "stream", _, _}}, &1)

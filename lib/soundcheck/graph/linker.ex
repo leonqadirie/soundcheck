@@ -56,7 +56,5 @@ defmodule Soundcheck.Graph.Linker do
   @spec resolve(Links.link(), term(), Graph.t()) :: term()
   def resolve(:render_index, index, graph), do: Components.resolve_index(index, graph)
   def resolve(:live_modules, kinds, graph), do: LiveModules.entries(kinds, graph)
-  def resolve(:routes, routes, _graph), do: routes
-  def resolve(:js_helpers, helpers, _graph), do: helpers
-  def resolve(:live_hosts, hosts, _graph), do: hosts
+  def resolve(_link, stored, _graph), do: stored
 end

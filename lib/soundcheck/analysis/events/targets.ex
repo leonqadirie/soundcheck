@@ -2,6 +2,7 @@ defmodule Soundcheck.Analysis.Events.Targets do
   @moduledoc false
 
   alias Soundcheck.Analysis.Events.Emitter
+  alias Soundcheck.Analysis.Traverse
   alias Soundcheck.Beam.Introspect
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph.RenderIndex
@@ -101,11 +102,7 @@ defmodule Soundcheck.Analysis.Events.Targets do
   defp site_target(_caller, _attr, _index, _depth, _seen), do: {:unverifiable, :dynamic_target}
 
   defp union_modules(results) do
-    Enum.reduce_while(results, {:ok, []}, fn
-      {:ok, modules}, {:ok, acc} -> {:cont, {:ok, modules ++ acc}}
-      unverifiable, _acc -> {:halt, unverifiable}
-    end)
-    |> case do
+    case Traverse.all_ok(results, [], &(&2 ++ &1)) do
       {:ok, modules} -> {:ok, modules |> Enum.uniq() |> Enum.sort()}
       unverifiable -> unverifiable
     end

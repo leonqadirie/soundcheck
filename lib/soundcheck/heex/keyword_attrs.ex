@@ -9,6 +9,7 @@ defmodule Soundcheck.Heex.KeywordAttrs do
   # them.
 
   alias Soundcheck.Heex.Node
+  alias Soundcheck.Heex.Walker
   alias Soundcheck.Span
 
   # `Phoenix.HTML.Form` helpers whose `id` defaults to the form field's.
@@ -19,37 +20,20 @@ defmodule Soundcheck.Heex.KeywordAttrs do
 
   @doc "The keyword-attribute elements of every expression in `nodes`."
   @spec elements([Node.t()] | Node.t()) :: [Node.Element.t()]
-  def elements(nodes), do: nodes |> node_elements([]) |> Enum.reverse()
-
-  defp node_elements(nodes, acc) when is_list(nodes),
-    do: Enum.reduce(nodes, acc, &node_elements/2)
-
-  defp node_elements(%Node.Element{attrs: attrs, children: children}, acc) do
-    acc = Enum.reduce(attrs, acc, &attr_elements/2)
-    node_elements(children, acc)
+  def elements(nodes) do
+    nodes
+    |> Walker.expressions(false)
+    |> Enum.reduce([], fn
+      {{:error, _reason}, _span}, acc -> acc
+      {ast, span}, acc -> collect(ast, span, acc)
+    end)
+    |> Enum.reverse()
   end
-
-  defp node_elements(%Node.EexBlock{head: head, clauses: clauses}, acc) do
-    acc = expression(head.ast, head.span, acc)
-    Enum.reduce(clauses, acc, &node_elements(&1.children, &2))
-  end
-
-  defp node_elements(%Node.BodyExpr{ast: ast, span: span}, acc), do: expression(ast, span, acc)
-  defp node_elements(%Node.Eex{ast: ast, span: span}, acc), do: expression(ast, span, acc)
-  defp node_elements(_node, acc), do: acc
-
-  defp attr_elements(%Node.Attr{value: {:expr, ast, _source, span}}, acc),
-    do: expression(ast, span, acc)
-
-  defp attr_elements(_attr, acc), do: acc
-
-  defp expression({:error, _reason}, _span, acc), do: acc
-  defp expression(ast, span, acc), do: collect(ast, span, acc)
 
   # Associate trailing options with the helper's tag. Otherwise use the
   # enclosing expression.
   defp collect({call, meta, args} = node, span, acc) when is_list(args) do
-    {init, last} = split_last(args)
+    {last, init} = List.pop_at(args, -1)
 
     case {name(node), keyword?(last)} do
       {name, true} when not is_nil(name) ->
@@ -70,13 +54,6 @@ defmodule Soundcheck.Heex.KeywordAttrs do
 
   defp collect({left, right}, span, acc), do: collect(right, span, collect(left, span, acc))
   defp collect(_leaf, _span, acc), do: acc
-
-  defp split_last(args) do
-    case Enum.reverse(args) do
-      [last | init] -> {Enum.reverse(init), last}
-      [] -> {[], nil}
-    end
-  end
 
   defp keyword?([_ | _] = list) do
     Enum.reduce_while(list, false, fn

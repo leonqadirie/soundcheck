@@ -65,7 +65,7 @@ defmodule Soundcheck.Check.Warning.UnhandledEvent do
 
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.Events
-  alias Soundcheck.Analysis.Suggest
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Links
@@ -128,7 +128,7 @@ defmodule Soundcheck.Check.Warning.UnhandledEvent do
       __MODULE__,
       emitter.span,
       "`#{emitter.via}=\"#{event}\"` has no matching `handle_event/3` clause in #{modules}.",
-      suggestion: suggestion(event, known),
+      suggestion: Helpers.did_you_mean(event, known),
       anchor: Anchors.for_template(graph, template, emitter.span),
       resolution: resolution
     )
@@ -148,12 +148,5 @@ defmodule Soundcheck.Check.Warning.UnhandledEvent do
       anchor: Anchors.for_template(graph, template, emitter.span),
       resolution: {:unverifiable, reason}
     )
-  end
-
-  defp suggestion(event, known) do
-    case Suggest.closest(event, known) do
-      nil -> nil
-      closest -> "Did you mean \"#{closest}\"?"
-    end
   end
 end

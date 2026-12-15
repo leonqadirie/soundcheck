@@ -49,4 +49,16 @@ defmodule Soundcheck.JS.LexerTest do
       assert is_list(Lexer.tokenize(source))
     end
   end
+
+  test "splits top-level arguments and preserves an empty argument before a nested call" do
+    tokens = Lexer.tokenize("(x,,f([a,b], {}),)")
+    assert {[[{:ident, "x", _, _}], [], nested], {:punct, ")", _, _}} = Lexer.arguments(tokens)
+    assert Enum.map(nested, &elem(&1, 1)) == ~w|f ( [ a , b ] , { } )|
+  end
+
+  test "a mismatched closer leaves the opening bracket unmatched" do
+    [open | _] = tokens = Lexer.tokenize("([)]")
+    assert :error = Lexer.enclosed(tokens)
+    assert {[], ^open} = Lexer.arguments(tokens)
+  end
 end

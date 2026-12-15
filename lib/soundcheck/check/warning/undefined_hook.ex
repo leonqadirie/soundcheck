@@ -45,7 +45,7 @@ defmodule Soundcheck.Check.Warning.UndefinedHook do
 
   alias Soundcheck.Analysis.Anchors
   alias Soundcheck.Analysis.Hooks
-  alias Soundcheck.Analysis.Suggest
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
 
@@ -69,17 +69,10 @@ defmodule Soundcheck.Check.Warning.UndefinedHook do
         __MODULE__,
         usage.span,
         "`phx-hook=\"#{name}\"` names a hook that `LiveSocket` does not register.",
-        suggestion: suggestion(name, known),
+        suggestion: Helpers.did_you_mean(name, known),
         anchor: Anchors.for_template(graph, usage.template, usage.span),
         resolution: resolution
       )
-    end
-  end
-
-  defp suggestion(name, known) do
-    case Suggest.closest(name, known) do
-      nil -> nil
-      closest -> "Did you mean \"#{closest}\"?"
     end
   end
 end

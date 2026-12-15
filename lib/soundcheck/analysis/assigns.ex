@@ -7,6 +7,7 @@ defmodule Soundcheck.Analysis.Assigns do
   # claims about missing assigns.
 
   alias Soundcheck.Analysis.Connected
+  alias Soundcheck.Analysis.Traverse
   alias Soundcheck.Beam.DebugInfo
   alias Soundcheck.Elixir.ModuleIndex.Clause
   alias Soundcheck.Graph
@@ -142,46 +143,32 @@ defmodule Soundcheck.Analysis.Assigns do
         functions =
           Map.new(definitions, fn {name_arity, _kind, _meta, clauses} -> {name_arity, clauses} end)
 
-        {:ok, reachable_keys([{:on_mount, 4}], {module, functions}, %{}, MapSet.new())}
+        {:ok, reachable_keys(module, functions)}
 
       {:error, _reason} ->
         :unknown
     end
   end
 
-  defp reachable_keys([], _functions, _seen, keys), do: keys
+  # Follow calls and captures of local helpers, including qualified captures
+  # such as `&Hook.set_uri/3`, but not qualified calls.
+  defp reachable_keys(module, functions) do
+    bodies = &for({_meta, _args, _guards, body} <- Map.get(functions, &1, []), do: body)
 
-  defp reachable_keys([function | rest], {module, functions} = defined, seen, keys) do
-    if Map.has_key?(seen, function) do
-      reachable_keys(rest, defined, seen, keys)
-    else
-      bodies = for {_meta, _args, _guards, body} <- Map.get(functions, function, []), do: body
-      keys = Enum.into(Enum.flat_map(bodies, &expanded_keys/1), keys)
-
-      next =
-        for body <- bodies,
-            node <- Macro.prewalker(body),
-            reference = local_reference(node, module),
-            Map.has_key?(functions, reference),
-            uniq: true,
-            do: reference
-
-      reachable_keys(next ++ rest, defined, Map.put(seen, function, true), keys)
+    next = fn function ->
+      for node <- Enum.flat_map(bodies.(function), &Macro.prewalker/1),
+          not match?({{:., _, _}, _, _}, node),
+          {^module, reference} <- [DebugInfo.reference(node, module)],
+          Map.has_key?(functions, reference),
+          do: reference
     end
+
+    for function <- Traverse.reachable([{:on_mount, 4}], next),
+        body <- bodies.(function),
+        key <- expanded_keys(body),
+        into: MapSet.new(),
+        do: key
   end
-
-  # Recognize both calls and captures of local helpers, including qualified
-  # captures such as `&Hook.set_uri/3`.
-  defp local_reference({:&, _, [{:/, _, [{name, _, context}, arity]}]}, _module)
-       when is_atom(name) and is_atom(context) and is_integer(arity), do: {name, arity}
-
-  defp local_reference({:&, _, [{:/, _, [{{:., _, [module, name]}, _, []}, arity]}]}, module)
-       when is_atom(name) and is_integer(arity), do: {name, arity}
-
-  defp local_reference({name, _meta, args}, _module) when is_atom(name) and is_list(args),
-    do: {name, length(args)}
-
-  defp local_reference(_node, _module), do: nil
 
   defp empty, do: %Result{}
 
@@ -203,10 +190,7 @@ defmodule Soundcheck.Analysis.Assigns do
 
   defp eval({kind, _, [condition, branches]}, ctx, state)
        when kind in [:if, :unless] and is_list(branches) do
-    branches = Keyword.new(branches)
-
-    {taken, other} =
-      if kind == :if, do: {branches[:do], branches[:else]}, else: {branches[:else], branches[:do]}
+    {taken, other} = Connected.branches(kind, Keyword.new(branches))
 
     # Respect short-circuit evaluation. Join the branches only when the
     # mount context cannot decide the condition.

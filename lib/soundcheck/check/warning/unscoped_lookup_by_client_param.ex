@@ -70,6 +70,7 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
     ]
 
   alias Soundcheck.Analysis.Calls
+  alias Soundcheck.Check.Helpers
   alias Soundcheck.Diagnostic
   alias Soundcheck.Elixir.Scope
   alias Soundcheck.Graph
@@ -105,11 +106,10 @@ defmodule Soundcheck.Check.Warning.UnscopedLookupByClientParam do
           into: MapSet.new(),
           do: name
 
-    for %{kind: kind, name: module} = entry <- graph.modules,
-        kind in [:live_view, :live_component],
+    for %{name: module} = entry <- Helpers.live_entries(graph),
         not NameFilter.matches_any?(module, Keyword.fetch!(params, :excluded_modules)),
-        callback <- @callbacks,
-        clause <- Map.get(entry.functions, callback, []),
+        {name, arity} = callback <- @callbacks,
+        clause <- Helpers.clauses(entry, name, arity),
         not scoped?(clause, entry.aliases, params),
         tainted = taint(params_pattern(callback, clause.args), clause.body),
         MapSet.size(tainted) > 0,
