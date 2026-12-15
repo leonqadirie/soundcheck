@@ -8,3 +8,4 @@ Hooks.Unused = {
 }
 
 new LiveSocket("/live", Socket, {hooks: Hooks})
+// soundcheck:disable-line SC1O02 -- a typo SC001 reports

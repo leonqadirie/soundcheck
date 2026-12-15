@@ -34,6 +34,22 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppressionTest do
     assert text_at(source, unknown_id.primary) =~ ~r/^soundcheck:disable-next-line SC1O1/
   end
 
+  test "files JavaScript findings under the JavaScript file, with no Elixir anchor", %{
+    tmp_dir: tmp_dir
+  } do
+    js_dir = Path.join(tmp_dir, "js")
+    File.mkdir_p!(js_dir)
+    File.write!(Path.join(js_dir, "app.js"), "// soundcheck:disable-next-line SC1O02\n")
+
+    assert [diagnostic] =
+             analyze(InvalidSuppression, [{Path.join(tmp_dir, "live.ex"), ""}], [],
+               js_paths: [js_dir]
+             )
+
+    assert diagnostic.primary.file == Path.join(js_dir, "app.js")
+    assert diagnostic.anchor == nil
+  end
+
   test "fires on a directive without selectors", %{tmp_dir: tmp_dir} do
     {_source, diagnostics} = analyze_file(tmp_dir, "  # soundcheck:disable-next-line -- why")
     assert [%{message: "This suppression names no rule" <> _}] = diagnostics

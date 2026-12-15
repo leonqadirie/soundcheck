@@ -56,6 +56,10 @@ defmodule Soundcheck.PluginIntegrationTest do
 
     assert issue.message =~
              ~r"^test/integration/fixtures/plugin_smoke/assets/js/app.js:6:\d+: Hook `Unused`"
+
+    assert [suppression] = issues_of(exec, Soundcheck.Check.Readability.InvalidSuppression)
+    assert suppression.filename == "test/integration/fixtures/plugin_smoke/assets/js/app.js"
+    assert suppression.message =~ "`SC1O02` matches no soundcheck rule"
   end
 
   test "Credo's verbose, JSON, SARIF, and flycheck output render soundcheck issues" do

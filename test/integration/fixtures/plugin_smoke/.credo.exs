@@ -14,7 +14,8 @@ js_paths = ["test/integration/fixtures/plugin_smoke/assets/js"]
           {Soundcheck.Check.Warning.UndeclaredComponentAttr,
            [excluded_paths: [], priority: :higher]},
           # Credo hides low-priority issues without --strict.
-          {Soundcheck.Check.Design.UnusedHook, [excluded_paths: [], priority: :high]}
+          {Soundcheck.Check.Design.UnusedHook, [excluded_paths: [], priority: :high]},
+          {Soundcheck.Check.Readability.InvalidSuppression, [excluded_paths: [], priority: :high]}
         ]
       }
     },
