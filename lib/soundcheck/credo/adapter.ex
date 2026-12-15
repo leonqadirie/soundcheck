@@ -24,13 +24,33 @@ defmodule Soundcheck.Credo.Adapter do
   defmacro __using__(opts) do
     rule = opts |> Keyword.fetch!(:rule) |> Macro.expand(__CALLER__)
 
+    check_opts =
+      quote do
+        [
+          id: unquote(rule).id(),
+          category: unquote(rule).category(),
+          base_priority: unquote(rule).base_priority(),
+          param_defaults: unquote(rule).param_defaults(),
+          explanations: unquote(rule).explanations()
+        ]
+      end
+
     quote do
-      use Credo.Check,
-        id: unquote(rule).id(),
-        category: unquote(rule).category(),
-        base_priority: unquote(rule).base_priority(),
-        param_defaults: unquote(rule).param_defaults(),
-        explanations: unquote(rule).explanations()
+      use Credo.Check, unquote(check_opts)
+
+      # Credo labels a check enabled by default only when its own
+      # `.credo.exs` lists it, so rebuild the page from the rule's default.
+      # This must follow `use Credo.Check`, which sets its own.
+      Module.put_attribute(
+        __MODULE__,
+        :moduledoc,
+        {__ENV__.line,
+         Credo.Check.__build_moduledoc__(
+           unquote(check_opts),
+           unquote(rule.default?()),
+           :soundcheck
+         )}
+      )
 
       @doc false
       def rule, do: unquote(rule)

@@ -55,4 +55,44 @@ defmodule Soundcheck.Credo.AdapterTest do
     assert CountingCheck.explanations() == CountingRule.explanations()
     assert Keyword.keys(CountingCheck.param_defaults()) == [:excluded_paths, :strict, :patterns]
   end
+
+  defmodule DefaultRule do
+    use Soundcheck.Rule,
+      id: "SC9998",
+      name: "Default",
+      base_priority: :normal,
+      category: :warning,
+      confidence: :high,
+      tier: :syntactic,
+      default: true,
+      summary: "Runs by default",
+      explanations: [check: "Runs by default."]
+
+    @impl Soundcheck.Rule
+    def analyze(_graph, _links, _params), do: []
+  end
+
+  # Credo decides "enabled by default" from its own config, which never
+  # lists this module.
+  test "the check's docs say whether the plugin enables its rule by default" do
+    docs? = Code.get_compiler_option(:docs)
+    Code.put_compiler_option(:docs, true)
+    on_exit(fn -> Code.put_compiler_option(:docs, docs?) end)
+
+    for {rule, expected} <- [{DefaultRule, "enabled"}, {CountingRule, "disabled"}] do
+      check = Module.concat(__MODULE__, "#{rule.name()}Docs")
+
+      [{^check, binary}] =
+        Code.compile_quoted(
+          quote do
+            defmodule unquote(check), do: use(Soundcheck.Credo.Adapter, rule: unquote(rule))
+          end
+        )
+
+      {:ok, {^check, [{~c"Docs", chunk}]}} = :beam_lib.chunks(binary, [~c"Docs"])
+      {:docs_v1, _, _, _, %{"en" => doc}, _, _} = :erlang.binary_to_term(chunk)
+
+      assert doc =~ "This check is #{expected} by default."
+    end
+  end
 end
