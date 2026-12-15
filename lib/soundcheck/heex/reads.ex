@@ -5,6 +5,7 @@ defmodule Soundcheck.Heex.Reads do
 
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Template
+  alias Soundcheck.Heex.Walker
   alias Soundcheck.Span
 
   defmodule Read do
@@ -28,12 +29,8 @@ defmodule Soundcheck.Heex.Reads do
 
   @doc "Every parsed expression AST in `nodes` and their descendants, in source order."
   @spec node_expressions([Node.t()]) :: [Macro.t()]
-  def node_expressions(nodes) do
-    nodes
-    |> expressions([])
-    |> Enum.reverse()
-    |> Enum.reject(&match?({:error, _reason}, &1))
-  end
+  def node_expressions(nodes),
+    do: for({ast, _span} <- Walker.expressions(nodes), not match?({:error, _}, ast), do: ast)
 
   @doc """
   The `@assign` reads that run on every render: reads inside an element
@@ -60,7 +57,8 @@ defmodule Soundcheck.Heex.Reads do
         [condition | acc]
 
       _unconditional ->
-        children |> unconditional_expressions(Enum.reduce(attrs, acc, &attr_expression/2))
+        exprs = for {ast, _span} <- Walker.attr_expressions(attrs), do: ast
+        unconditional_expressions(children, Enum.reverse(exprs, acc))
     end
   end
 
@@ -68,28 +66,6 @@ defmodule Soundcheck.Heex.Reads do
   defp unconditional_expressions(%Node.Eex{ast: ast}, acc), do: [ast | acc]
   defp unconditional_expressions(%Node.EexBlock{head: head}, acc), do: [head.ast | acc]
   defp unconditional_expressions(_text_or_comment, acc), do: acc
-
-  defp expressions(nodes, acc) when is_list(nodes), do: Enum.reduce(nodes, acc, &expressions/2)
-
-  defp expressions(%Node.Element{attrs: attrs, children: children}, acc) do
-    acc = Enum.reduce(attrs, acc, &attr_expression/2)
-    expressions(children, acc)
-  end
-
-  defp expressions(%Node.BodyExpr{ast: ast}, acc), do: [ast | acc]
-  defp expressions(%Node.Eex{ast: ast}, acc), do: [ast | acc]
-
-  defp expressions(%Node.EexBlock{head: head, clauses: clauses}, acc) do
-    Enum.reduce(clauses, [head.ast | acc], fn clause, acc ->
-      acc = if clause.ast, do: [clause.ast | acc], else: acc
-      expressions(clause.children, acc)
-    end)
-  end
-
-  defp expressions(_text_or_comment, acc), do: acc
-
-  defp attr_expression(%Node.Attr{value: {:expr, ast, _source, _span}}, acc), do: [ast | acc]
-  defp attr_expression(%Node.Attr{}, acc), do: acc
 
   defp reads_in({:error, _reason}, _file), do: []
 

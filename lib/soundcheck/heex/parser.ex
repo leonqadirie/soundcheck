@@ -4,7 +4,6 @@ defmodule Soundcheck.Heex.Parser do
   # Mark unfinished elements and blocks `:missing` and discard stray closing
   # tags or EEx markers so checks can still use the tree.
 
-  alias Soundcheck.Heex.Expr
   alias Soundcheck.Heex.Lexer
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.OffsetMap
@@ -52,8 +51,11 @@ defmodule Soundcheck.Heex.Parser do
   # until the frame closes.
 
   defp build(tokens, ctx) do
-    {stack, errors} = Enum.reduce(tokens, {[{:root, []}], []}, &step(&1, &2, ctx))
-    {[{:root, children}], errors} = close_all(stack, errors, byte_size(ctx.src), ctx)
+    {stack, errors} = Enum.reduce(tokens, {[{:root, nil, []}], []}, &step(&1, &2, ctx))
+
+    {[{:root, nil, children}], errors} =
+      unwind(stack, errors, byte_size(ctx.src), ctx, &match?([{:root, _, _}], &1))
+
     {Enum.reverse(children), Enum.reverse(errors)}
   end
 
@@ -90,31 +92,27 @@ defmodule Soundcheck.Heex.Parser do
   defp step({:eex, kind, _marker, meta}, {stack, errors}, ctx) when kind in [:middle, :end] do
     %{start: start, stop: stop, code_start: code_start, code_stop: code_stop} = meta
 
-    case unwind_to_block(stack, errors, start, ctx) do
-      {:ok, [{:block, block, children} | rest], errors} ->
-        block = finish_clause(block, children, start, ctx)
+    if Enum.any?(stack, &match?({:block, _, _}, &1)) do
+      {[{:block, block, children} | rest], errors} =
+        unwind(stack, errors, start, ctx, &match?([{:block, _, _} | _], &1))
 
-        if kind == :middle do
-          clause = %{
-            source: slice(ctx, code_start, code_stop),
-            start: start,
-            code_start: code_start
-          }
+      block = finish_clause(block, children, start, ctx)
 
-          {[{:block, %{block | clause: clause}, []} | rest], errors}
-        else
-          closer = slice(ctx, code_start, code_stop)
-          append({rest, errors}, block_node(block, stop, :normal, closer, ctx))
-        end
-
-      :error ->
-        error = %Node.Error{
-          message:
-            "unexpected `<% #{String.trim(slice(ctx, code_start, code_stop))} %>` outside a block",
-          span: span(ctx, meta)
+      if kind == :middle do
+        clause = %{
+          source: slice(ctx, code_start, code_stop),
+          start: start,
+          code_start: code_start
         }
 
-        {stack, [error | errors]}
+        {[{:block, %{block | clause: clause}, []} | rest], errors}
+      else
+        closer = slice(ctx, code_start, code_stop)
+        append({rest, errors}, block_node(block, stop, :normal, closer, ctx))
+      end
+    else
+      code = String.trim(slice(ctx, code_start, code_stop))
+      add_error({stack, errors}, "unexpected `<% #{code} %>` outside a block", span(ctx, meta))
     end
   end
 
@@ -144,34 +142,27 @@ defmodule Soundcheck.Heex.Parser do
 
   defp step({:close, name, %{start: start, stop: stop} = meta}, {stack, errors}, ctx) do
     if open_element?(stack, name) do
-      {stack, errors} = unwind_to_element(stack, errors, name, start, ctx)
-      [{:element, {element, _start}, children} | rest] = stack
+      {[{:element, {element, _start}, children} | rest], errors} =
+        unwind(stack, errors, start, ctx, &match?([{:element, {%{tag: ^name}, _}, _} | _], &1))
 
-      element = %{
-        element
-        | children: Enum.reverse(children),
-          span: Span.new(ctx.file, element.span.start, file_position(ctx, stop))
-      }
-
-      append({rest, errors}, element)
+      append({rest, errors}, close_element(element, children, :normal, stop, ctx))
     else
-      error = %Node.Error{
-        message: "unmatched closing tag `</#{name}>`",
-        span: span(ctx, meta)
-      }
-
-      {stack, [error | errors]}
+      add_error({stack, errors}, "unmatched closing tag `</#{name}>`", span(ctx, meta))
     end
   end
 
-  defp step({:error, message, meta}, {stack, errors}, ctx),
-    do: {stack, [%Node.Error{message: message, span: span(ctx, meta)} | errors]}
+  defp step({:error, message, meta}, state, ctx), do: add_error(state, message, span(ctx, meta))
 
   defp append({[{type, data, children} | rest], errors}, node),
     do: {[{type, data, [node | children]} | rest], errors}
 
-  defp append({[{:root, children} | rest], errors}, node),
-    do: {[{:root, [node | children]} | rest], errors}
+  defp add_error({stack, errors}, message, span),
+    do: {stack, [%Node.Error{message: message, span: span} | errors]}
+
+  defp close_element(element, children, close, stop, ctx) do
+    span = Span.new(ctx.file, element.span.start, file_position(ctx, stop))
+    %{element | children: Enum.reverse(children), close: close, span: span}
+  end
 
   # An element can close only within its EEx clause: the search stops at
   # the nearest block frame.
@@ -179,49 +170,28 @@ defmodule Soundcheck.Heex.Parser do
   defp open_element?([{:element, _open, _children} | rest], name), do: open_element?(rest, name)
   defp open_element?(_stack, _name), do: false
 
-  defp unwind_to_element([{:element, {%{tag: name}, _}, _} | _] = stack, errors, name, _at, _ctx),
-    do: {stack, errors}
-
-  defp unwind_to_element([frame | rest], errors, name, at, ctx) do
-    {stack, errors} = close_missing(frame, rest, errors, at, ctx)
-    unwind_to_element(stack, errors, name, at, ctx)
-  end
-
-  defp unwind_to_block([{:block, _, _} | _] = stack, errors, _at, _ctx), do: {:ok, stack, errors}
-  defp unwind_to_block([{:root, _} | _], _errors, _at, _ctx), do: :error
-
-  defp unwind_to_block([frame | rest], errors, at, ctx) do
-    if Enum.any?(rest, &match?({:block, _, _}, &1)) do
-      {stack, errors} = close_missing(frame, rest, errors, at, ctx)
-      unwind_to_block(stack, errors, at, ctx)
+  # Closes frames as `:missing` until `done?` accepts the stack.
+  defp unwind([frame | rest] = stack, errors, at, ctx, done?) do
+    if done?.(stack) do
+      {stack, errors}
     else
-      :error
+      {stack, errors} = close_missing(frame, rest, errors, at, ctx)
+      unwind(stack, errors, at, ctx, done?)
     end
   end
 
-  defp close_all([{:root, _}] = stack, errors, _at, _ctx), do: {stack, errors}
-
-  defp close_all([frame | rest], errors, at, ctx) do
-    {stack, errors} = close_missing(frame, rest, errors, at, ctx)
-    close_all(stack, errors, at, ctx)
-  end
-
   defp close_missing({:element, {element, start}, children}, rest, errors, at, ctx) do
-    element = %{
-      element
-      | children: Enum.reverse(children),
-        close: :missing,
-        span: Span.new(ctx.file, element.span.start, file_position(ctx, at))
-    }
-
-    error = %Node.Error{message: "unclosed tag `<#{element.tag}>`", span: span(ctx, start, at)}
-    append({rest, [error | errors]}, element)
+    {rest, errors}
+    |> add_error("unclosed tag `<#{element.tag}>`", span(ctx, start, at))
+    |> append(close_element(element, children, :missing, at, ctx))
   end
 
   defp close_missing({:block, block, children}, rest, errors, at, ctx) do
     block = finish_clause(block, children, at, ctx)
-    error = %Node.Error{message: "unclosed EEx block", span: span(ctx, block.start, at)}
-    append({rest, [error | errors]}, block_node(block, at, :missing, "end", ctx))
+
+    {rest, errors}
+    |> add_error("unclosed EEx block", span(ctx, block.start, at))
+    |> append(block_node(block, at, :missing, "end", ctx))
   end
 
   defp finish_clause(block, children, stop, ctx) do
@@ -240,7 +210,9 @@ defmodule Soundcheck.Heex.Parser do
 
     %Node.EexBlock{
       head: %Node.EexBlock.Head{
-        ast: block_head_ast(ctx, source, code_start, closer),
+        # Complete the opening expression with the original closing code.
+        # `Enum.map(@xs, fn x ->` needs `end)`, while `for` needs only `end`.
+        ast: parse_expr(ctx, source <> "\n" <> closer, code_start),
         source: source,
         span: head_span
       },
@@ -276,13 +248,23 @@ defmodule Soundcheck.Heex.Parser do
 
   defp expr(ctx, start, stop) do
     source = slice(ctx, start, stop)
-    {Expr.parse(source, body_position(ctx, start), ctx.map, ctx.file), source}
+    {parse_expr(ctx, source, start), source}
   end
 
-  # Complete the opening expression with the original closing code.
-  # `Enum.map(@xs, fn x ->` needs `end)`, while `for` needs only `end`.
-  defp block_head_ast(ctx, source, code_start, closer),
-    do: Expr.parse(source <> "\n" <> closer, body_position(ctx, code_start), ctx.map, ctx.file)
+  # `code` starts at byte `start` of the template.
+  defp parse_expr(ctx, code, start) do
+    opts = [columns: true, token_metadata: true, file: ctx.file, emit_warnings: false]
+
+    case Code.string_to_quoted(code, opts) do
+      {:ok, ast} ->
+        ast
+        |> Soundcheck.Columns.normalize_ast(code)
+        |> OffsetMap.remap_ast(ctx.map, body_position(ctx, start))
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
 
   # Remove the arrow to parse a clause pattern on its own. Readers skip
   # heads such as `else` or multiple arguments that cannot stand alone.
@@ -290,7 +272,7 @@ defmodule Soundcheck.Heex.Parser do
 
   defp clause_head_ast(ctx, %{source: source, code_start: code_start}) do
     code = String.replace(source, ~r/->\s*$/, "")
-    Expr.parse(code, body_position(ctx, code_start), ctx.map, ctx.file)
+    parse_expr(ctx, code, code_start)
   end
 
   defp kind("." <> _), do: :local_component
