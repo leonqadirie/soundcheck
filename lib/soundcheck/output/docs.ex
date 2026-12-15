@@ -1,19 +1,24 @@
 defmodule Soundcheck.Output.Docs do
   @moduledoc false
   # Link to the installed version on HexDocs. A later release may rename or
-  # remove the check.
+  # remove the rule. A rule's page is its Credo check's module page, which
+  # carries the rule's explanation and params.
+
+  alias Soundcheck.Rules
 
   @root "https://hexdocs.pm/soundcheck"
 
   @spec root() :: String.t()
   def root, do: @root
 
-  @doc "The hexdocs page of `check`, for the running soundcheck version."
+  @doc "The HexDocs page of `rule`, for the running soundcheck version."
   @spec url(module()) :: String.t()
-  def url(check) do
+  def url(rule) do
+    page = inspect(Rules.credo_check(rule))
+
     case version() do
-      nil -> "#{@root}/#{inspect(check)}.html"
-      version -> "#{@root}/#{version}/#{inspect(check)}.html"
+      nil -> "#{@root}/#{page}.html"
+      version -> "#{@root}/#{version}/#{page}.html"
     end
   end
 

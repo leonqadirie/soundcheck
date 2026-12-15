@@ -9,7 +9,7 @@ defmodule Soundcheck.BaselineTest do
     span = Span.new("lib/demo.ex", {line, 3}, {line, 4})
 
     %Diagnostic{
-      rule: Soundcheck.Check.Warning.UnhandledEvent,
+      rule: Soundcheck.Rules.Events.UnhandledEvent,
       id: "SC101",
       message: message,
       primary: span,

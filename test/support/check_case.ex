@@ -9,6 +9,7 @@ defmodule Soundcheck.CheckCase do
   alias Soundcheck.Graph
   alias Soundcheck.Graph.Input
   alias Soundcheck.Graph.Linker
+  alias Soundcheck.Rule
 
   defmacro __using__(opts) do
     async? = Keyword.get(opts, :async, true)
@@ -39,23 +40,24 @@ defmodule Soundcheck.CheckCase do
   defp normalize(sources), do: sources
 
   @doc """
-  Runs `check`'s analysis over a graph built from `sources`, with only the
-  links the check declares, so a check that reads an undeclared link
-  raises. `graph_opts` go to `Soundcheck.Graph.build/2` (default: no
-  JavaScript).
+  Runs `rule`'s analysis over a graph built from `sources`, with only the
+  links the rule declares, so a rule that reads an undeclared link
+  raises. `params` override the rule's defaults as under
+  `Soundcheck.Rule.Config.resolve/3`. `graph_opts` go to
+  `Soundcheck.Graph.build/2` (default: no JavaScript).
   """
-  def analyze(check, sources, params \\ [], graph_opts \\ []) do
+  def analyze(rule, sources, params \\ [], graph_opts \\ []) do
     graph = sources |> inputs() |> Graph.build(Keyword.merge([js_paths: []], graph_opts))
-    links = Linker.link(graph, check.needs())
-    params = Keyword.merge(check.param_defaults(), params)
-    graph |> check.analyze(links, params) |> Soundcheck.Diagnostic.normalize()
+    links = Linker.link(graph, rule.needs())
+    params = Rule.Config.resolve(rule, params)
+    graph |> rule.analyze(links, params) |> Soundcheck.Diagnostic.normalize()
   end
 
-  @doc "Runs `check` through Credo's `run/2` on the file `file` of `sources`."
-  def run_check(check, sources, file \\ "lib/demo.ex", params \\ []) do
+  @doc "Runs `rule`'s Credo check through Credo's `run/2` on the file `file` of `sources`."
+  def run_check(rule, sources, file \\ "lib/demo.ex", params \\ []) do
     inputs = inputs(sources)
     Graph.Current.prepare(inputs, js_paths: [])
     %{source: source} = Enum.find(inputs, &(&1.file == file))
-    check.run(Credo.SourceFile.parse(source, file), params)
+    Soundcheck.Rules.credo_check(rule).run(Credo.SourceFile.parse(source, file), params)
   end
 end

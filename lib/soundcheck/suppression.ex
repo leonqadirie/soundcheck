@@ -4,7 +4,7 @@ defmodule Soundcheck.Suppression do
   # lets a comment in a template silence a finding that Credo shows in the
   # owning Elixir file. Match either the primary or anchor location.
   #
-  # Selectors accept IDs, short check names and prefixes. For example,
+  # Selectors accept IDs, rule names (`Soundcheck.Rule.name/0`) and prefixes. For example,
   # `SC1xx` matches both `SC101` and `SC1002`.
 
   alias Soundcheck.Columns
@@ -90,7 +90,7 @@ defmodule Soundcheck.Suppression do
         String.starts_with?(id, String.trim_trailing(selector, "x"))
 
       true ->
-        rule |> Module.split() |> List.last() == selector
+        rule.name() == selector
     end
   end
 

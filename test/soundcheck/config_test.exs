@@ -1,12 +1,13 @@
 defmodule Soundcheck.ConfigTest do
   use ExUnit.Case, async: true
 
-  alias Soundcheck.Check.Design.UnusedHook
-  alias Soundcheck.Check.Warning.UndefinedHook
-  alias Soundcheck.Check.Warning.UnhandledEvent
   alias Soundcheck.Config
+  alias Soundcheck.Rules.Events.UnhandledEvent
+  alias Soundcheck.Rules.Hooks.UndefinedHook
+  alias Soundcheck.Rules.Hooks.UnusedHook
 
-  test "reads soundcheck checks and plugin params from a checks map" do
+  # `.credo.exs` names the rules' Credo checks; `Config` keys them by rule.
+  test "reads soundcheck rules and plugin params from a checks map" do
     data = %{
       configs: [
         %{name: "ci", checks: []},
@@ -15,8 +16,12 @@ defmodule Soundcheck.ConfigTest do
           plugins: [{OtherPlugin, []}, {Soundcheck, [js_paths: ["web/js"]]}],
           checks: %{
             enabled: [{Credo.Check.Readability.ModuleDoc, []}],
-            extra: [{UnhandledEvent, [ignore_events: ["ping"]]}, {UnusedHook, []}],
-            disabled: [{UndefinedHook, []}]
+            extra: [
+              {Soundcheck.Check.Warning.UnhandledEvent, [ignore_events: ["ping"]]},
+              {Soundcheck.Check.Design.UnusedHook, []},
+              {Soundcheck.Check.Warning.NoSuchCheck, []}
+            ],
+            disabled: [{Soundcheck.Check.Warning.UndefinedHook, []}]
           }
         }
       ]
@@ -26,22 +31,28 @@ defmodule Soundcheck.ConfigTest do
 
     assert config.plugin == [js_paths: ["web/js"]]
     assert Config.params(config, UnhandledEvent) == [ignore_events: ["ping"]]
-    assert config.checks[UndefinedHook] == false
-    refute Map.has_key?(config.checks, Credo.Check.Readability.ModuleDoc)
+
+    assert config.rules == %{
+             UnhandledEvent => [ignore_events: ["ping"]],
+             UnusedHook => [],
+             UndefinedHook => false
+           }
   end
 
   test "reads a plain checks list" do
     {:ok, config} =
       Config.from_data(
-        %{configs: [%{name: "default", checks: [{UndefinedHook, false}]}]},
+        %{
+          configs: [%{name: "default", checks: [{Soundcheck.Check.Warning.UndefinedHook, false}]}]
+        },
         "default"
       )
 
-    assert config.checks == %{UndefinedHook => false}
+    assert config.rules == %{UndefinedHook => false}
   end
 
-  test "selected/2 adds enabled checks and removes disabled ones" do
-    config = %Config{checks: %{UnusedHook => [], UndefinedHook => false}, plugin: []}
+  test "selected/2 adds enabled rules and removes disabled ones" do
+    config = %Config{rules: %{UnusedHook => [], UndefinedHook => false}, plugin: []}
 
     assert Config.selected(config, [UnhandledEvent, UndefinedHook]) == [
              UnhandledEvent,

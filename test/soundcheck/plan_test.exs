@@ -2,16 +2,16 @@ defmodule Soundcheck.PlanTest do
   use ExUnit.Case, async: true
 
   alias Soundcheck.Baseline
-  alias Soundcheck.Check.Design.UnusedHook
-  alias Soundcheck.Check.Warning.UndefinedHook
-  alias Soundcheck.Check.Warning.UnhandledEvent
-  alias Soundcheck.Checks
   alias Soundcheck.Config
   alias Soundcheck.Plan
   alias Soundcheck.Rule
+  alias Soundcheck.Rules
+  alias Soundcheck.Rules.Events.UnhandledEvent
+  alias Soundcheck.Rules.Hooks.UndefinedHook
+  alias Soundcheck.Rules.Hooks.UnusedHook
 
   @config %Config{
-    checks: %{
+    rules: %{
       UnhandledEvent => [ignore_events: ["ping"], strict: true],
       UnusedHook => [excluded_paths: ["lib/legacy"]],
       UndefinedHook => false
@@ -25,12 +25,12 @@ defmodule Soundcheck.PlanTest do
   end
 
   test "selects the defaults with config changes, every check with :all, or exactly :only" do
-    assert resolve!([]).checks == Config.selected(@config, Checks.defaults())
-    assert UnusedHook in resolve!([]).checks
-    refute UndefinedHook in resolve!([]).checks
+    assert resolve!([]).rules == Config.selected(@config, Rules.defaults())
+    assert UnusedHook in resolve!([]).rules
+    refute UndefinedHook in resolve!([]).rules
 
-    assert resolve!(all: true).checks == Checks.all()
-    assert resolve!(all: true, only: ["SC1002"]).checks == [UnusedHook]
+    assert resolve!(all: true).rules == Rules.all()
+    assert resolve!(all: true, only: ["SC1002"]).rules == [UnusedHook]
 
     assert Plan.resolve(@config, only: ["SC1002", "SC999"]) ==
              {:error, {:unknown_checks, ["SC999"]}}
@@ -43,7 +43,7 @@ defmodule Soundcheck.PlanTest do
     assert plan.params[UnhandledEvent][:strict]
     # The config disables SC1001, which supplies no overrides when selected.
     assert plan.params[UndefinedHook] == Rule.Config.resolve(UndefinedHook, excluded_paths: [])
-    assert plan.needs == Rule.needs(plan.checks)
+    assert plan.needs == Rule.needs(plan.rules)
   end
 
   test "excluded_paths defaults to none; an explicit setting stays" do
@@ -84,7 +84,7 @@ defmodule Soundcheck.PlanTest do
   end
 
   test "new/1 keeps Runner.run/1's options and rejects unknown ones" do
-    plan = Plan.new(checks: [UnhandledEvent], check_params: %{UnhandledEvent => [strict: true]})
+    plan = Plan.new(rules: [UnhandledEvent], rule_params: %{UnhandledEvent => [strict: true]})
 
     assert plan.params[UnhandledEvent][:strict]
     assert plan.params[UnhandledEvent][:excluded_paths] == []

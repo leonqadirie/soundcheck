@@ -3,12 +3,12 @@ defmodule Soundcheck.UnverifiableReasonsTest do
   # reasons. The final test catches additions to the type that lack a test.
   use Soundcheck.CheckCase
 
-  alias Soundcheck.Check.Warning.PossiblyUnsetAssign
-  alias Soundcheck.Check.Warning.UndefinedHook
-  alias Soundcheck.Check.Warning.UnhandledAsyncResult
-  alias Soundcheck.Check.Warning.UnhandledEvent
-  alias Soundcheck.Check.Warning.UnhandledHookEvent
   alias Soundcheck.Graph
+  alias Soundcheck.Rules.Assigns.PossiblyUnsetAssign
+  alias Soundcheck.Rules.Events.UnhandledAsyncResult
+  alias Soundcheck.Rules.Events.UnhandledEvent
+  alias Soundcheck.Rules.Events.UnhandledHookEvent
+  alias Soundcheck.Rules.Hooks.UndefinedHook
   alias Soundcheck.Span
 
   @fixture "test/support/fixtures/unverifiable.ex"

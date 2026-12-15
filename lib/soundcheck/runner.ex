@@ -42,18 +42,18 @@ defmodule Soundcheck.Runner do
     links = Linker.link(graph, plan.needs)
 
     diagnostics =
-      for check <- plan.checks,
-          diagnostic <- Rule.run(check, graph, links, Map.fetch!(plan.params, check)) do
+      for rule <- plan.rules,
+          diagnostic <- Rule.run(rule, graph, links, Map.fetch!(plan.params, rule)) do
         diagnostic
       end
 
-    # One report over every check's findings loads each file's directives
+    # One report over every rule's findings loads each file's directives
     # once.
     reported =
       Reporting.report(diagnostics,
         baseline: baseline(plan.baseline),
         excluded_paths:
-          Map.new(plan.params, fn {check, params} -> {check, params[:excluded_paths]} end)
+          Map.new(plan.params, fn {rule, params} -> {rule, params[:excluded_paths]} end)
       )
 
     %Result{

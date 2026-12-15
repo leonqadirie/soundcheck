@@ -2,8 +2,8 @@ defmodule Mix.Tasks.Lint.ReadmeChecks do
   @shortdoc "Checks the README's check table against the checks"
 
   @moduledoc """
-  Renders the README's check table from `Soundcheck.Checks.all/0` and each
-  check's metadata, and fails when the README differs. `--write` replaces
+  Renders the README's check table from `Soundcheck.Rules.all/0` and each
+  rule's metadata, and fails when the README differs. `--write` replaces
   the table in the README instead.
   """
 
@@ -40,29 +40,29 @@ defmodule Mix.Tasks.Lint.ReadmeChecks do
 
   defp table do
     rows =
-      Soundcheck.Checks.all()
+      Soundcheck.Rules.all()
       |> Enum.sort_by(&id_number/1)
       |> Enum.map(&row/1)
 
     @header ++ rows
   end
 
-  defp id_number(check) do
-    "SC" <> number = check.id()
+  defp id_number(rule) do
+    "SC" <> number = rule.id()
     String.to_integer(number)
   end
 
-  defp row(check) do
+  defp row(rule) do
     cells =
       Enum.map(
         [
-          check.id(),
-          "`#{inspect(check)}`",
-          check.category(),
-          if(check.default?(), do: "on", else: "off"),
-          check.tier(),
-          check.confidence(),
-          check.summary()
+          rule.id(),
+          "`#{inspect(Soundcheck.Rules.credo_check(rule))}`",
+          rule.category(),
+          if(rule.default?(), do: "on", else: "off"),
+          rule.tier(),
+          rule.confidence(),
+          rule.summary()
         ],
         &to_string/1
       )

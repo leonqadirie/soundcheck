@@ -1,12 +1,12 @@
 defmodule Soundcheck.OutputTest do
   use ExUnit.Case, async: true
 
-  alias Soundcheck.Check.Warning.UnhandledEvent
   alias Soundcheck.Diagnostic
   alias Soundcheck.Output.Encoder
   alias Soundcheck.Output.JSON, as: JSONOutput
   alias Soundcheck.Output.SARIF
   alias Soundcheck.Output.Text
+  alias Soundcheck.Rules.Events.UnhandledEvent
   alias Soundcheck.Span
 
   @file_path "test/support/fixtures/events.ex"

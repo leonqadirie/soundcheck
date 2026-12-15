@@ -2,10 +2,10 @@ defmodule Soundcheck.ReportingTest do
   use ExUnit.Case, async: true
 
   alias Soundcheck.Baseline
-  alias Soundcheck.Check.Design.UnusedHook
-  alias Soundcheck.Check.Warning.HookWithoutId
   alias Soundcheck.Diagnostic
   alias Soundcheck.Reporting
+  alias Soundcheck.Rules.Hooks.HookWithoutId
+  alias Soundcheck.Rules.Hooks.UnusedHook
   alias Soundcheck.Span
   alias Soundcheck.Suppression
 

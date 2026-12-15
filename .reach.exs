@@ -1,16 +1,17 @@
 [
   layers: [
     plugin: "Soundcheck",
-    registry: "Soundcheck.Checks",
+    # The rule catalog. It names rules as atoms and calls them only at
+    # runtime, so rules may read it.
+    registry: "Soundcheck.Rules",
     config: "Soundcheck.Config",
     application: "Soundcheck.Application",
     cache: ["Soundcheck.Cache", "Soundcheck.Once"],
-    orchestration: [
-      "Soundcheck.Credo.*",
-      "Soundcheck.Check",
-      "Soundcheck.Rule",
-      "Soundcheck.Rule.Config"
-    ],
+    # The rule behaviour and the params both entry points resolve.
+    orchestration: ["Soundcheck.Rule", "Soundcheck.Rule.Config"],
+    # The Credo integration: the adapter, the generated checks and the
+    # execution tasks.
+    credo: "Soundcheck.Credo.*",
     graph: [
       "Soundcheck.Graph",
       "Soundcheck.Graph.Input",
@@ -25,7 +26,7 @@
     linker: ["Soundcheck.Graph.Linker", "Soundcheck.Graph.Current"],
     runner: ["Soundcheck.Runner", "Soundcheck.Runner.*", "Soundcheck.Plan"],
     output: "Soundcheck.Output.*",
-    checks: "Soundcheck.Check.*",
+    rules: "Soundcheck.Rules.*",
     filters: [
       "Soundcheck.PathFilter",
       "Soundcheck.NameFilter",
@@ -94,10 +95,9 @@
       {"Soundcheck.*",
        [":ets.*", ":persistent_term.*", "Process.put", "Process.get", "Process.delete"],
        except: ["Soundcheck.Cache", "Soundcheck.Once"]},
-      # Checks return diagnostics. Keep Credo calls in the integration
-      # layer.
-      {"Soundcheck.*", ["Credo.*"],
-       except: ["Soundcheck", "Soundcheck.Check", "Soundcheck.Credo.*"]}
+      # Rules return diagnostics and run without Credo. Keep Credo calls in
+      # the plugin and its adapters.
+      {"Soundcheck.*", ["Credo.*"], except: ["Soundcheck", "Soundcheck.Credo.*"]}
     ]
   ],
   boundaries: [
@@ -148,21 +148,23 @@
   deps: [
     # Reach allows calls within a layer and only the cross-layer calls
     # below. It ignores `use` and module names in lists, such as supervisor
-    # children, check registrations and Credo tasks.
+    # children, catalog entries and Credo tasks.
     mode: :allowlist,
     allowed: [
-      plugin: [:cache, :registry],
+      plugin: [:cache, :credo],
       registry: [],
-      config: [],
+      config: [:registry],
       runner: [:graph, :linker, :model, :registry, :filters, :orchestration, :config],
-      output: [:model],
+      output: [:model, :registry],
+      credo: [:cache, :graph, :linker, :filters, :model, :orchestration, :registry],
       graph: [:cache, :elixir_front, :heex, :js, :model],
       linker: [:graph, :analysis, :cache],
-      checks: [:graph, :heex, :model, :filters, :analysis, :beam, :elixir_front],
+      rules: [:graph, :heex, :model, :filters, :analysis, :beam, :elixir_front],
       analysis: [:cache, :beam, :graph, :elixir_front, :heex, :js, :model],
       application: [],
       cache: [],
-      orchestration: [:cache, :graph, :linker, :filters, :model],
+      # Rule.Config hands rules the catalog data they cannot read themselves.
+      orchestration: [:graph, :model, :registry],
       filters: [:model],
       model: [],
       heex: [:model],
@@ -179,17 +181,18 @@
       plugin: [:pure, :unknown],
       application: [:pure, :io],
       cache: [:pure, :unknown, :exception, :read, :write, :io, :send, :receive],
-      # `use Soundcheck.Check` rejects missing options at compile time.
+      # `use Soundcheck.Rule` rejects bad options at compile time.
       orchestration: [:pure, :unknown, :exception],
+      credo: [:pure, :unknown],
       # Graph.Links accessors raise when a check reads an undeclared link.
       graph: [:pure, :unknown, :read, :exception],
       linker: [:pure, :unknown, :read],
-      # The registry calls each check's `default?/0` dynamically.
+      # The catalog calls each rule's metadata callbacks dynamically.
       registry: [:pure, :unknown],
       config: [:pure, :unknown, :read],
       runner: [:pure, :unknown, :read],
       output: [:pure, :unknown, :read],
-      checks: [:pure, :unknown, :exception],
+      rules: [:pure, :unknown, :exception],
       analysis: [:pure, :unknown, :exception],
       filters: [:pure, :unknown, :exception, :read],
       # Diagnostic.new/4 rejects unknown reasons for unverifiable findings.

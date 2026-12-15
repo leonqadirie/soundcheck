@@ -1,7 +1,7 @@
 defmodule Soundcheck.SuppressionTest do
   use Soundcheck.CheckCase, async: false
 
-  alias Soundcheck.Check.Warning.UndeclaredComponentAttr
+  alias Soundcheck.Rules.Assigns.UndeclaredComponentAttr
   alias Soundcheck.Suppression
 
   describe "directives/1" do
@@ -72,7 +72,7 @@ defmodule Soundcheck.SuppressionTest do
     setup do
       %{
         diagnostic: %Soundcheck.Diagnostic{
-          rule: Soundcheck.Check.Warning.UndefinedHook,
+          rule: Soundcheck.Rules.Hooks.UndefinedHook,
           id: "SC1001",
           message: "",
           primary: Soundcheck.Span.new("x", {1, 1}, {1, 2}),
