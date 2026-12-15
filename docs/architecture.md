@@ -87,7 +87,7 @@ If another caller passes `"save"`, that call site succeeds. Caching a single ans
 
 ## 3. Package and module layout
 
-**Decision:** one Hex package, `soundcheck`. Rule logic and the Credo check adapter live in the same module, so a rule has exactly one home. The package carries no NIFs.
+**Decision:** one Hex package, `soundcheck`. Each rule lives in one native module that owns its metadata, params, explanation and analysis, independent of Credo. The package generates a thin Credo check per rule from the rule catalog, so a rule still has exactly one source of truth. The package carries no NIFs.
 
 ```
 lib/
@@ -100,7 +100,7 @@ lib/
     cache.ex                             # run cache: ETS table, persistent terms for shared values
     once.ex                              # compute-once-per-key with waiters
     config.ex                            # reads settings from .credo.exs
-    checks.ex                            # every check, for Credo, mix soundcheck, and the README table
+    rules.ex                             # rule catalog: selection, config recognition, selectors, README table
     name_filter.ex                       # exact and regex matches for names
     path_filter.ex                       # path segments and regexes
     suppression.ex                       # soundcheck:disable comments (Elixir, HEEx, JS)
@@ -115,8 +115,7 @@ lib/
     line_index.ex                        # byte offset -> {line, column}
     columns.ex                           # normalize parser columns to codepoints
     diagnostic.ex                        # %Diagnostic{} multi-span
-    rule.ex                              # Soundcheck.Rule behaviour
-    check.ex                             # `use Soundcheck.Check` (Credo adapter)
+    rule.ex                              # Soundcheck.Rule behaviour and `use Soundcheck.Rule`
 
     elixir/
       sigils.ex                          # finds ~H, computes body offset maps
@@ -190,51 +189,72 @@ lib/
       encoder.ex                         # JSON layout shared with SARIF
       docs.ex                            # versioned HexDocs links
     credo/
+      adapter.ex                         # `use Soundcheck.Credo.Adapter`: Credo check for one rule
+      checks.ex                          # generates Soundcheck.Check.<Category>.<Name> per rule
       build_graph_task.ex                # Credo.Execution.Task, prepended to :run_analysis
       clear_cache_task.ex                # appended to :halt_execution
 
-    check/
-      warning/unhandled_event.ex         # Soundcheck.Check.Warning.UnhandledEvent
-      warning/unhandled_async_result.ex
-      ...                                # one module per rule (section 7)
+    rules/
+      helpers.ex                         # queries several rules share
+      events/unhandled_event.ex          # Soundcheck.Rules.Events.UnhandledEvent (SC101)
+      events/unhandled_async_result.ex
+      assigns/  templates/  streams/  components/  security/  mount/
+      callbacks/  navigation/  forms/  accessibility/  hooks/  meta/
+      ...                                # one module per rule, grouped by domain (section 7)
 ```
 
 ### Key behaviours
 
-Both entry points use `Soundcheck.Checks` as the registry. Each module under [check/](../lib/soundcheck/check) uses `Soundcheck.Check` to implement the Credo adapter and the metadata callbacks of `Soundcheck.Rule`. The module supplies `analyze/3`. To add a check, declare its metadata and graph dependencies there, register it in `Checks` and regenerate the README table with `mix lint.readme_checks --write`. Keeping examples in check explanations also makes them available through `mix credo explain`.
+[`Soundcheck.Rules`](../lib/soundcheck/rules.ex) is the one rule catalog. Rule selection, `.credo.exs` recognition, suppression selectors, report metadata, the generated Credo checks and the README table all read it. Rules live under [rules/](../lib/soundcheck/rules), one directory per domain. The domains follow the ID families of section 7, except that SC3xx splits into templates, streams and components. A rule's Credo category is metadata, not its location.
+
+Each rule module calls `use Soundcheck.Rule` with its metadata and supplies `analyze/3`. To add a rule, write the module, add it to the catalog and regenerate the README table with `mix lint.readme_checks --write`. Its explanation reaches `mix credo explain` and HexDocs through the generated Credo check.
+
+`use Soundcheck.Rule` requires `:id`, `:name`, `:category`, `:base_priority`, `:confidence`, `:tier`, `:default`, `:summary` and `explanations: [check: ...]`. It validates link names against `Graph.Links.all/0` and the category against Credo's categories at compile time, adds the shared `excluded_paths` and `strict` params, and appends the confidence and tier to the explanation. `:tier_note` can explain a mixed rule: SC311 can see a missing attribute in source but needs compiled code to confirm the module kind. `:name` is the short name suppressions accept and SARIF reports, such as `UnhandledEvent`.
 
 The analysis interface in [rule.ex](../lib/soundcheck/rule.ex) is small:
 
 ```elixir
+@callback id() :: String.t()
+@callback name() :: String.t()
+@callback category() :: category()
+@callback base_priority() :: atom() | integer()
 @callback confidence() :: confidence()
 @callback tier() :: tier()
 @callback default?() :: boolean()
 @callback summary() :: String.t()
 @callback needs() :: [Soundcheck.Graph.Links.link()]
+@callback param_defaults() :: keyword()
+@callback explanations() :: [check: String.t(), params: keyword(String.t())]
 @callback analyze(Soundcheck.Graph.t(), Soundcheck.Graph.Links.t(), params :: keyword()) ::
             [Soundcheck.Diagnostic.t()]
 ```
 
-Credo supplies the check ID. `use Soundcheck.Check` requires `:confidence`, `:tier`, `:default` and `:summary` in addition to Credo's options. It validates link names against `Graph.Links.all/0` at compile time. `:tier_note` can explain a mixed check: SC311 can see a missing attribute in source but needs compiled code to confirm the module kind.
+#### Credo adapters
 
-`use Soundcheck.Check` injects `use Credo.Check` with the rule's Credo options and overrides `run_on_all_source_files/3`, which Credo calls once per check and run:
+Credo integration lives under `Soundcheck.Credo`. [`Credo.Checks`](../lib/soundcheck/credo/checks.ex) defines one module per catalog rule, named `Soundcheck.Check.<Category>.<Name>` by `Rules.credo_check/1`. Users configure these names in `.credo.exs`, and each module's HexDocs page documents its rule. Every generated module calls `use Soundcheck.Credo.Adapter, rule: rule`, which injects `use Credo.Check` with the rule's id, category, priority, params and explanations, and overrides `run_on_all_source_files/3`, which Credo calls once per check and run:
 
 ```elixir
 def run_on_all_source_files(exec, source_files, params) do
-  Soundcheck.Check.run_on_all(__MODULE__, exec, source_files, params)
+  Soundcheck.Credo.Adapter.run_on_all(__MODULE__, exec, source_files, params)
 end
 ```
 
 `run_on_all/4` does four things:
 
 1. It computes the rule's diagnostics for the whole project.
-2. It resolves the check's params with `Rule.Config.resolve/3`, and `Reporting.report/2` drops diagnostics that are suppressed, present in the baseline or in `excluded_paths`. `Rule.run/4` has already dropped unverifiable ones outside strict mode.
+2. It resolves the rule's params with `Rule.Config.resolve/3`, and `Reporting.report/2` drops diagnostics that are suppressed, present in the baseline or in `excluded_paths`. `Rule.run/4` has already dropped unverifiable ones outside strict mode.
 3. It keeps the diagnostics anchored in `source_files`, which Credo has narrowed to the files the check covers, plus the anchorless JavaScript ones.
 4. It converts each diagnostic to a `Credo.Issue` with `format_issue/3` and appends the issues to the exec.
 
 The generated `run/2` supports callers that hold a single `Credo.SourceFile`, including tests. It returns that file's anchored issues. Only the whole-project adapter has a place to append issues for JavaScript files with no Elixir anchor.
 
-The [Reach policy](../.reach.exs) makes these dependency choices explicit. For example, graph accessors expose links without depending on the analyses that construct them. `Graph.Linker` can depend on both. The registry names checks, so a check that needs the full list of known IDs (SC001) reads the application specification instead of calling back into the registry.
+The standalone task never touches the adapters: `Plan` selects native rules from the catalog and `Runner` calls `Rule.run/4` on them.
+
+#### Dependency direction
+
+The [Reach policy](../.reach.exs) makes these dependency choices explicit. For example, graph accessors expose links without depending on the analyses that construct them. `Graph.Linker` can depend on both. Rules and the catalog cannot call Credo; only the plugin and `Soundcheck.Credo.*` can.
+
+The catalog names every rule, so a rule that called the catalog would form a dependency cycle. SC001 needs every known selector, so `Rule.Config.resolve/3`, which both entry points use and which sits above the rules, adds them to its params as `:rule_selectors`. The catalog calls rules only at runtime, so the generated Credo checks are its only compile-time dependents.
 
 ## 4. Front end
 
@@ -823,7 +843,7 @@ Hook checks answer three independent questions:
 
 ### 7.1 Reading the catalog
 
-The [generated table](../README.md#checks) lists each rule's module, category, default, tier, confidence and summary. The [registry](../lib/soundcheck/checks.ex) determines membership. The following groups describe which parts of the architecture the rules exercise.
+The [generated table](../README.md#checks) lists each rule's Credo check, category, default, tier, confidence and summary. The [catalog](../lib/soundcheck/rules.ex) determines membership. The following groups describe which parts of the architecture the rules exercise; they match the domain directories under [rules/](../lib/soundcheck/rules).
 
 | IDs | Contract | Main inputs |
 |---|---|---|
@@ -1102,7 +1122,7 @@ The same distinction applies to custom Elixir layouts. For `src` alongside `lib`
 }
 ```
 
-`Config` recognizes a list of checks or the `enabled`, `extra` and `disabled` groups. It selects Soundcheck modules, adds explicitly enabled checks to the default set and removes disabled ones. A `{Check, false}` entry disables the check. It supplies no parameter overrides if a CLI option later selects that check.
+`Config` recognizes a list of checks or the `enabled`, `extra` and `disabled` groups. It maps each entry that names a rule's Credo check to the rule through `Rules.from_credo_check/1` and ignores other checks. `Plan` adds explicitly enabled rules to the default set and removes disabled ones. A `{Check, false}` entry disables the check. It supplies no parameter overrides if a CLI option later selects that check.
 
 | Standalone invocation | Selection |
 |---|---|
@@ -1153,7 +1173,7 @@ The [diagnostic](../lib/soundcheck/diagnostic.ex) carries evidence independently
 
 ```elixir
 %Soundcheck.Diagnostic{
-  rule: Soundcheck.Check.Warning.UnhandledEvent,
+  rule: Soundcheck.Rules.Events.UnhandledEvent,
   id: "SC101",
   message: message,
   primary: event_span,
@@ -1170,7 +1190,7 @@ The [diagnostic](../lib/soundcheck/diagnostic.ex) carries evidence independently
 
 `Diagnostic.normalize/1` orders by anchor, removes duplicates ignoring the anchor and sorts by primary location. Two embeddings of a file can produce the same defect with different anchors. The lowest anchor wins. If the message or related locations differ, those findings are still distinct.
 
-`Rule.run/3` normalizes diagnostics and hides unverifiable findings unless the check enables `strict` or the standalone task receives `--strict`. Credo's own `--strict` controls Credo's reporting. It does not set Soundcheck's check parameter.
+`Rule.run/4` normalizes diagnostics and hides unverifiable findings unless the check enables `strict` or the standalone task receives `--strict`. Credo's own `--strict` controls Credo's reporting. It does not set Soundcheck's check parameter.
 
 ### 9.2 Credo issue format
 
