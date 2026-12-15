@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.6.0](https://github.com/leonqadirie/soundcheck/compare/v0.5.0...v0.6.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* give each rule domain its own four-digit ID family ([#85](https://github.com/leonqadirie/soundcheck/issues/85))
+
+### Features
+
+* configure mix soundcheck's analysis scope in .credo.exs ([#59](https://github.com/leonqadirie/soundcheck/issues/59)) ([@leonqadirie](https://github.com/leonqadirie)) ([24dac25](https://github.com/leonqadirie/soundcheck/commit/24dac254e444d3d8a9814cecad3ae3da0464655d))
+* share rule config and reporting between Credo and mix soundcheck ([#70](https://github.com/leonqadirie/soundcheck/issues/70)) ([@leonqadirie](https://github.com/leonqadirie)) ([a9583ae](https://github.com/leonqadirie/soundcheck/commit/a9583ae2717a2e28deeb66f1a2cd03d7a08136c2))
+* share rule config and reporting policy between Credo and mix soundcheck ([@leonqadirie](https://github.com/leonqadirie)) ([a9583ae](https://github.com/leonqadirie/soundcheck/commit/a9583ae2717a2e28deeb66f1a2cd03d7a08136c2))
+
+
+### Bug Fixes
+
+* check forwarded click payloads and share event traversal ([#63](https://github.com/leonqadirie/soundcheck/issues/63)) ([@leonqadirie](https://github.com/leonqadirie)) ([22ccf42](https://github.com/leonqadirie/soundcheck/commit/22ccf42767da7d9ef2af285fb4065fabc267275c))
+* **cli:** ignore repeated ids in --only ([#79](https://github.com/leonqadirie/soundcheck/issues/79)) ([@leonqadirie](https://github.com/leonqadirie)) ([f9806b5](https://github.com/leonqadirie/soundcheck/commit/f9806b56b075ea52bbaa23c5551ffc4df547b385))
+* **docs:** label default-on checks as enabled in HexDocs ([#77](https://github.com/leonqadirie/soundcheck/issues/77)) ([@leonqadirie](https://github.com/leonqadirie)) ([c1b2104](https://github.com/leonqadirie/soundcheck/commit/c1b2104b4ff9f6d7a3a260d95791722ae901fef7))
+* fail mix soundcheck runs that check less than asked ([#57](https://github.com/leonqadirie/soundcheck/issues/57)) ([@leonqadirie](https://github.com/leonqadirie)) ([6e3beab](https://github.com/leonqadirie/soundcheck/commit/6e3beab26f086dad5292475519dae596e7436cbc))
+* **forms:** share one form_tags param across the form checks ([#83](https://github.com/leonqadirie/soundcheck/issues/83)) ([@leonqadirie](https://github.com/leonqadirie)) ([9f3911d](https://github.com/leonqadirie/soundcheck/commit/9f3911df6ca0cad454aec5f8414a34ba7b60f39b))
+* honor explicit js_paths under vendor directories ([#55](https://github.com/leonqadirie/soundcheck/issues/55)) ([@leonqadirie](https://github.com/leonqadirie)) ([32db8e9](https://github.com/leonqadirie/soundcheck/commit/32db8e9d7a09b0e8fc4d887761333f8151b0e308))
+* prefix the text summary with soundcheck: ([#87](https://github.com/leonqadirie/soundcheck/issues/87)) ([@leonqadirie](https://github.com/leonqadirie)) ([5b43556](https://github.com/leonqadirie/soundcheck/commit/5b435563f6d3c989a13d895ad0938cd98ea79691))
+* refuse --path with --write-baseline ([#56](https://github.com/leonqadirie/soundcheck/issues/56)) ([@leonqadirie](https://github.com/leonqadirie)) ([7e2a13b](https://github.com/leonqadirie/soundcheck/commit/7e2a13bd051a94a00599a556ad0b61e9b867a95d))
+* reject malformed compiled component attrs ([#60](https://github.com/leonqadirie/soundcheck/issues/60)) ([@leonqadirie](https://github.com/leonqadirie)) ([322e33e](https://github.com/leonqadirie/soundcheck/commit/322e33e1bd15be1331fddf552753f9ab8142e07d))
+* **SC001:** report JavaScript findings under Credo ([#84](https://github.com/leonqadirie/soundcheck/issues/84)) ([@leonqadirie](https://github.com/leonqadirie)) ([7d942d0](https://github.com/leonqadirie/soundcheck/commit/7d942d0a2e358cb02b85b0042da13d1dea2bb2d7))
+* **SC305:** flag constant id expressions on stream children ([#78](https://github.com/leonqadirie/soundcheck/issues/78)) ([@leonqadirie](https://github.com/leonqadirie)) ([d06067a](https://github.com/leonqadirie/soundcheck/commit/d06067a2df6eaa4155ea5412dabcba3b43893365))
+* **SC310:** stop counting stream_configure as defining a stream ([#76](https://github.com/leonqadirie/soundcheck/issues/76)) ([@leonqadirie](https://github.com/leonqadirie)) ([eddf804](https://github.com/leonqadirie/soundcheck/commit/eddf8049b8b28964ff803e9a18dadbd75ff66ba0))
+* **SC313:** skip loops whose live_component module is computed ([#75](https://github.com/leonqadirie/soundcheck/issues/75)) ([@leonqadirie](https://github.com/leonqadirie)) ([9b55088](https://github.com/leonqadirie/soundcheck/commit/9b55088bf5e68796ee938ed2efc69a102fe925ae))
+* **SC502, SC309:** count context calls and agree on Ecto.Query ([#81](https://github.com/leonqadirie/soundcheck/issues/81)) ([@leonqadirie](https://github.com/leonqadirie)) ([a6e4cdf](https://github.com/leonqadirie/soundcheck/commit/a6e4cdf42637740c4a95a60b68c2c9f480fa747d))
+* **SC901:** require role, tabindex, and a key handler ([#82](https://github.com/leonqadirie/soundcheck/issues/82)) ([@leonqadirie](https://github.com/leonqadirie)) ([9b4fb0c](https://github.com/leonqadirie/soundcheck/commit/9b4fb0c3faedb8a775879a5f05796fdb8a391609))
+* **suppression:** match wildcards only against ids of their width ([#80](https://github.com/leonqadirie/soundcheck/issues/80)) ([@leonqadirie](https://github.com/leonqadirie)) ([395a368](https://github.com/leonqadirie/soundcheck/commit/395a368661d3121041f292fe6f763a7af650ebfa))
+
+
+### Code Refactoring
+
+* give each rule domain its own four-digit ID family ([#85](https://github.com/leonqadirie/soundcheck/issues/85)) ([@leonqadirie](https://github.com/leonqadirie)) ([ee902cd](https://github.com/leonqadirie/soundcheck/commit/ee902cd3264fd6b23afd809a1f9c2a99761a4e28))
+
 ## [0.5.0](https://github.com/leonqadirie/soundcheck/compare/v0.4.0...v0.5.0) (2026-12-13)
 
 
