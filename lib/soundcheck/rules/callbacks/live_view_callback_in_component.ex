@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Callbacks.LiveViewCallbackInComponent do
   use Soundcheck.Rule,
-    id: "SC604",
+    id: "SC0604",
     name: "LiveViewCallbackInComponent",
     base_priority: :high,
     category: :warning,

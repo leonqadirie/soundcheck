@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Events.UnhandledHookEvent do
   use Soundcheck.Rule,
-    id: "SC103",
+    id: "SC0103",
     name: "UnhandledHookEvent",
     base_priority: :high,
     category: :warning,

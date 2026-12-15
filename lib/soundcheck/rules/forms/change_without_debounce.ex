@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Forms.ChangeWithoutDebounce do
   use Soundcheck.Rule,
-    id: "SC802",
+    id: "SC0802",
     name: "ChangeWithoutDebounce",
     base_priority: :low,
     category: :refactor,

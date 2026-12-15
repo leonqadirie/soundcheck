@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Streams.StreamConsumedOutsideFor do
   use Soundcheck.Rule,
-    id: "SC306",
+    id: "SC1103",
     name: "StreamConsumedOutsideFor",
     base_priority: :high,
     category: :warning,

@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Mount.UndefinedMountHook do
   use Soundcheck.Rule,
-    id: "SC503",
+    id: "SC0503",
     name: "UndefinedMountHook",
     base_priority: :high,
     category: :warning,

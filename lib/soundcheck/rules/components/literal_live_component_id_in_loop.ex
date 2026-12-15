@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Components.LiteralLiveComponentIdInLoop do
   use Soundcheck.Rule,
-    id: "SC313",
+    id: "SC1203",
     name: "LiteralLiveComponentIdInLoop",
     base_priority: :high,
     category: :warning,

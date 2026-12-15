@@ -18,7 +18,7 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWorkTest do
     """
   end
 
-  describe "SC502 ExpensiveMountWork" do
+  describe "SC0502 ExpensiveMountWork" do
     test "fires on a Repo call in mount, through aliases" do
       source = mount("    {:ok, assign(socket, :posts, Repo.all(Post))}")
       assert [diagnostic] = analyze(ExpensiveMountWork, source)

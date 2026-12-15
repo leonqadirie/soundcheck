@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Templates.BareAssignsInTemplate do
   use Soundcheck.Rule,
-    id: "SC301",
+    id: "SC0301",
     name: "BareAssignsInTemplate",
     base_priority: :normal,
     category: :refactor,

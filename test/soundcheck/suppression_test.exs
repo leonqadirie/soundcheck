@@ -7,9 +7,9 @@ defmodule Soundcheck.SuppressionTest do
   describe "directives/1" do
     test "reads Elixir, HEEx, and JavaScript comments with reasons" do
       source = """
-      # soundcheck:disable-next-line SC101 -- pushed by a widget
-      <%!-- soundcheck:disable-line SC1xx, UndefinedHook -- registered elsewhere --%>
-      // soundcheck:disable-file SC103
+      # soundcheck:disable-next-line SC0101 -- pushed by a widget
+      <%!-- soundcheck:disable-line SC01xx, UndefinedHook -- registered elsewhere --%>
+      // soundcheck:disable-file SC0103
       plain line
       """
 
@@ -20,17 +20,17 @@ defmodule Soundcheck.SuppressionTest do
                  scope: :next_line,
                  line: 1,
                  column: 3,
-                 selectors: ["SC101"],
+                 selectors: ["SC0101"],
                  reason: "pushed by a widget"
                },
                %{
                  scope: :line,
                  line: 2,
                  column: 7,
-                 selectors: ["SC1xx", "UndefinedHook"],
+                 selectors: ["SC01xx", "UndefinedHook"],
                  reason: "registered elsewhere"
                },
-               %{scope: :file, line: 3, column: 4, selectors: ["SC103"], reason: nil}
+               %{scope: :file, line: 3, column: 4, selectors: ["SC0103"], reason: nil}
              ]
     end
 
@@ -43,28 +43,28 @@ defmodule Soundcheck.SuppressionTest do
       source = ~S'''
       defmodule MyApp.Docs do
         @moduledoc """
-        # soundcheck:disable-file SC1xx
+        # soundcheck:disable-file SC01xx
         """
 
-        @hint "# soundcheck:disable-line SC101"
+        @hint "# soundcheck:disable-line SC0101"
 
-        # soundcheck:disable-next-line SC203
+        # soundcheck:disable-next-line SC0203
         def card(assigns) do
           ~H"""
-          <%!-- soundcheck:disable-next-line SC204 --%>
+          <%!-- soundcheck:disable-next-line SC0204 --%>
           <p>{@title}</p>
           """
         end
       end
       '''
 
-      assert [%{line: 8, selectors: ["SC203"]}, %{line: 11, selectors: ["SC204"]}] =
+      assert [%{line: 8, selectors: ["SC0203"]}, %{line: 11, selectors: ["SC0204"]}] =
                Suppression.directives(source, "lib/my_app/docs.ex")
     end
 
     test "in files other than Elixir, reads every line" do
       assert [%{line: 1}] =
-               Suppression.directives(~S|"// soundcheck:disable-file SC103"|, "assets/js/app.js")
+               Suppression.directives(~S|"// soundcheck:disable-file SC0103"|, "assets/js/app.js")
     end
   end
 
@@ -86,15 +86,15 @@ defmodule Soundcheck.SuppressionTest do
       assert Suppression.matches?("SC10xx", diagnostic)
       assert Suppression.matches?("SC1xxx", diagnostic)
       assert Suppression.matches?("UndefinedHook", diagnostic)
-      refute Suppression.matches?("SC2xx", diagnostic)
+      refute Suppression.matches?("SC02xx", diagnostic)
       refute Suppression.matches?("SC100", diagnostic)
     end
 
     test "a wildcard matches only ids with one digit per x", %{diagnostic: hook} do
-      event = %{hook | rule: Soundcheck.Rules.Events.UnhandledEvent, id: "SC101"}
+      event = %{hook | rule: Soundcheck.Rules.Events.UnhandledEvent, id: "SC0101"}
 
-      assert Suppression.matches?("SC1xx", event)
-      refute Suppression.matches?("SC1xx", hook)
+      assert Suppression.matches?("SC01xx", event)
+      refute Suppression.matches?("SC01xx", hook)
       refute Suppression.matches?("SC10xx", event)
     end
   end
@@ -110,7 +110,7 @@ defmodule Soundcheck.SuppressionTest do
       def card(assigns) do
         ~H"""
         <h2>{@subtitle}</h2>
-        <%!-- soundcheck:disable-next-line SC203 -- passed by a legacy caller --%>
+        <%!-- soundcheck:disable-next-line SC0203 -- passed by a legacy caller --%>
         <p>{@footer}</p>
         """
       end

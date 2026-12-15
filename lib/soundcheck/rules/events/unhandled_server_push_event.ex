@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Events.UnhandledServerPushEvent do
   use Soundcheck.Rule,
-    id: "SC106",
+    id: "SC0106",
     name: "UnhandledServerPushEvent",
     base_priority: :normal,
     category: :warning,

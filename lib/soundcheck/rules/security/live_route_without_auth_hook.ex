@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Security.LiveRouteWithoutAuthHook do
   use Soundcheck.Rule,
-    id: "SC402",
+    id: "SC0402",
     name: "LiveRouteWithoutAuthHook",
     base_priority: :high,
     category: :warning,

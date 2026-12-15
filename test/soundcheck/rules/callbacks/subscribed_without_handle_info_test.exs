@@ -9,7 +9,7 @@ defmodule Soundcheck.Rules.Callbacks.SubscribedWithoutHandleInfoTest do
 
   defp fixture, do: [{@fixture, File.read!(@fixture)}]
 
-  describe "SubscribedWithoutHandleInfo (SC601)" do
+  describe "SubscribedWithoutHandleInfo (SC0601)" do
     test "fires on a subscribing LiveView without handle_info/2" do
       assert [diagnostic] = analyze(SubscribedWithoutHandleInfo, fixture())
       assert text_at(File.read!(@fixture), diagnostic.primary) == "Phoenix.PubSub.subscribe"

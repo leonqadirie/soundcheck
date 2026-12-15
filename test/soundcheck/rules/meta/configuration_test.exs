@@ -7,7 +7,7 @@ defmodule Soundcheck.Rules.Meta.ConfigurationTest do
 
   defp fixture, do: [{@fixture, File.read!(@fixture)}]
 
-  describe "Configuration (SC000)" do
+  describe "Configuration (SC0000)" do
     test "reports LiveViews that cannot be loaded or carry no debug info" do
       source = """
       defmodule NotCompiledLive do

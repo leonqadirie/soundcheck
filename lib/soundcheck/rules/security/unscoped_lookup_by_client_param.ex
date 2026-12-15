@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Security.UnscopedLookupByClientParam do
   use Soundcheck.Rule,
-    id: "SC401",
+    id: "SC0401",
     name: "UnscopedLookupByClientParam",
     base_priority: :high,
     category: :warning,

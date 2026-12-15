@@ -10,7 +10,7 @@ defmodule Soundcheck.Rules.Events.UnusedEventHandlerTest do
 
   defp fixture(path), do: [{path, File.read!(path)}]
 
-  describe "UnusedEventHandler (SC102)" do
+  describe "UnusedEventHandler (SC0102)" do
     test "fires on a handler nothing emits, in a closed world" do
       assert [diagnostic] = analyze(UnusedEventHandler, fixture(@dead))
       assert diagnostic.message =~ ~S|`handle_event("archive", ...)`|

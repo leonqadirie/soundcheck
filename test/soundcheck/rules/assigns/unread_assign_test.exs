@@ -27,7 +27,7 @@ defmodule Soundcheck.Rules.Assigns.UnreadAssignTest do
     end
   """
 
-  describe "UnreadAssign (SC205)" do
+  describe "UnreadAssign (SC0205)" do
     test "fires on a key nothing reads, at its first write" do
       source = live(@mount, ~S|<p :for={post <- @posts}>{post}</p>|)
       assert [diagnostic] = analyze(UnreadAssign, source)

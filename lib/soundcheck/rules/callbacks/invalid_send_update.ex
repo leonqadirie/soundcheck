@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Callbacks.InvalidSendUpdate do
   use Soundcheck.Rule,
-    id: "SC605",
+    id: "SC0605",
     name: "InvalidSendUpdate",
     base_priority: :high,
     category: :warning,

@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Navigation.PatchToForeignLiveView do
   use Soundcheck.Rule,
-    id: "SC701",
+    id: "SC0701",
     name: "PatchToForeignLiveView",
     base_priority: :high,
     category: :warning,

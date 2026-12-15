@@ -10,7 +10,7 @@ defmodule Soundcheck.Rules.Events.UnhandledHookEventTest do
 
   defp fixture(path), do: [{path, File.read!(path)}]
 
-  describe "UnhandledHookEvent (SC103)" do
+  describe "UnhandledHookEvent (SC0103)" do
     test "fires on a hook push the rendering LiveView does not handle" do
       assert [diagnostic] = analyze(UnhandledHookEvent, fixture(@events), [], @js)
 

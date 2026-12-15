@@ -7,8 +7,9 @@ defmodule Soundcheck.Rule.Config do
   alias Soundcheck.Rules
 
   @doc """
-  Merges `configured` over the rule's defaults. Only SC001 receives the
-  catalog's ids and names as `:rule_selectors` for validating suppressions.
+  Merges `configured` over the rule's defaults. Only SC0001 receives the
+  catalog's ids and names as `:rule_selectors`, and its
+  `:former_ids`, for validating suppressions.
   A `strict_override` of `true` enables strict mode whatever the rule
   sets; `false` keeps the rule's setting.
 
@@ -24,7 +25,10 @@ defmodule Soundcheck.Rule.Config do
   end
 
   defp add_selectors(params, Rules.Meta.InvalidSuppression),
-    do: Keyword.put(params, :rule_selectors, Rules.selectors())
+    do:
+      params
+      |> Keyword.put(:rule_selectors, Rules.selectors())
+      |> Keyword.put(:former_ids, Rules.former_ids())
 
   defp add_selectors(params, _rule), do: params
 end

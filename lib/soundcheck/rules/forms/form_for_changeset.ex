@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Forms.FormForChangeset do
   use Soundcheck.Rule,
-    id: "SC801",
+    id: "SC0801",
     name: "FormForChangeset",
     base_priority: :normal,
     category: :refactor,

@@ -37,7 +37,7 @@ defmodule Soundcheck.PlanTest do
   end
 
   test "params come from the config whichever option selected the check" do
-    plan = resolve!(only: ["SC101", "SC1001"])
+    plan = resolve!(only: ["SC0101", "SC1001"])
 
     assert plan.params[UnhandledEvent][:ignore_events] == ["ping"]
     assert plan.params[UnhandledEvent][:strict]

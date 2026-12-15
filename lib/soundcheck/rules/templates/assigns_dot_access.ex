@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Templates.AssignsDotAccess do
   use Soundcheck.Rule,
-    id: "SC302",
+    id: "SC0302",
     name: "AssignsDotAccess",
     base_priority: :low,
     category: :readability,

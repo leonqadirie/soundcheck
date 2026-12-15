@@ -47,7 +47,7 @@ defmodule Mix.Tasks.SoundcheckTest do
     entries = JSON.decode!(output)
 
     assert status == 1
-    assert "SC101" in Enum.map(entries, & &1["id"])
+    assert "SC0101" in Enum.map(entries, & &1["id"])
 
     assert %{"location" => %{"file" => "test/support/fixtures/assets/js/hooks/extra.js"}} =
              Enum.find(entries, &(&1["id"] == "SC1002"))
@@ -59,13 +59,13 @@ defmodule Mix.Tasks.SoundcheckTest do
   end
 
   test "exits 0 without findings" do
-    {status, output} = run_task(["--only", "SC104" | @fixture_args])
+    {status, output} = run_task(["--only", "SC0104" | @fixture_args])
     assert status == 0
     assert output =~ "0 findings"
   end
 
   describe "text colour" do
-    @text_args ["--only", "SC101" | @fixture_args]
+    @text_args ["--only", "SC0101" | @fixture_args]
 
     # Pin ANSI and NO_COLOR so the terminal running the suite cannot change
     # the result.
@@ -91,7 +91,7 @@ defmodule Mix.Tasks.SoundcheckTest do
 
     defp colored?(args) do
       {_status, output} = run_task(args)
-      assert output =~ "SC101"
+      assert output =~ "SC0101"
       output =~ "\e["
     end
 
@@ -112,7 +112,7 @@ defmodule Mix.Tasks.SoundcheckTest do
       path = Path.join(tmp_dir, "report.txt")
       with_terminal(true, nil, fn -> run_task(["--output", path | @text_args]) end)
 
-      assert File.read!(path) =~ "SC101"
+      assert File.read!(path) =~ "SC0101"
       refute File.read!(path) =~ "\e"
     end
   end
@@ -195,13 +195,13 @@ defmodule Mix.Tasks.SoundcheckTest do
       broken = Path.join(tmp_dir, "broken.ex")
       File.write!(broken, "defmodule Broken do")
 
-      assert {2, output} = run_task(["--only", "SC104", "--path", broken | @fixture_args])
+      assert {2, output} = run_task(["--only", "SC0104", "--path", broken | @fixture_args])
       assert output =~ "0 findings"
       assert_received {:mix_shell, :error, ["soundcheck: skipped " <> _ = warning]}
       assert warning =~ "does not parse"
 
-      assert {2, output} = run_task(["--only", "SC101", "--path", broken | @fixture_args])
-      assert output =~ "SC101"
+      assert {2, output} = run_task(["--only", "SC0101", "--path", broken | @fixture_args])
+      assert output =~ "SC0101"
     end
 
     @tag :tmp_dir
@@ -235,7 +235,7 @@ defmodule Mix.Tasks.SoundcheckTest do
       File.mkdir_p!(Path.join(js_dir, "unreadable.js"))
       args = @fixture_args -- ["--js-path", @js_dir]
 
-      assert {2, output} = run_task(["--only", "SC104", "--js-path", js_dir | args])
+      assert {2, output} = run_task(["--only", "SC0104", "--js-path", js_dir | args])
       assert output =~ "0 findings"
       assert_received {:mix_shell, :error, ["soundcheck: skipped " <> warning]}
       assert warning =~ "unreadable.js: it cannot be read"
@@ -281,7 +281,7 @@ defmodule Mix.Tasks.SoundcheckTest do
 
       # Seed two stale entries. `--only` should replace the selected check's
       # entry and preserve the other check's JavaScript entry.
-      stale_sc101 = {"SC101", "lib/events.ex", "0000000000000000"}
+      stale_sc101 = {"SC0101", "lib/events.ex", "0000000000000000"}
       stale_sc1002 = {"SC1002", "assets/js/app.js", "0000000000000000"}
 
       File.write!(
@@ -289,7 +289,7 @@ defmodule Mix.Tasks.SoundcheckTest do
         Baseline.render([], [stale_sc101, stale_sc1002 | entries])
       )
 
-      {0, output} = run_task(["--only", "SC101" | @write])
+      {0, output} = run_task(["--only", "SC0101" | @write])
       assert output =~ "kept"
       assert Baseline.entries(Baseline.default_path()) == Enum.sort([stale_sc1002 | entries])
       seeded = File.read!(Baseline.default_path())
@@ -392,11 +392,11 @@ defmodule Mix.Tasks.SoundcheckTest do
       run_task(["--format", "json", "--no-baseline", "--config-file", config | @fixture_args])
 
     entries = JSON.decode!(output)
-    messages = for %{"id" => "SC101", "message" => message} <- entries, do: message
+    messages = for %{"id" => "SC0101", "message" => message} <- entries, do: message
 
     assert Enum.any?(messages, &(&1 =~ "incr"))
     refute Enum.any?(messages, &(&1 =~ "missing"))
-    refute Enum.any?(entries, &(&1["id"] == "SC103"))
+    refute Enum.any?(entries, &(&1["id"] == "SC0103"))
   end
 
   # Without configuration, an explicit path under `test/` reports there.
@@ -405,11 +405,11 @@ defmodule Mix.Tasks.SoundcheckTest do
   test "honors configured excluded_paths for relative and absolute --path", %{tmp_dir: tmp_dir} do
     config = Path.join(tmp_dir, "credo.exs")
     events = "test/support/fixtures/events.ex"
-    args = ["--only", "SC101", "--format", "json", "--no-baseline", "--js-path", @js_dir]
+    args = ["--only", "SC0101", "--format", "json", "--no-baseline", "--js-path", @js_dir]
 
     sc101 = fn extra ->
       {_status, output} = run_task(args ++ extra)
-      Enum.count(JSON.decode!(output), &(&1["id"] == "SC101"))
+      Enum.count(JSON.decode!(output), &(&1["id"] == "SC0101"))
     end
 
     assert sc101.(["--path", events]) > 0

@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Meta.InvalidSuppression do
   use Soundcheck.Rule,
-    id: "SC001",
+    id: "SC0001",
     name: "InvalidSuppression",
     base_priority: :low,
     category: :readability,
@@ -11,24 +11,24 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppression do
       "`soundcheck:disable-*` comments naming no rule or an unknown one; with `strict`, comments without a reason",
     explanations: [
       check: """
-      Flags `soundcheck:disable-*` comments that suppress nothing: comments
-      that name no rule, and selectors that match no soundcheck rule (a
-      mistyped id such as `SC1010`, or a renamed check). With `strict: true`,
-      also flags suppressions without a ` -- reason`.
+      Flags `soundcheck:disable-*` comments that name no rule or include
+      an unknown selector, such as `SC01O1` with a letter O instead of a
+      zero. For a former id or wildcard, the check suggests its replacement.
+      With `strict: true`, it also flags suppressions without a ` -- reason`.
 
       Before:
 
-          <%!-- soundcheck:disable-next-line SC1O1 --%>
+          <%!-- soundcheck:disable-next-line SC01O1 --%>
           <button phx-click="legacy">Open</button>
 
       After:
 
-          <%!-- soundcheck:disable-next-line SC101 -- pushed by the legacy widget --%>
+          <%!-- soundcheck:disable-next-line SC0101 -- pushed by the legacy widget --%>
           <button phx-click="legacy">Open</button>
 
-      A selector is a rule id (`SC101`), a family wildcard (`SC1xx`), or a
-      check's short name (`UnhandledEvent`). Each `x` matches exactly one
-      digit, so `SC1xx` matches SC101 and `SC10xx` matches SC1001.
+      A selector is a rule id (`SC0101`), a family wildcard (`SC01xx`), or
+      a check's short name (`UnhandledEvent`). Each `x` matches one digit.
+      `SC01xx` matches event rules such as `SC0101`. `SC1xx` matches nothing.
 
       Both Credo and `mix soundcheck` report invalid suppressions in Elixir
       sources, `.heex` templates, and JavaScript files.
@@ -54,9 +54,11 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppression do
 
     js = MapSet.new(graph.js, & &1.file)
 
+    former = Keyword.fetch!(params, :former_ids)
+
     for file <- files(graph),
         directive <- Suppression.file_directives(file),
-        problem <- problems(directive, known, Keyword.fetch!(params, :strict)) do
+        problem <- problems(directive, known, former, Keyword.fetch!(params, :strict)) do
       start = {directive.line, directive.column}
       span = Span.new(file, start, {directive.line, directive.column + directive.length})
 
@@ -78,21 +80,15 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppression do
     Enum.uniq(Enum.map(graph.modules, & &1.file) ++ heex ++ js)
   end
 
-  defp problems(%{selectors: []}, _known, _strict?),
+  defp problems(%{selectors: []}, _known, _former, _strict?),
     do: [
-      "This suppression names no rule, so it suppresses nothing; add a rule id such as `SC101`."
+      "This suppression names no rule, so it suppresses nothing; add a rule id such as `SC0101`."
     ]
 
-  defp problems(directive, known, strict?) do
+  defp problems(directive, known, former, strict?) do
     unknown =
       for selector <- directive.selectors, not known?(selector, known) do
-        hint =
-          case Suggest.closest(selector, known) do
-            nil -> ""
-            suggestion -> " Did you mean `#{suggestion}`?"
-          end
-
-        "`#{selector}` matches no soundcheck rule, so this suppression does nothing for it.#{hint}"
+        unknown_message(selector, known, former)
       end
 
     missing_reason =
@@ -101,6 +97,25 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppression do
         else: []
 
     unknown ++ missing_reason
+  end
+
+  # A closest-match hint for a former id can name another rule, so name
+  # the id that replaced it instead.
+  defp unknown_message(selector, known, former) do
+    case former do
+      %{^selector => replacements} ->
+        "`#{selector}` is a former soundcheck id and no longer matches any rule. " <>
+          "Use #{Enum.map_join(replacements, ", ", &"`#{&1}`")}."
+
+      _current ->
+        hint =
+          case Suggest.closest(selector, known) do
+            nil -> ""
+            suggestion -> " Did you mean `#{suggestion}`?"
+          end
+
+        "`#{selector}` matches no soundcheck rule, so this suppression does nothing for it.#{hint}"
+    end
   end
 
   defp known?(selector, known) do

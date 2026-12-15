@@ -18,7 +18,7 @@ defmodule Soundcheck.Rule do
   @type tier :: :syntactic | :semantic
   @type category :: :consistency | :design | :readability | :refactor | :warning
 
-  @doc "The rule id, such as `\"SC101\"`, that reports, baselines and suppressions use."
+  @doc "The rule id, such as `\"SC0101\"`, that reports, baselines and suppressions use."
   @callback id() :: String.t()
 
   @doc "The short name suppressions accept, such as `\"UnhandledEvent\"`."

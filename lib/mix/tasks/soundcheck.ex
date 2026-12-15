@@ -37,7 +37,7 @@ defmodule Mix.Tasks.Soundcheck do
       (default: style it on a terminal, unless `NO_COLOR` is set or
       `--output` names a file)
     * `--all` - run every check, not only the default ones
-    * `--only` - comma-separated check ids to run, such as `SC101,SC1002`
+    * `--only` - comma-separated check ids to run, such as `SC0101,SC1002`
     * `--strict` - also report unverifiable findings
     * `--path` - a glob of Elixir sources, repeatable (default: the
       plugin's `paths`, else `lib` and `web`, also under `apps/*` in an

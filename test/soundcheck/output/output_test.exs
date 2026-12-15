@@ -19,7 +19,7 @@ defmodule Soundcheck.OutputTest do
     struct!(
       %Diagnostic{
         rule: UnhandledEvent,
-        id: "SC101",
+        id: "SC0101",
         message: "`phx-click=\"incr\"` has no matching `handle_event/3` clause.",
         suggestion: ~S|Did you mean "inc"?|,
         primary: span,
@@ -33,7 +33,7 @@ defmodule Soundcheck.OutputTest do
   test "text shows the snippet with carets, the suggestion, related locations, and a summary" do
     text = Text.render([diagnostic(), diagnostic(resolution: {:unverifiable, :css_selector})])
 
-    assert text =~ "SC101 warning: `phx-click=\"incr\"`"
+    assert text =~ "SC0101 warning: `phx-click=\"incr\"`"
     assert text =~ " --> #{@file_path}:34:26"
     assert text =~ ~s(34 |       <button phx-click="incr">typo</button>)
     assert text =~ "   |                          ^^^^\n"
@@ -71,7 +71,7 @@ defmodule Soundcheck.OutputTest do
     [entry] = [diagnostic()] |> JSONOutput.render() |> JSON.decode!()
 
     assert %{
-             "id" => "SC101",
+             "id" => "SC0101",
              "resolution" => "resolved",
              "location" => %{
                "file" => @file_path,
@@ -92,7 +92,7 @@ defmodule Soundcheck.OutputTest do
     assert %{"version" => "2.1.0", "runs" => [run]} = sarif
     assert run["columnKind"] == "unicodeCodePoints"
 
-    assert [%{"id" => "SC101", "name" => "UnhandledEvent", "helpUri" => help_uri}] =
+    assert [%{"id" => "SC0101", "name" => "UnhandledEvent", "helpUri" => help_uri}] =
              run["tool"]["driver"]["rules"]
 
     assert help_uri ==

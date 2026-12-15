@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplate do
   use Soundcheck.Rule,
-    id: "SC309",
+    id: "SC0304",
     name: "ExpensiveCallInTemplate",
     base_priority: :normal,
     category: :refactor,
