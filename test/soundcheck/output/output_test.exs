@@ -40,7 +40,11 @@ defmodule Soundcheck.OutputTest do
     assert text =~ ~s(= help: Did you mean "inc"?)
     assert text =~ "= note: handlers are defined here"
     assert text =~ "(unverifiable: css_selector)"
-    assert String.ends_with?(text, "\n1 finding, 1 unverifiable\n")
+    assert String.ends_with?(text, "\nsoundcheck: 1 finding, 1 unverifiable\n")
+  end
+
+  test "text without findings prints only the summary" do
+    assert Text.render([]) == "soundcheck: 0 findings\n"
   end
 
   @tag :tmp_dir

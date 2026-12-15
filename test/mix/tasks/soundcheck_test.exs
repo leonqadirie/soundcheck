@@ -61,7 +61,7 @@ defmodule Mix.Tasks.SoundcheckTest do
   test "exits 0 without findings" do
     {status, output} = run_task(["--only", "SC0104" | @fixture_args])
     assert status == 0
-    assert output =~ "0 findings"
+    assert output =~ "soundcheck: 0 findings"
   end
 
   describe "text colour" do
@@ -196,7 +196,7 @@ defmodule Mix.Tasks.SoundcheckTest do
       File.write!(broken, "defmodule Broken do")
 
       assert {2, output} = run_task(["--only", "SC0104", "--path", broken | @fixture_args])
-      assert output =~ "0 findings"
+      assert output =~ "soundcheck: 0 findings"
       assert_received {:mix_shell, :error, ["soundcheck: skipped " <> _ = warning]}
       assert warning =~ "does not parse"
 
@@ -236,7 +236,7 @@ defmodule Mix.Tasks.SoundcheckTest do
       args = @fixture_args -- ["--js-path", @js_dir]
 
       assert {2, output} = run_task(["--only", "SC0104", "--js-path", js_dir | args])
-      assert output =~ "0 findings"
+      assert output =~ "soundcheck: 0 findings"
       assert_received {:mix_shell, :error, ["soundcheck: skipped " <> warning]}
       assert warning =~ "unreadable.js: it cannot be read"
     end
@@ -266,7 +266,7 @@ defmodule Mix.Tasks.SoundcheckTest do
       refute File.exists?(Baseline.default_path())
 
       assert {0, output} = run_task(["--all", "--no-compile", "--baseline", "custom.exs"])
-      assert output =~ "0 findings"
+      assert output =~ "soundcheck: 0 findings"
 
       assert {1, _output} = run_task(["--all", "--no-compile", "--no-baseline"])
     end)
@@ -345,7 +345,7 @@ defmodule Mix.Tasks.SoundcheckTest do
           do: assert(String.starts_with?(file, ["src/", "assets/vendor/hooks/"]))
 
       assert {0, output} = run_task(["--all", "--no-compile"])
-      assert output =~ "0 findings"
+      assert output =~ "soundcheck: 0 findings"
 
       for {args, dirs} <- [
             {["--path", "src/events.ex"], ["src/", "assets/vendor/hooks/"]},
