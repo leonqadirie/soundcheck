@@ -1,8 +1,8 @@
 defmodule Soundcheck.DiagnosticTest do
   use ExUnit.Case, async: true
 
-  alias Soundcheck.Check.Warning.UnhandledEvent
   alias Soundcheck.Diagnostic
+  alias Soundcheck.Rules.Events.UnhandledEvent
   alias Soundcheck.Span
 
   @span Span.new("lib/demo.ex", {1, 1}, {1, 5})

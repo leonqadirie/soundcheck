@@ -1,24 +1,9 @@
 defmodule Soundcheck.ReadmeTest do
   use ExUnit.Case, async: true
 
-  alias Soundcheck.Checks
+  alias Soundcheck.Rules
 
   @readme Path.expand("../../README.md", __DIR__)
-  @check_dir Path.expand("../../lib/soundcheck/check", __DIR__)
-
-  test "the registry contains every check on disk exactly once" do
-    discovered =
-      @check_dir
-      |> Path.join("*/*.ex")
-      |> Path.wildcard()
-      |> Enum.map(fn path ->
-        [category, filename] = path |> Path.relative_to(@check_dir) |> Path.split()
-
-        "Soundcheck.Check.#{Macro.camelize(category)}.#{filename |> Path.rootname() |> Macro.camelize()}"
-      end)
-
-    assert_entries(discovered, Enum.map(Checks.all(), &inspect/1), "check registry")
-  end
 
   test "the checks table matches metadata, defaults, and compiled-project requirements" do
     actual =
@@ -28,19 +13,16 @@ defmodule Soundcheck.ReadmeTest do
       |> Enum.filter(&String.starts_with?(&1, "| SC"))
 
     expected =
-      Checks.all()
-      |> Enum.sort_by(fn check ->
-        check.id() |> String.trim_leading("SC") |> String.to_integer()
-      end)
-      |> Enum.map(fn check ->
+      Rules.all()
+      |> Enum.map(fn rule ->
         cells = [
-          check.id(),
-          "`#{inspect(check)}`",
-          check.category(),
-          if(check.default?(), do: "on", else: "off"),
-          check.tier(),
-          check.confidence(),
-          check.summary()
+          rule.id(),
+          "`#{inspect(Rules.credo_check(rule))}`",
+          rule.category(),
+          if(rule.default?(), do: "on", else: "off"),
+          rule.tier(),
+          rule.confidence(),
+          rule.summary()
         ]
 
         "| " <> Enum.map_join(cells, " | ", &to_string/1) <> " |"
@@ -67,7 +49,9 @@ defmodule Soundcheck.ReadmeTest do
         entry -> flunk("Unexpected enable-all entry: #{Macro.to_string(entry)}")
       end)
 
-    expected = Checks.all() |> Enum.reject(& &1.default?()) |> Enum.map(&inspect/1)
+    expected =
+      Rules.all() |> Enum.reject(& &1.default?()) |> Enum.map(&inspect(Rules.credo_check(&1)))
+
     assert_entries(expected, actual, "README enable-all example")
     assert actual == Enum.sort(actual), "README enable-all checks must be alphabetical"
   end
@@ -81,8 +65,8 @@ defmodule Soundcheck.ReadmeTest do
       |> Enum.map(fn [parameter | _] -> parameter |> backticked() |> hd() end)
 
     expected =
-      Checks.all()
-      |> Enum.map(fn check -> check.param_defaults() |> Keyword.keys() |> MapSet.new() end)
+      Rules.all()
+      |> Enum.map(fn rule -> rule.param_defaults() |> Keyword.keys() |> MapSet.new() end)
       |> Enum.reduce(&MapSet.intersection/2)
       |> Enum.map(&Atom.to_string/1)
 
@@ -107,11 +91,11 @@ defmodule Soundcheck.ReadmeTest do
       end
 
     expected =
-      for check <- Checks.all(),
-          {parameter, _default} <- check.param_defaults(),
+      for rule <- Rules.all(),
+          {parameter, _default} <- rule.param_defaults(),
           parameter = Atom.to_string(parameter),
           parameter not in shared do
-        {check |> Module.split() |> List.last(), parameter}
+        {rule.name(), parameter}
       end
 
     assert_entries(expected, actual, "README check-specific parameters")

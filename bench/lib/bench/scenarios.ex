@@ -66,11 +66,11 @@ defmodule Bench.Scenarios do
   end
 
   def jobs("checks") do
-    Map.new(all_checks(), fn check ->
-      params = check.param_defaults()
+    Map.new(all_rules(), fn rule ->
+      params = params(rule)
 
-      {check_name(check),
-       {fn {graph, links} -> check.analyze(graph, links, params) end, before_each: &clear/1}}
+      {job_name(rule),
+       {fn {graph, links} -> rule.analyze(graph, links, params) end, before_each: &clear/1}}
     end)
   end
 
@@ -119,12 +119,12 @@ defmodule Bench.Scenarios do
   end
 
   defp run_all(size) do
-    Runner.run(
-      paths: [Bench.elixir_glob(size)],
-      js_paths: [Bench.js_dir(size)],
-      checks: all_checks(),
-      baseline: nil
-    )
+    Runner.run([
+      {:paths, [Bench.elixir_glob(size)]},
+      {:js_paths, [Bench.js_dir(size)]},
+      {rules_option(), all_rules()},
+      {:baseline, nil}
+    ])
   end
 
   # Both tools resolve paths from the current directory. Benchee runs jobs
@@ -164,7 +164,7 @@ defmodule Bench.Scenarios do
   # The checks come from the soundcheck under test, so the config enables
   # exactly the checks that commit ships.
   defp credo_config do
-    checks = Enum.map(all_checks(), &{&1, []})
+    checks = Enum.map(all_rules(), &{credo_check(&1), []})
 
     inspect(
       %{
@@ -181,9 +181,34 @@ defmodule Bench.Scenarios do
     )
   end
 
-  defp all_checks, do: Soundcheck.Checks.all()
+  # `SOUNDCHECK_PATH` can point at a checkout from before the rule catalog,
+  # whose checks were their own Credo checks and lived in
+  # `Soundcheck.Checks`. Pick whichever API the checkout has, so one
+  # harness benchmarks both. `apply/3` keeps either checkout compiling
+  # without undefined-function warnings.
+  defp catalog? do
+    Code.ensure_loaded?(Soundcheck.Rules) and
+      function_exported?(Soundcheck.Rules, :credo_check, 1)
+  end
 
-  defp check_name(check), do: check |> inspect() |> String.replace_prefix("Soundcheck.Check.", "")
+  defp all_rules do
+    if catalog?(), do: apply(Soundcheck.Rules, :all, []), else: apply(Soundcheck.Checks, :all, [])
+  end
+
+  # Resolve params as both entry points do: since the catalog, SC001 reads
+  # the rule selectors that resolution adds.
+  defp params(rule),
+    do: if(catalog?(), do: Soundcheck.Rule.Config.resolve(rule, []), else: rule.param_defaults())
+
+  defp rules_option, do: if(catalog?(), do: :rules, else: :checks)
+
+  defp credo_check(rule),
+    do: if(catalog?(), do: apply(Soundcheck.Rules, :credo_check, [rule]), else: rule)
+
+  # Name jobs by the Credo check so saved results compare across the
+  # catalog change.
+  defp job_name(rule),
+    do: rule |> credo_check() |> inspect() |> String.replace_prefix("Soundcheck.Check.", "")
 
   defp clear(input) do
     Cache.clear()

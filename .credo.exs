@@ -22,7 +22,7 @@
           # Soundcheck.Check generates docs through Credo.Check. This list
           # replaces Credo's exemptions, so include both macros.
           {Credo.Check.Readability.ModuleDoc,
-           ignore_modules_using: [Credo.Check, Soundcheck.Check]},
+           ignore_modules_using: [Credo.Check, Soundcheck.Rule]},
 
           {ExSlop.Check.Warning.BlanketRescue, []},
           {ExSlop.Check.Warning.RescueWithoutReraise, []},

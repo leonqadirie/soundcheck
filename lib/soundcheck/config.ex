@@ -1,11 +1,15 @@
 defmodule Soundcheck.Config do
   @moduledoc false
   # Evaluate `.credo.exs` as Credo does. The standalone task needs the
-  # selected check overrides and the plugin's `paths` and `js_paths`.
+  # rules the config enables or disables, their params, and the plugin's
+  # `paths` and `js_paths`. `Soundcheck.Rules` recognizes the Credo check
+  # of each rule; other checks in the config are Credo's business.
 
-  defstruct checks: %{}, plugin: []
+  alias Soundcheck.Rules
 
-  @type t :: %__MODULE__{checks: %{module() => keyword() | false}, plugin: keyword()}
+  defstruct rules: %{}, plugin: []
+
+  @type t :: %__MODULE__{rules: %{module() => keyword() | false}, plugin: keyword()}
 
   @doc """
   Reads the config named `name` from `path`. Returns `{:error, :no_file}`
@@ -32,7 +36,7 @@ defmodule Soundcheck.Config do
       config ->
         {:ok,
          %__MODULE__{
-           checks: checks(Map.get(config, :checks)),
+           rules: rules(Map.get(config, :checks)),
            plugin: plugin(Map.get(config, :plugins, []))
          }}
     end
@@ -41,42 +45,40 @@ defmodule Soundcheck.Config do
   def from_data(_data, _name), do: {:error, :no_config}
 
   @doc """
-  Selects the checks to run: the defaults, plus checks the config enables,
-  minus checks it disables.
+  Selects the rules to run: the defaults, plus rules the config enables,
+  minus rules it disables.
   """
   @spec selected(t(), [module()]) :: [module()]
-  def selected(%__MODULE__{checks: checks}, defaults) do
-    enabled = for {check, params} <- checks, params != false, do: check
-    disabled = for {check, false} <- checks, do: check
+  def selected(%__MODULE__{rules: rules}, defaults) do
+    enabled = for {rule, params} <- rules, params != false, do: rule
+    disabled = for {rule, false} <- rules, do: rule
     Enum.uniq(defaults ++ enabled) -- disabled
   end
 
-  @doc "The params the config sets for `check`, or `[]`."
+  @doc "The params the config sets for `rule`, or `[]`."
   @spec params(t(), module()) :: keyword()
-  def params(%__MODULE__{checks: checks}, check) do
-    case Map.get(checks, check) do
+  def params(%__MODULE__{rules: rules}, rule) do
+    case Map.get(rules, rule) do
       params when is_list(params) -> params
       _unset_or_disabled -> []
     end
   end
 
-  defp checks(list) when is_list(list), do: soundcheck_entries(list)
+  defp rules(list) when is_list(list), do: rule_entries(list)
 
-  defp checks(%{} = map) do
+  defp rules(%{} = map) do
     disabled = for {check, _params} <- Map.get(map, :disabled, []), do: {check, false}
-    soundcheck_entries(Map.get(map, :enabled, []) ++ Map.get(map, :extra, []) ++ disabled)
+    rule_entries(Map.get(map, :enabled, []) ++ Map.get(map, :extra, []) ++ disabled)
   end
 
-  defp checks(_none), do: %{}
+  defp rules(_none), do: %{}
 
-  defp soundcheck_entries(entries) do
-    for {check, params} <- entries, soundcheck_check?(check), into: %{}, do: {check, params}
+  defp rule_entries(entries) do
+    for {check, params} <- entries,
+        rule = Rules.from_credo_check(check),
+        into: %{},
+        do: {rule, params}
   end
-
-  defp soundcheck_check?(check) when is_atom(check),
-    do: match?(["Soundcheck", "Check" | _], Module.split(check))
-
-  defp soundcheck_check?(_check), do: false
 
   defp plugin(plugins) do
     Enum.find_value(plugins, [], fn

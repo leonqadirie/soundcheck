@@ -1,0 +1,87 @@
+defmodule Soundcheck.Rules.Events.UnhandledServerPushEvent do
+  use Soundcheck.Rule,
+    id: "SC106",
+    name: "UnhandledServerPushEvent",
+    base_priority: :normal,
+    category: :warning,
+    confidence: :medium,
+    tier: :syntactic,
+    default: false,
+    summary: "`push_event/3` events no hook `handleEvent` or `phx:` window listener receives",
+    explanations: [
+      check: """
+      Flags `push_event/3` calls whose event no JavaScript listens for: no
+      hook calls `this.handleEvent("event", ...)` and no
+      `window.addEventListener("phx:event", ...)` exists. The push reaches
+      the browser and does nothing.
+
+      Before:
+
+          {:noreply, push_event(socket, "highlite", %{id: id})}
+
+          // app.js
+          this.handleEvent("highlight", ({id}) => ...)
+
+      After:
+
+          {:noreply, push_event(socket, "highlight", %{id: id})}
+
+      The check reads the JavaScript under the `js_paths` plugin param
+      (default `assets/js`), colocated hooks included. When the hook
+      registry includes code soundcheck cannot follow, or the project has no
+      `LiveSocket`, findings are unverifiable and appear only in strict mode.
+      """,
+      params: [
+        strict: "Report unverifiable findings too."
+      ]
+    ]
+
+  alias Soundcheck.Analysis.Calls
+  alias Soundcheck.Analysis.Hooks
+  alias Soundcheck.Diagnostic
+  alias Soundcheck.Graph
+  alias Soundcheck.Rules.Helpers
+  alias Soundcheck.Span
+
+  @impl Soundcheck.Rule
+  def analyze(%Graph{} = graph, _links, _params) do
+    registry = Hooks.registry(graph)
+    listened = Hooks.listened_events(graph, registry)
+
+    resolution =
+      cond do
+        not registry.socket? -> {:unverifiable, :no_live_socket}
+        registry.open == [] -> :resolved
+        true -> {:unverifiable, :open_hook_registry}
+      end
+
+    for {entry, clause} <- Graph.clauses(graph),
+        {event, line, column} <- pushes(clause.body, entry.aliases),
+        not MapSet.member?(listened, event) do
+      span = Span.new(entry.file, {line, column}, {line, column + String.length("push_event")})
+
+      Diagnostic.new(
+        __MODULE__,
+        span,
+        "`push_event(socket, \"#{event}\", ...)` has no listener: no hook calls " <>
+          "`handleEvent(\"#{event}\")` and no `phx:#{event}` window listener exists.",
+        suggestion: Helpers.did_you_mean(event, MapSet.to_list(listened)),
+        resolution: resolution
+      )
+    end
+  end
+
+  defp pushes(body, aliases) do
+    for {:push_event, meta, args} <- Calls.named(body, [:push_event], aliases: aliases),
+        found = literal_event(args, meta),
+        do: found
+  end
+
+  defp literal_event([_socket, event, _payload], meta) when is_binary(event),
+    do: {event, meta[:line], meta[:column]}
+
+  defp literal_event([event, _payload], meta) when is_binary(event),
+    do: {event, meta[:line], meta[:column]}
+
+  defp literal_event(_args, _meta), do: nil
+end

@@ -133,7 +133,7 @@ defmodule Mix.Tasks.Soundcheck do
       write_baseline(result.diagnostics, plan)
     else
       result.diagnostics
-      |> render(Keyword.get(opts, :format, "text"), plan.checks, color?(opts))
+      |> render(Keyword.get(opts, :format, "text"), plan.rules, color?(opts))
       |> write(opts[:output])
 
       case exit_status(result) do
@@ -226,8 +226,8 @@ defmodule Mix.Tasks.Soundcheck do
 
   # The diagnostics carry the fingerprints `Soundcheck.Reporting` computed
   # before `excluded_paths` hid any finding, so Credo matches them.
-  defp write_baseline(diagnostics, %Plan{write_baseline: path, checks: checks}) do
-    kept = path |> Baseline.entries() |> Baseline.outside(Enum.map(checks, & &1.id()))
+  defp write_baseline(diagnostics, %Plan{write_baseline: path, rules: rules}) do
+    kept = path |> Baseline.entries() |> Baseline.outside(Enum.map(rules, & &1.id()))
     File.write!(path, Baseline.render(diagnostics, kept))
 
     Mix.shell().info(
@@ -267,14 +267,13 @@ defmodule Mix.Tasks.Soundcheck do
     end
   end
 
-  defp render(diagnostics, "text", _checks, color?), do: Text.render(diagnostics, color: color?)
+  defp render(diagnostics, "text", _rules, color?), do: Text.render(diagnostics, color: color?)
 
-  defp render(diagnostics, "json", _checks, _color?), do: JSON.render(diagnostics) <> "\n"
+  defp render(diagnostics, "json", _rules, _color?), do: JSON.render(diagnostics) <> "\n"
 
-  defp render(diagnostics, "sarif", checks, _color?),
-    do: SARIF.render(diagnostics, checks) <> "\n"
+  defp render(diagnostics, "sarif", rules, _color?), do: SARIF.render(diagnostics, rules) <> "\n"
 
-  defp render(_diagnostics, format, _checks, _color?),
+  defp render(_diagnostics, format, _rules, _color?),
     do: Mix.raise("Unknown --format #{inspect(format)}; use text, json, or sarif")
 
   # Explicit color flags override both redirection and NO_COLOR

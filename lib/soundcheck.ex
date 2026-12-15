@@ -48,7 +48,7 @@ defmodule Soundcheck do
   alias Soundcheck.Cache
   alias Soundcheck.Credo.BuildGraphTask
 
-  @config_file Soundcheck.Checks.credo_config()
+  @config_file Soundcheck.Credo.Checks.config()
 
   @doc """
   Credo plugin callback. Starts the `:soundcheck` application, which owns

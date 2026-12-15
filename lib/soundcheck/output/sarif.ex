@@ -10,7 +10,7 @@ defmodule Soundcheck.Output.SARIF do
   alias Soundcheck.Span
 
   @spec render([Diagnostic.t()], [module()]) :: String.t()
-  def render(diagnostics, checks) do
+  def render(diagnostics, rules) do
     %{
       "$schema" => "https://json.schemastore.org/sarif-2.1.0.json",
       "version" => "2.1.0",
@@ -21,7 +21,7 @@ defmodule Soundcheck.Output.SARIF do
               "name" => "soundcheck",
               "informationUri" => Docs.root(),
               "version" => Docs.version() || "0.0.0",
-              "rules" => Enum.map(checks, &rule/1)
+              "rules" => Enum.map(rules, &rule/1)
             }
           },
           "columnKind" => "unicodeCodePoints",
@@ -32,18 +32,18 @@ defmodule Soundcheck.Output.SARIF do
     |> Encoder.encode()
   end
 
-  defp rule(check) do
+  defp rule(rule) do
     %{
-      "id" => check.id(),
-      "name" => check |> Module.split() |> List.last(),
-      "fullDescription" => %{"text" => explanation(check)},
-      "helpUri" => Docs.url(check),
-      "properties" => %{"confidence" => check.confidence(), "tier" => check.tier()}
+      "id" => rule.id(),
+      "name" => rule.name(),
+      "fullDescription" => %{"text" => explanation(rule)},
+      "helpUri" => Docs.url(rule),
+      "properties" => %{"confidence" => rule.confidence(), "tier" => rule.tier()}
     }
   end
 
-  defp explanation(check) do
-    check.explanations() |> Keyword.get(:check, "") |> String.trim()
+  defp explanation(rule) do
+    rule.explanations() |> Keyword.get(:check, "") |> String.trim()
   end
 
   defp result(%Diagnostic{} = d) do

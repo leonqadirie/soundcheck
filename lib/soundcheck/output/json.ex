@@ -3,6 +3,7 @@ defmodule Soundcheck.Output.JSON do
 
   alias Soundcheck.Diagnostic
   alias Soundcheck.Output.Encoder
+  alias Soundcheck.Rules
   alias Soundcheck.Span
 
   @spec render([Diagnostic.t()]) :: String.t()
@@ -13,7 +14,7 @@ defmodule Soundcheck.Output.JSON do
   def to_map(%Diagnostic{} = d) do
     %{
       id: d.id,
-      check: inspect(d.rule),
+      check: inspect(Rules.credo_check(d.rule)),
       message: d.message,
       suggestion: d.suggestion,
       confidence: d.confidence,
