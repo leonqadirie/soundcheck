@@ -53,11 +53,13 @@ defmodule Soundcheck.Rules.Streams.StreamsTest do
         live("""
             <ul id="a" phx-update="stream"><li :for={{_id, p} <- @streams.posts}>{p.title}</li></ul>
             <ul id="b" phx-update="stream"><li :for={{_id, p} <- @streams.drafts} id="row">{p.title}</li></ul>
+            <ul id="c" phx-update="stream"><li :for={{_id, p} <- @streams.pins} id={"pin"}>{p.title}</li></ul>
         """)
 
-      assert [missing, literal] = analyze(StreamChildWithoutId, source)
+      assert [missing, literal, constant] = analyze(StreamChildWithoutId, source)
       assert missing.message =~ "has no `id`"
       assert literal.message =~ "literal id `row`"
+      assert constant.message =~ ~s(literal id `"pin"`)
     end
 
     test "near miss: id from the stream, and component children" do

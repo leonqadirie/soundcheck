@@ -62,15 +62,21 @@ defmodule Soundcheck.Rules.Streams.StreamChildWithoutId do
     attrs = Map.new(attrs, &{&1.name, &1})
 
     case attrs["id"] do
-      %Node.Attr{value: {:expr, _ast, _source, _span}} ->
-        nil
+      %Node.Attr{value: {:expr, ast, source, _span}} ->
+        if constant?(ast) and Map.has_key?(attrs, ":for"), do: repeated(source)
 
       %Node.Attr{value: {:string, value, _, _}} ->
-        if Map.has_key?(attrs, ":for"),
-          do: "has the literal id `#{value}`, which every stream item repeats"
+        if Map.has_key?(attrs, ":for"), do: repeated(value)
 
       _missing ->
         "has no `id`; stream items need `id={id}` from the stream"
     end
   end
+
+  defp repeated(id), do: "has the literal id `#{id}`, which every stream item repeats"
+
+  # An expression without variables, assigns, or calls evaluates to the
+  # same id for every item.
+  defp constant?({:error, _reason}), do: false
+  defp constant?(ast), do: Macro.quoted_literal?(ast)
 end
