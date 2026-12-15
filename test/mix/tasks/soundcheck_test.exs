@@ -399,6 +399,35 @@ defmodule Mix.Tasks.SoundcheckTest do
     refute Enum.any?(entries, &(&1["id"] == "SC103"))
   end
 
+  # Without configuration, an explicit path under `test/` reports there.
+  # A configured exclusion hides findings whichever spelling the path has.
+  @tag :tmp_dir
+  test "honors configured excluded_paths for relative and absolute --path", %{tmp_dir: tmp_dir} do
+    config = Path.join(tmp_dir, "credo.exs")
+    events = "test/support/fixtures/events.ex"
+    args = ["--only", "SC101", "--format", "json", "--no-baseline", "--js-path", @js_dir]
+
+    sc101 = fn extra ->
+      {_status, output} = run_task(args ++ extra)
+      Enum.count(JSON.decode!(output), &(&1["id"] == "SC101"))
+    end
+
+    assert sc101.(["--path", events]) > 0
+    assert sc101.(["--path", Path.expand(events)]) > 0
+
+    for entry <- [inspect(events), ~s(~r"^test/"), inspect(Path.expand(events))],
+        path <- [events, Path.expand(events)] do
+      File.write!(config, """
+      %{configs: [%{name: "default", checks: [
+        {Soundcheck.Check.Warning.UnhandledEvent, [excluded_paths: [#{entry}]]}
+      ]}]}
+      """)
+
+      assert sc101.(["--config-file", config, "--path", path]) == 0,
+             "#{entry} did not hide findings under --path #{path}"
+    end
+  end
+
   @tag :tmp_dir
   test "writes to --output", %{tmp_dir: tmp_dir} do
     path = Path.join(tmp_dir, "soundcheck.sarif")

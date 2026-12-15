@@ -74,23 +74,35 @@ defmodule Soundcheck.Baseline do
   def outside(entries, ids),
     do: Enum.reject(entries, fn {id, _file, _fingerprint} -> id in ids end)
 
-  @doc "Drops diagnostics whose fingerprint is in `baseline`, fingerprinting them first."
+  @doc """
+  Fingerprints `diagnostics` and drops those whose fingerprint is in
+  `baseline`. The rest keep their fingerprints, even with an empty
+  baseline, so a baseline written from a subset of them records the
+  ordinals of the full set.
+  """
   @spec reject([Diagnostic.t()], MapSet.t(String.t())) :: [Diagnostic.t()]
   def reject(diagnostics, baseline) do
-    if MapSet.size(baseline) == 0,
-      do: diagnostics,
-      else: diagnostics |> fingerprint() |> Enum.reject(&MapSet.member?(baseline, &1.fingerprint))
+    diagnostics
+    |> fingerprint()
+    |> Enum.reject(&MapSet.member?(baseline, &1.fingerprint))
   end
 
   @doc """
   Renders the baseline file contents that record `diagnostics`, plus the
-  `kept` entries of an earlier baseline.
+  `kept` entries of an earlier baseline. Diagnostics that all carry
+  fingerprints keep them: `reject/2` computed them before
+  `excluded_paths` hid any finding. Otherwise `render/2` fingerprints the
+  list itself.
   """
   @spec render([Diagnostic.t()], [entry()]) :: String.t()
   def render(diagnostics, kept \\ []) do
+    diagnostics =
+      if Enum.all?(diagnostics, & &1.fingerprint),
+        do: diagnostics,
+        else: fingerprint(diagnostics)
+
     entries =
       diagnostics
-      |> fingerprint()
       |> Enum.map(&{&1.id, relative(&1.primary.file), &1.fingerprint})
       |> Enum.concat(kept)
       |> Enum.uniq()

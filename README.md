@@ -293,7 +293,7 @@ plugins: [{Soundcheck, [graph_excluded_paths: [~r"/test/", "test", "lib/my_app_w
 
 Paths are relative to the directory Credo runs in. A project inside a directory named `test`, analyzed from above it, must override both parameters.
 
-`mix soundcheck` uses neither parameter: it analyzes the files below and reports every finding in them.
+`mix soundcheck` ignores `graph_excluded_paths` and analyzes the files below. A check's `excluded_paths` applies there only when `.credo.exs` sets it; otherwise `mix soundcheck` reports every finding in those files, including in test files a `--path` names.
 
 ### Sources mix soundcheck analyzes
 
@@ -313,7 +313,7 @@ Every check accepts:
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `excluded_paths` | `[~r"/test/", "test"]` | Files the check does not report in; they still feed the analysis (see [Elixir sources](#elixir-sources)). Strings match whole path segments or full file paths; `"test"` skips `test/foo.ex`, but not `contest/foo.ex`. Regexes match the full filename. |
+| `excluded_paths` | `[~r"/test/", "test"]`; `[]` under `mix soundcheck` | Files the check does not report in; they still feed the analysis (see [Elixir sources](#elixir-sources)). Strings match whole path segments or full file paths; `"test"` skips `test/foo.ex`, but not `contest/foo.ex`. Regexes match the full filename. Regexes and relative strings match the filename relative to the working directory; an absolute string matches the absolute path. |
 | `strict` | `false` | Include unverifiable findings. For SC001, also require a reason in suppression comments. |
 
 ### Check-specific parameters
@@ -380,7 +380,7 @@ Use a baseline to record existing findings and report only new ones:
 mix soundcheck --all --write-baseline
 ```
 
-Commit the generated `.soundcheck_baseline.exs`. Both `mix credo` and `mix soundcheck` use it automatically.
+Commit the generated `.soundcheck_baseline.exs`. Both `mix credo` and `mix soundcheck` use it automatically. Its entries match under `mix credo` when Credo's `files` cover the same Elixir sources as the plugin's `paths`. The baseline does not record findings an explicit `excluded_paths` hides.
 
 Baseline fingerprints use the rule, file, and message, so moving a finding to another line does not make it new. Changing the finding itself does. Run the baseline command again after fixing findings to remove resolved entries. A run narrowed with `--only` preserves the entries of the other checks. The command analyzes the configured `paths` and `js_paths` (see [Sources mix soundcheck analyzes](#sources-mix-soundcheck-analyzes)) and refuses `--path` and `--js-path`: checks read across files, so a run over part of the project reports different findings for the files it covers, and for the templates and JavaScript they share. The command writes nothing while a source file does not parse or cannot be read, because a partial analysis would drop entries that still apply.
 

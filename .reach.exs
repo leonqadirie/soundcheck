@@ -5,7 +5,12 @@
     config: "Soundcheck.Config",
     application: "Soundcheck.Application",
     cache: ["Soundcheck.Cache", "Soundcheck.Once"],
-    orchestration: ["Soundcheck.Credo.*", "Soundcheck.Check", "Soundcheck.Rule"],
+    orchestration: [
+      "Soundcheck.Credo.*",
+      "Soundcheck.Check",
+      "Soundcheck.Rule",
+      "Soundcheck.Rule.Config"
+    ],
     graph: [
       "Soundcheck.Graph",
       "Soundcheck.Graph.Input",
@@ -18,7 +23,7 @@
       "Soundcheck.Graph.Templates"
     ],
     linker: ["Soundcheck.Graph.Linker", "Soundcheck.Graph.Current"],
-    runner: ["Soundcheck.Runner", "Soundcheck.Runner.*"],
+    runner: ["Soundcheck.Runner", "Soundcheck.Runner.*", "Soundcheck.Plan"],
     output: "Soundcheck.Output.*",
     checks: "Soundcheck.Check.*",
     filters: [
@@ -26,7 +31,8 @@
       "Soundcheck.NameFilter",
       "Soundcheck.Suppression",
       "Soundcheck.Suppression.*",
-      "Soundcheck.Baseline"
+      "Soundcheck.Baseline",
+      "Soundcheck.Reporting"
     ],
     model: [
       "Soundcheck.Route",
@@ -164,7 +170,7 @@
       plugin: [:cache, :registry],
       registry: [],
       config: [],
-      runner: [:graph, :linker, :model, :registry, :filters, :orchestration],
+      runner: [:graph, :linker, :model, :registry, :filters, :orchestration, :config],
       output: [:model],
       graph: [:cache, :elixir_front, :heex, :js, :model],
       linker: [:graph, :analysis, :cache],

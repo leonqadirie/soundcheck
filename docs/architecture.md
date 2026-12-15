@@ -44,7 +44,9 @@ Credo.BuildGraphTask.inputs/2                 Graph.Input.load/1
                              v
                      Rule.run/4 per check
                              |
-            normalization, strict mode, suppressions, baseline
+      normalization and strict mode (params from Rule.Config)
+                             |
+     Reporting: suppressions, baseline, explicit excluded_paths
                              |
                  +-----------+------------+
                  |                        |
@@ -60,7 +62,7 @@ Applications normally declare `runtime: false`. Loading the plugin does not star
 
 ### Standalone task
 
-The [Mix task](../lib/mix/tasks/soundcheck.ex) compiles the host project first. With `--no-compile`, Mix still puts the existing build on the code path. The task reads the selected Credo configuration and passes the checks, parameters and source scope to [Runner](../lib/soundcheck/runner.ex). `--all` and `--only` override check selection but keep the configured parameters. `Runner` parses Elixir files, builds and links the graph, runs the checks and sorts findings by file, position and rule ID.
+The [Mix task](../lib/mix/tasks/soundcheck.ex) compiles the host project first. With `--no-compile`, Mix still puts the existing build on the code path. The task reads the selected Credo configuration and resolves it with the command line into a [Plan](../lib/soundcheck/plan.ex): the checks, their parameters, the links they need, the source roots and the baseline files. `--all` and `--only` override check selection but keep the configured parameters. The task keeps argument parsing, error messages and IO; [Runner](../lib/soundcheck/runner.ex) executes the plan, and `Runner.run/1` still accepts the keyword options it always did. `Runner` parses Elixir files, builds and links the graph, runs the checks and sorts findings by file, position and rule ID.
 
 `Runner.Result` keeps four separate outputs: diagnostics, graph counts, unparsable Elixir files and unreadable HEEx or JavaScript files. This distinction matters even for an empty report. A CI job must be able to tell whether a clean run examined all its inputs. Section 9 covers exit status and writes.
 
@@ -103,6 +105,9 @@ lib/
     path_filter.ex                       # path segments and regexes
     suppression.ex                       # soundcheck:disable comments (Elixir, HEEx, JS)
     baseline.ex                          # fingerprints of accepted findings
+    reporting.ex                         # suppression, baseline, excluded_paths, in that order
+    rule/config.ex                       # a check's params: defaults, config, strict override
+    plan.ex                              # what a mix soundcheck run does, resolved once
     runner.ex                            # drives the engine for mix soundcheck
 
     route.ex                             # live route metadata and mount hook type
@@ -223,7 +228,7 @@ end
 `run_on_all/4` does four things:
 
 1. It computes the rule's diagnostics for the whole project.
-2. It drops diagnostics that are suppressed, unverifiable in non-strict mode, in `excluded_paths`, or present in the baseline.
+2. It resolves the check's params with `Rule.Config.resolve/3`, and `Reporting.report/2` drops diagnostics that are suppressed, present in the baseline or in `excluded_paths`. `Rule.run/4` has already dropped unverifiable ones outside strict mode.
 3. It keeps the diagnostics anchored in `source_files`, which Credo has narrowed to the files the check covers, plus the anchorless JavaScript ones.
 4. It converts each diagnostic to a `Credo.Issue` with `format_issue/3` and appends the issues to the exec.
 
@@ -1071,7 +1076,7 @@ The plugin entry in `.credo.exs` can define project roots, for example:
 
 The standalone task rejects `paths: []`, any explicit Elixir glob that matches nothing and any explicit JS root without a matching regular file. The defaults need not all exist. `js_paths: []` turns off directory scanning. Unknown options, stray arguments and missing explicitly requested configurations also stop the task.
 
-Under Credo, a check's `excluded_paths` hides issues without removing input. By contrast, `graph_excluded_paths` keeps files out of the graph entirely. For example, a test LiveView that renders a shared component can change the list of event receivers even if the check hides all issues in that test file.
+A check's `excluded_paths` hides issues without removing input. Under Credo it defaults to the test directories. `mix soundcheck` defaults it to `[]` and honors only an explicit setting in `.credo.exs`, because explicit `--path` globs and custom roots under `test/` report there. Regexes and relative string entries match the reported file (the anchor's, or the primary file for JavaScript-only findings) relative to the working directory, whether a glob or JavaScript root named it relatively or absolutely; an absolute string entry matches the absolute path. Relative entries never see the absolute path, so `"test"` cannot hide every file of a project checked out under a `test` directory. `graph_excluded_paths` stays Credo-only: the standalone scope comes from `paths`. By contrast, `graph_excluded_paths` keeps files out of the graph entirely. For example, a test LiveView that renders a shared component can change the list of event receivers even if the check hides all issues in that test file.
 
 Consider an umbrella with a shared component in `apps/ui/lib`, views in `apps/shop/lib` and a socket under `apps/shop/assets/js`. The default Elixir globs cover both apps. The default JS root does not cover the nested socket. Set `js_paths: ["apps/shop/assets/js"]` in the plugin entry. Both entry points can now see that registry, including during baseline generation.
 
@@ -1108,7 +1113,24 @@ The same distinction applies to custom Elixir layouts. For `src` alongside `lib`
 
 Selection and parameter resolution are independent. With the configuration above, `--only SC101` still ignores analytics events and includes unverifiable SC101 findings. It need not compute links for unrelated checks. Credo can separately filter by category, priority and file.
 
-### 8.3 How parameters affect the analysis
+### 8.3 Differences between the entry points
+
+Both entry points resolve a check's params with `Rule.Config.resolve/3` and filter findings with `Reporting.report/2`. They differ on purpose in the following:
+
+| Concern | `mix credo` | `mix soundcheck` |
+|---|---|---|
+| Check selection | Credo's config, `--checks`, `--ignore`, categories, priorities | `Plan`: defaults with config changes, `--all`, `--only` |
+| Strict mode | Each check's `strict`; Credo's `--strict` only changes Credo's priority filter | `--strict` enables it for every check; without it each check keeps its setting |
+| Elixir scope | Credo's `files`, minus `graph_excluded_paths` | `paths` or `--path`; `graph_excluded_paths` does not apply |
+| Default `excluded_paths` | `[~r"/test/", "test"]` | `[]` |
+| Report narrowing | Issues only for the files Credo hands the check (`files`, `mix credo PATH`, `diff`) | Every finding in the analyzed scope |
+| Output | One issue per finding at its anchor; JavaScript-only findings without a line | Every location, in text, JSON or SARIF |
+| Baseline | Reads `.soundcheck_baseline.exs` | Chooses, skips or writes the file |
+| Skipped files | Credo handles Elixir files that do not parse; unreadable HEEx and JavaScript go unreported | Named, with exit status 2 |
+
+A baseline matches in both only when the two Elixir scopes agree. `test/integration/parity_test.exs` checks that, with aligned scopes, both report the same findings with the same fingerprints.
+
+### 8.4 How parameters affect the analysis
 
 The [parameter reference](../README.md#check-specific-parameters) gives the defaults. The point at which a parameter acts determines what an override can change:
 
@@ -1210,7 +1232,7 @@ The message includes any suggestion. The renderer does not export baseline finge
 
 ### 9.5 Suppression comments
 
-`Rule.drop_silenced/3` applies `soundcheck:disable-line`, `disable-next-line` and `disable-file` at the primary or anchor location before comparing fingerprints. A fingerprint includes the rule ID, relative file, message and ordinal among identical findings in that file. Inserting unrelated lines leaves it unchanged. Suppressing one identical finding can change the others' ordinals, which is why suppression comes first.
+`Reporting.report/2` applies `soundcheck:disable-line`, `disable-next-line` and `disable-file` at the primary or anchor location before comparing fingerprints. A fingerprint includes the rule ID, relative file, message and ordinal among identical findings in that file. Inserting unrelated lines leaves it unchanged. Suppressing one identical finding can change the others' ordinals, which is why suppression comes first.
 
 ```elixir
 # soundcheck:disable-next-line SC107 -- the parent application installs a handler
@@ -1235,6 +1257,8 @@ The baseline represents accepted debt. Every run still analyzes the files. A mis
 2. Count earlier occurrences of the same `{id, relative_file, message}`. The first ordinal is zero.
 3. Join the ID, relative path, message and decimal ordinal with NUL bytes. Hash with SHA-256 and keep the first 16 lowercase hexadecimal characters.
 4. Compare fingerprints with the loaded set, or serialize unique sorted `{id, relative_file, fingerprint}` tuples when writing.
+
+`Reporting.report/2` fingerprints every finding after suppression and before `excluded_paths` hides any. The writer records the visible findings with those fingerprints, so an exclusion never shifts the ordinals of the findings that stay, and Credo, which fingerprints the same way, matches them.
 
 Suppose a file has two identical warnings at lines 10 and 30. Moving both down five lines preserves ordinals 0 and 1. Removing the first leaves the second with ordinal 0. Changing the message or moving the file changes the hash input even if the line stays the same.
 

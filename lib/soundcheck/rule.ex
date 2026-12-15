@@ -1,11 +1,11 @@
 defmodule Soundcheck.Rule do
   @moduledoc false
-  # Keep analysis and suppression common to both entry points. Credo needs
-  # one issue per finding, while standalone reports can show every span.
+  # Keep analysis common to both entry points: `Soundcheck.Rule.Config`
+  # resolves params and `Soundcheck.Reporting` decides what gets reported.
+  # Credo needs one issue per finding, while standalone reports can show
+  # every span.
 
-  alias Soundcheck.Baseline
   alias Soundcheck.Diagnostic
-  alias Soundcheck.Suppression
 
   @type confidence :: Soundcheck.Diagnostic.confidence()
   @type tier :: :syntactic | :semantic
@@ -45,25 +45,5 @@ defmodule Soundcheck.Rule do
     |> check.analyze(links, params)
     |> Diagnostic.normalize()
     |> Enum.reject(&(Diagnostic.unverifiable?(&1) and not strict?))
-  end
-
-  @doc """
-  Drops the diagnostics a `soundcheck:disable-*` comment suppresses, then
-  those whose fingerprint is in `baseline`. `load` returns the suppression
-  directives of a file.
-
-  Suppression comes first: a fingerprint counts a finding's position among
-  identical findings in its file, and a baseline records that count
-  without the suppressed ones.
-  """
-  @spec drop_silenced(
-          [Diagnostic.t()],
-          MapSet.t(String.t()),
-          (Path.t() -> [Suppression.directive()])
-        ) :: [Diagnostic.t()]
-  def drop_silenced(diagnostics, baseline, load \\ &Suppression.file_directives/1) do
-    diagnostics
-    |> Suppression.reject(load)
-    |> Baseline.reject(baseline)
   end
 end

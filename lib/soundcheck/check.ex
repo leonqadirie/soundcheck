@@ -16,7 +16,7 @@ defmodule Soundcheck.Check do
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
   alias Soundcheck.Once
-  alias Soundcheck.PathFilter
+  alias Soundcheck.Reporting
   alias Soundcheck.Rule
   alias Soundcheck.Suppression
 
@@ -26,7 +26,8 @@ defmodule Soundcheck.Check do
   @param_docs [
     excluded_paths:
       "Paths the check does not report in (binaries as path segments, or regexes). " <>
-        "The files still feed the analysis; the plugin's `graph_excluded_paths` leaves files out of it.",
+        "The files still feed the analysis; the plugin's `graph_excluded_paths` leaves files out of it. " <>
+        "`mix soundcheck` applies it only where it is set.",
     strict: "Unused."
   ]
 
@@ -116,7 +117,8 @@ defmodule Soundcheck.Check do
 
   @doc """
   The generated `run_on_all_source_files/3`: analyzes the project and
-  appends the check's issues to the run. A diagnostic becomes an issue
+  appends the check's issues to the run. `Soundcheck.Reporting` decides
+  which diagnostics get reported. A reported diagnostic becomes an issue
   when its anchor file is among `source_files`, which Credo has already
   narrowed to the files this check covers. Anchorless diagnostics are
   filed under their JavaScript file, and need at least one source file.
@@ -127,7 +129,7 @@ defmodule Soundcheck.Check do
   def run_on_all(_check, _exec, [], _params), do: :ok
 
   def run_on_all(check, exec, [first | _] = source_files, params) do
-    resolved = resolve_params(check, params)
+    resolved = Rule.Config.resolve(check, params)
     by_bucket = Enum.group_by(diagnostics(check, resolved), &bucket/1)
 
     anchored =
@@ -145,7 +147,7 @@ defmodule Soundcheck.Check do
   """
   @spec run_on_file(module(), SourceFile.t(), keyword()) :: [Credo.Issue.t()]
   def run_on_file(check, %SourceFile{} = source_file, params) do
-    resolved = resolve_params(check, params)
+    resolved = Rule.Config.resolve(check, params)
     by_bucket = Enum.group_by(diagnostics(check, resolved), &bucket/1)
     file_issues(check, source_file, by_bucket, resolved)
   end
@@ -153,15 +155,11 @@ defmodule Soundcheck.Check do
   # Expand paths before matching: Credo uses relative filenames but the
   # graph can hold absolute ones.
   defp file_issues(check, %SourceFile{filename: filename} = source_file, by_bucket, params) do
-    if PathFilter.excluded?(filename, Keyword.fetch!(params, :excluded_paths)) do
-      []
-    else
-      issue_meta = IssueMeta.for(source_file, params)
+    issue_meta = IssueMeta.for(source_file, params)
 
-      by_bucket
-      |> Map.get(Path.expand(filename), [])
-      |> Enum.map(&to_issue(&1, issue_meta, check))
-    end
+    by_bucket
+    |> Map.get(Path.expand(filename), [])
+    |> Enum.map(&to_issue(&1, issue_meta, check))
   end
 
   # IssueMeta needs a parsed file even for JavaScript. Borrow one and
@@ -170,9 +168,7 @@ defmodule Soundcheck.Check do
     issue_meta = IssueMeta.for(source_file, params)
 
     for diagnostic <- Map.get(by_bucket, :unanchored, []),
-        file = Path.relative_to_cwd(diagnostic.primary.file),
-        not PathFilter.excluded?(file, Keyword.fetch!(params, :excluded_paths)),
-        do: %{to_issue(diagnostic, issue_meta, check) | filename: file}
+        do: %{to_issue(diagnostic, issue_meta, check) | filename: Reporting.file(diagnostic)}
   end
 
   defp diagnostics(check, params) do
@@ -180,9 +176,15 @@ defmodule Soundcheck.Check do
 
     check
     |> Rule.run(graph, links, params)
-    |> Rule.drop_silenced(baseline(), &directives/1)
+    |> Reporting.report(
+      baseline: baseline(),
+      directives: &directives/1,
+      excluded_paths: %{check => Keyword.fetch!(params, :excluded_paths)}
+    )
   end
 
+  # Checks run concurrently and each reports on its own, so share parsed
+  # directives across them.
   defp directives(file),
     do: Once.run({__MODULE__, :directives, file}, fn -> Suppression.file_directives(file) end)
 
@@ -190,10 +192,6 @@ defmodule Soundcheck.Check do
   defp bucket(%Diagnostic{anchor: anchor}), do: Path.expand(anchor.file)
 
   defp baseline, do: Once.run({__MODULE__, :baseline}, &Baseline.load/0)
-
-  # Preserve Credo's `priority` and `exit_status` overrides for
-  # `format_issue/3`.
-  defp resolve_params(check, params), do: Keyword.merge(check.param_defaults(), params)
 
   @doc """
   Projects a diagnostic onto a single-location Credo issue at its anchor.

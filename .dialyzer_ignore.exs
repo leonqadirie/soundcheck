@@ -9,6 +9,5 @@
   {"lib/soundcheck/analysis/render_reach.ex", :call_without_opaque},
   {"lib/soundcheck/analysis/render_reach.ex", :call_with_opaque},
   {"lib/soundcheck/js/object_names.ex", :call_without_opaque},
-  {"lib/soundcheck/js/object_names.ex", :call_with_opaque},
-  {"lib/soundcheck/runner.ex", :call_without_opaque}
+  {"lib/soundcheck/js/object_names.ex", :call_with_opaque}
 ]
