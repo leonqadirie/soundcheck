@@ -3,7 +3,7 @@ defmodule Soundcheck.Elixir.Sigils do
   # The innermost module and function own a sigil. Preserve columns and
   # token metadata when parsing so we can locate its body.
 
-  alias Soundcheck.Elixir.Names
+  alias Soundcheck.Elixir.Scope
   alias Soundcheck.Heex.OffsetMap
   alias Soundcheck.Heex.Parser
   alias Soundcheck.Heex.Template
@@ -52,7 +52,7 @@ defmodule Soundcheck.Elixir.Sigils do
        do: [%Sigil{meta: meta, body_meta: body_meta, body: body, owner: owner(ctx)} | acc]
 
   defp walk({:defmodule, _meta, [name, body]}, ctx, acc),
-    do: walk(body, %{ctx | module: Names.module_name(name, ctx.module), fun: nil}, acc)
+    do: walk(body, %{ctx | module: Scope.module_name(name, ctx.module), fun: nil}, acc)
 
   defp walk({kind, _meta, [head | body]}, ctx, acc) when kind in [:def, :defp] do
     walk(body, %{ctx | fun: fun_name(head)}, acc)

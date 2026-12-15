@@ -331,7 +331,7 @@ The first EEx clause uses the block head. A later clause can carry a pattern suc
    - A closing tag that matches no open element (within the current EEx clause) is dropped.
    - An EEx middle or end expression outside a block is dropped; a block still open at end of input closes with `close: :missing`.
    - An unterminated `{` expression or `<%` tag ends lexing at that point; the nodes before it stay intact.
-3. **Parse embedded Elixir.** `Heex.Expr` calls `Code.string_to_quoted/2` with `columns: true` and `token_metadata: true` from line 1, column 1. It normalizes columns and remaps AST metadata, including nested positions. Giving the parser the final column directly would shift continuation lines incorrectly on Elixir 1.18.
+3. **Parse embedded Elixir.** `Heex.Parser` calls `Code.string_to_quoted/2` with `columns: true` and `token_metadata: true` from line 1, column 1. It normalizes columns and remaps AST metadata, including nested positions. Giving the parser the final column directly would shift continuation lines incorrectly on Elixir 1.18.
 4. **Complete EEx heads.** The parser supplies the closing code when parsing an opening expression. `for x <- @xs do` needs `end`; `Enum.map(@xs, fn x ->` needs `end)`. It removes the arrow from middle clause heads before parsing them separately. Readers skip expressions that still do not parse.
 
 **Recovery example.** In `<section><span>text</section>`, the closing tag matches the outer frame. The parser marks the span element's close as `:missing` and closes the section normally. A tree with `Template.errors` can still support checks on other elements. This differs from failing to read a template at all, which makes the run incomplete.

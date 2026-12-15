@@ -41,7 +41,7 @@ defmodule Soundcheck.Beam.Introspect do
   @spec live(module()) ::
           {:ok, live_info()} | {:error, :not_loadable | :not_live | :unexpected_shape}
   def live(module) do
-    probe({:live, module}, module, :__live__, 0, fn
+    probe({:live, module}, module, :__live__, :not_live, fn
       %{kind: :view, lifecycle: %{mount: hooks}} ->
         with {:ok, hooks} <- mount_hooks(hooks),
              do: {:ok, %LiveInfo{kind: :view, on_mount: hooks}}
@@ -52,10 +52,6 @@ defmodule Soundcheck.Beam.Introspect do
       _other ->
         {:error, :unexpected_shape}
     end)
-    |> case do
-      {:error, :undefined} -> {:error, :not_live}
-      result -> result
-    end
   end
 
   @doc """
@@ -71,7 +67,7 @@ defmodule Soundcheck.Beam.Introspect do
           {:ok, %{atom() => component()}}
           | {:error, :not_loadable | :no_components | :unexpected_shape}
   def components(module) do
-    probe({:components, module}, module, :__components__, 0, fn
+    probe({:components, module}, module, :__components__, :no_components, fn
       components when is_map(components) ->
         if Enum.all?(components, &component?/1),
           do: {:ok, components},
@@ -80,10 +76,6 @@ defmodule Soundcheck.Beam.Introspect do
       _other ->
         {:error, :unexpected_shape}
     end)
-    |> case do
-      {:error, :undefined} -> {:error, :no_components}
-      result -> result
-    end
   end
 
   @doc """
@@ -99,7 +91,7 @@ defmodule Soundcheck.Beam.Introspect do
   @spec live_routes(module()) ::
           {:ok, [Route.t()]} | {:error, :not_loadable | :not_a_router | :unexpected_shape}
   def live_routes(router) do
-    probe({:live_routes, router}, router, :__routes__, 0, fn
+    probe({:live_routes, router}, router, :__routes__, :not_a_router, fn
       routes when is_list(routes) ->
         routes
         |> Enum.filter(&match?(%{metadata: %{phoenix_live_view: _}}, &1))
@@ -108,10 +100,6 @@ defmodule Soundcheck.Beam.Introspect do
       _other ->
         {:error, :unexpected_shape}
     end)
-    |> case do
-      {:error, :undefined} -> {:error, :not_a_router}
-      result -> result
-    end
   end
 
   @doc """
@@ -173,13 +161,13 @@ defmodule Soundcheck.Beam.Introspect do
     end)
   end
 
-  # Each decoder must reject unknown shapes. Callers translate `:undefined`
-  # into the error for the missing probe.
-  defp probe(key, module, fun, arity, decode) do
+  # Each decoder must reject unknown shapes. `missing` is the error for a
+  # module without the probed function.
+  defp probe(key, module, fun, missing, decode) do
     Once.run({__MODULE__, key}, fn ->
       cond do
         not loaded?(module) -> {:error, :not_loadable}
-        not function_exported?(module, fun, arity) -> {:error, :undefined}
+        not function_exported?(module, fun, 0) -> {:error, missing}
         true -> decode.(apply(module, fun, []))
       end
     end)

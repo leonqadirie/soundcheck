@@ -41,7 +41,10 @@ defmodule Soundcheck.Elixir.Phoenix.Router do
             []
 
           block ->
-            live_declarations(statements(block), join_path(prefix, scope_path(block_form, args)))
+            live_declarations(
+              Scope.statements(block),
+              join_path(prefix, scope_path(block_form, args))
+            )
         end
 
       _statement ->
@@ -52,7 +55,7 @@ defmodule Soundcheck.Elixir.Phoenix.Router do
   defp router_hooks({form, _, args}, env, file) when is_atom(form) and is_list(args) do
     nested =
       if block = do_block(args),
-        do: block |> statements() |> Enum.flat_map(&router_hooks(&1, env, file)),
+        do: block |> Scope.statements() |> Enum.flat_map(&router_hooks(&1, env, file)),
         else: []
 
     session = if live_session?(form), do: session_hooks(args), else: []
@@ -71,9 +74,6 @@ defmodule Soundcheck.Elixir.Phoenix.Router do
       hook -> [hook]
     end
   end
-
-  defp statements({:__block__, _meta, statements}), do: statements
-  defp statements(statement), do: [statement]
 
   defp do_block(args), do: Enum.find_value(args, &(Keyword.keyword?(&1) && &1[:do]))
 

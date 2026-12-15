@@ -62,25 +62,15 @@ defmodule Soundcheck.Config do
 
   defp checks(list) when is_list(list), do: soundcheck_entries(list)
 
-  defp checks(%{} = map),
-    do:
-      soundcheck_entries(Map.get(map, :enabled, []) ++ Map.get(map, :extra, []))
-      |> disable(Map.get(map, :disabled, []))
+  defp checks(%{} = map) do
+    disabled = for {check, _params} <- Map.get(map, :disabled, []), do: {check, false}
+    soundcheck_entries(Map.get(map, :enabled, []) ++ Map.get(map, :extra, []) ++ disabled)
+  end
 
   defp checks(_none), do: %{}
 
   defp soundcheck_entries(entries) do
     for {check, params} <- entries, soundcheck_check?(check), into: %{}, do: {check, params}
-  end
-
-  defp disable(checks, disabled) do
-    Enum.reduce(disabled, checks, fn
-      {check, _params}, acc ->
-        if soundcheck_check?(check), do: Map.put(acc, check, false), else: acc
-
-      _other, acc ->
-        acc
-    end)
   end
 
   defp soundcheck_check?(check) when is_atom(check),

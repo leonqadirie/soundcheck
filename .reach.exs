@@ -105,24 +105,19 @@
     # internals.
     internal: [
       "Soundcheck.Heex.Lexer",
-      "Soundcheck.Heex.Expr",
       "Soundcheck.Heex.Parser",
       "Soundcheck.Heex.OffsetMap",
       "Soundcheck.JS.Lexer",
-      "Soundcheck.JS.Tokens",
-      "Soundcheck.Elixir.Names",
       "Soundcheck.Elixir.Sigils",
       # Checks read Phoenix declarations from ModuleIndex entries, not by
       # re-running the extractors. Scope and EmbedTemplates stay public:
       # checks expand aliases and Graph.Templates matches the struct.
       "Soundcheck.Elixir.Phoenix.Component",
       "Soundcheck.Elixir.Phoenix.Hook",
-      "Soundcheck.Elixir.Phoenix.Kind",
       "Soundcheck.Elixir.Phoenix.Router"
     ],
     internal_callers: [
       {"Soundcheck.Heex.Lexer", ["Soundcheck.Heex.Parser"]},
-      {"Soundcheck.Heex.Expr", ["Soundcheck.Heex.Parser"]},
       # Reach can attribute functions after a nested `defmodule` to that
       # module. Include Facts, Entry and Sigil alongside their parents.
       {"Soundcheck.Heex.Parser",
@@ -130,20 +125,11 @@
       {"Soundcheck.Heex.OffsetMap",
        [
          "Soundcheck.Heex.Parser",
-         "Soundcheck.Heex.Expr",
          "Soundcheck.Elixir.Sigils",
          "Soundcheck.Elixir.Sigils.*"
        ]},
       {"Soundcheck.JS.Lexer",
-       ["Soundcheck.JS.Extractor", "Soundcheck.JS.Extractor.*", "Soundcheck.JS.Tokens"]},
-      {"Soundcheck.JS.Tokens", ["Soundcheck.JS.Extractor", "Soundcheck.JS.Extractor.*"]},
-      {"Soundcheck.Elixir.Names",
-       [
-         "Soundcheck.Elixir.ModuleIndex",
-         "Soundcheck.Elixir.ModuleIndex.*",
-         "Soundcheck.Elixir.Sigils",
-         "Soundcheck.Elixir.Sigils.*"
-       ]},
+       ["Soundcheck.JS.Extractor", "Soundcheck.JS.Extractor.*"]},
       {"Soundcheck.Elixir.Sigils",
        ["Soundcheck.Elixir.ModuleIndex", "Soundcheck.Elixir.ModuleIndex.*"]},
       {"Soundcheck.Elixir.Phoenix.Component",
@@ -155,8 +141,6 @@
          "Soundcheck.Elixir.Phoenix.Router",
          "Soundcheck.Elixir.Phoenix.Router.*"
        ]},
-      {"Soundcheck.Elixir.Phoenix.Kind",
-       ["Soundcheck.Elixir.ModuleIndex", "Soundcheck.Elixir.ModuleIndex.*"]},
       {"Soundcheck.Elixir.Phoenix.Router",
        ["Soundcheck.Elixir.ModuleIndex", "Soundcheck.Elixir.ModuleIndex.*"]}
     ]
