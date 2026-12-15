@@ -14,7 +14,9 @@ defmodule Soundcheck.Rules.Events.UnhandledInfoMessage do
       check: """
       Flags messages a LiveView sends to itself (`send(self(), msg)`,
       `Process.send/3`, `Process.send_after/3`) that no `handle_info/2`
-      clause accepts. LiveView crashes the process on an unhandled message.
+      clause accepts. Without `handle_info/2`, LiveView logs the message at
+      debug level and drops it. If the callback exists but no clause matches,
+      the LiveView crashes with `FunctionClauseError`.
 
       Before:
 
