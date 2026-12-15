@@ -7,16 +7,17 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
     confidence: :medium,
     tier: :syntactic,
     default: false,
-    summary: "Database and HTTP calls in `mount/3` that run for both mounts",
+    summary: "Database, HTTP, and context calls in `mount/3` that run for both mounts",
     param_defaults: [
-      expensive_modules: [~r/\.Repo$/, ~r/^(Req|Finch|HTTPoison|Tesla)$/]
+      expensive_modules: [~r/\.Repo$/, ~r/^(Req|Finch|HTTPoison|Tesla)$/],
+      context_functions: [~r/\.list_\w+$/, ~r/\.get_\w+!?$/, ~r/\.fetch_\w+!?$/]
     ],
     explanations: [
       check: """
-      Flags database and HTTP calls in a LiveView's `mount/3` outside a
+      Flags database, HTTP, and context calls in `mount/3` outside a
       `connected?(socket)` branch. `mount/3` runs twice per page load, once
       for the disconnected HTTP render and once when the socket connects, so
-      the query or request runs twice.
+      the work runs twice.
 
       Before:
 
@@ -38,12 +39,18 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
       `if connected?(socket)` (or a compound such as
       `if connected?(socket) and enabled?()`) do not count. Modules match
       `expensive_modules` (atoms or regexes on the alias-expanded name).
+      `context_functions` matches calls into the project's own modules.
+      By default, `Blog.list_posts()` counts even when `mount/3` never
+      calls the repo directly.
+
       Pages that must render the data on the first, disconnected response
       (for search engines) load it in both mounts on purpose; leave this
       check off for them.
       """,
       params: [
-        expensive_modules: "Modules whose calls count as expensive: atoms or regexes."
+        expensive_modules: "Modules whose calls count as expensive: atoms or regexes.",
+        context_functions:
+          "Expensive calls in the project's own modules: `Mod.fun` names, regexes or exact."
       ]
     ]
 
@@ -56,11 +63,13 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, params) do
+    contexts = Helpers.context_modules(graph)
+
     for %{kind: :live_view} = entry <- graph.modules,
         clause <- Helpers.clauses(entry, :mount, 3),
         %{module: module} = call <- Calls.remote(clause.body, entry.aliases, guard: :connected),
         module != nil,
-        NameFilter.matches_any?(module, Keyword.fetch!(params, :expensive_modules)) do
+        expensive?(call, contexts, params) do
       span = Span.covering(entry.file, call.start, call.written)
 
       Diagnostic.new(
@@ -71,5 +80,15 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
           "when disconnected."
       )
     end
+  end
+
+  defp expensive?(call, contexts, params) do
+    NameFilter.matches_any?(call.module, Keyword.fetch!(params, :expensive_modules)) or
+      Helpers.context_call?(
+        contexts,
+        call.module,
+        call.fun,
+        Keyword.fetch!(params, :context_functions)
+      )
   end
 end
