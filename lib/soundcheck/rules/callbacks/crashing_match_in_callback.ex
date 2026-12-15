@@ -8,14 +8,14 @@ defmodule Soundcheck.Rules.Callbacks.CrashingMatchInCallback do
     tier: :syntactic,
     default: false,
     summary:
-      "`{:ok, _} = call()` matches in LiveView callbacks, which crash the process and lose unsaved state when the call fails",
+      "`{:ok, _} = call()` matches in LiveView callbacks that crash the process and discard its assigns on failure",
     explanations: [
       check: """
       Flags tagged-tuple matches on a call's result, such as
       `{:ok, post} = Blog.update_post(...)`, in LiveView and LiveComponent
-      callbacks. When the call returns anything else, the match raises, the
-      LiveView process crashes, and the browser remounts it: the user sees
-      a flash of reloading and loses unsaved state, such as form input.
+      callbacks. When the call returns anything else, the match raises and
+      the LiveView crashes. A remount loses state held only in assigns.
+      LiveView can recover input from forms with an `id` and `phx-change`.
 
       Before:
 
@@ -95,8 +95,8 @@ defmodule Soundcheck.Rules.Callbacks.CrashingMatchInCallback do
         __MODULE__,
         span,
         "`{#{inspect(tag)}, ...} = #{written}(...)` in `#{name}/#{arity}` crashes the " <>
-          "#{kind_name(kind)} when the call returns anything else, and the user loses " <>
-          "unsaved state.",
+          "#{kind_name(kind)} when the call returns anything else. The remount loses " <>
+          "state held only in assigns.",
         suggestion: "Handle the other results with `case` or `with`."
       )
     end
