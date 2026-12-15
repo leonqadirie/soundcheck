@@ -93,4 +93,20 @@ defmodule Soundcheck.Rules.Forms.FormMarkupTest do
       assert [] = analyze(FormWithoutRecovery, source)
     end
   end
+
+  describe "form_tags" do
+    test "SC801, SC802, and SC803 skip a custom form component until form_tags lists it" do
+      source =
+        live(~S"""
+            <.app_form for={@changeset} phx-change="validate" phx-submit="save">
+              <.input field={@changeset[:title]} />
+            </.app_form>
+        """)
+
+      for rule <- [FormForChangeset, ChangeWithoutDebounce, FormWithoutRecovery] do
+        assert [] = analyze(rule, source)
+        assert [_diagnostic] = analyze(rule, source, form_tags: [".app_form"]), inspect(rule)
+      end
+    end
+  end
 end

@@ -8,7 +8,10 @@ defmodule Soundcheck.Rules.Forms.ChangeWithoutDebounce do
     tier: :syntactic,
     default: false,
     summary: "Text inputs in `phx-change` forms without `phx-debounce`",
-    param_defaults: [input_types: ["text", "search", "email", "textarea", "url", "tel"]],
+    param_defaults: [
+      form_tags: ["form", ".form", ".simple_form", "Phoenix.Component.form"],
+      input_types: ["text", "search", "email", "textarea", "url", "tel"]
+    ],
     explanations: [
       check: """
       Flags text-like inputs in a form with `phx-change` that set no
@@ -29,8 +32,12 @@ defmodule Soundcheck.Rules.Forms.ChangeWithoutDebounce do
       when an `<.input>` component sets no type (it defaults to `text`).
       `<textarea>` always counts. A `phx-debounce` or `phx-throttle` on the
       input or on the form silences the check.
+
+      The check skips custom form components unless you list them in `form_tags`.
       """,
       params: [
+        form_tags:
+          "Form tags as written in HEEx: `form`, `.name` for local components, or `Module.name` for remote ones.",
         input_types: "Input types that count as text-like."
       ]
     ]
@@ -48,7 +55,7 @@ defmodule Soundcheck.Rules.Forms.ChangeWithoutDebounce do
   def analyze(%Graph{} = graph, _links, params) do
     for template <- graph.templates,
         %Node.Element{} = form <- Walker.elements(template.root),
-        form?(form),
+        Helpers.form?(form, params),
         Helpers.attr?(form, "phx-change"),
         not Enum.any?(@rate_limits, &Helpers.attr?(form, &1)),
         input <- Walker.elements(form.children),
@@ -62,8 +69,6 @@ defmodule Soundcheck.Rules.Forms.ChangeWithoutDebounce do
       )
     end
   end
-
-  defp form?(%Node.Element{tag: tag}), do: tag in ["form", ".form", ".simple_form"]
 
   defp text_input?(%Node.Element{kind: :html, tag: "textarea"}, _types), do: true
 

@@ -9,6 +9,7 @@ defmodule Soundcheck.Rules.Forms.FormWithoutRecovery do
     default: false,
     summary:
       "`phx-submit` forms without an `id` or `phx-change`, whose input LiveView cannot restore after a reconnect",
+    param_defaults: [form_tags: ["form", ".form", ".simple_form", "Phoenix.Component.form"]],
     explanations: [
       check: """
       Flags `phx-submit` forms that LiveView cannot recover after a
@@ -34,7 +35,13 @@ defmodule Soundcheck.Rules.Forms.FormWithoutRecovery do
       place of `phx-change`; `phx-auto-recover="ignore"` opts a form out of
       recovery and silences the check. Forms with a dynamic attribute list
       (`<.form {@rest}>`) are skipped, because the list may carry both.
-      """
+
+      The check skips custom form components unless you list them in `form_tags`.
+      """,
+      params: [
+        form_tags:
+          "Form tags as written in HEEx: `form`, `.name` for local components, or `Module.name` for remote ones."
+      ]
     ]
 
   alias Soundcheck.Analysis.Anchors
@@ -42,12 +49,13 @@ defmodule Soundcheck.Rules.Forms.FormWithoutRecovery do
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Walker
+  alias Soundcheck.Rules.Helpers
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _links, _params) do
+  def analyze(%Graph{} = graph, _links, params) do
     for template <- graph.templates,
-        %Node.Element{tag: tag} = form <- Walker.elements(template.root),
-        tag in ["form", ".form", ".simple_form"],
+        %Node.Element{} = form <- Walker.elements(template.root),
+        Helpers.form?(form, params),
         attrs = Map.new(form.attrs, &{&1.name, &1}),
         Map.has_key?(attrs, "phx-submit"),
         not Map.has_key?(attrs, :root),
