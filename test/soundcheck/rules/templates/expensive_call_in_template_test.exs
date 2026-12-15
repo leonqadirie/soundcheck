@@ -37,5 +37,19 @@ defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplateTest do
       source = live(~S|    <p>{@post_count} {Enum.map(@posts, & &1.title)}</p>|)
       assert [] = analyze(ExpensiveCallInTemplate, source)
     end
+
+    test "fires on context calls into the project's own modules, not on query building" do
+      context = {"lib/my_app/blog.ex", "defmodule MyApp.Blog do\n  def list_posts, do: []\nend\n"}
+
+      source =
+        live(
+          ~S|    <p :for={p <- MyApp.Blog.list_posts()}>{p}</p>{Ecto.Query.from(p in "posts")}|
+        )
+
+      assert texts(
+               source,
+               analyze(ExpensiveCallInTemplate, [context, {"lib/post_live.ex", source}])
+             ) == ["MyApp.Blog.list_posts"]
+    end
   end
 end

@@ -6,6 +6,7 @@ defmodule Soundcheck.Rules.Helpers do
   alias Soundcheck.Analysis.Suggest
   alias Soundcheck.Diagnostic
   alias Soundcheck.Graph
+  alias Soundcheck.NameFilter
 
   @doc "The LiveViews and LiveComponents among `graph`'s modules."
   @spec live_entries(Graph.t()) :: [Soundcheck.Elixir.ModuleIndex.Entry.t()]
@@ -24,6 +25,22 @@ defmodule Soundcheck.Rules.Helpers do
       entry -> entry.aliases
     end
   end
+
+  @doc """
+  The project's own modules that are neither LiveViews, components, nor
+  routers, such as contexts. `context_call?/4` takes the result.
+  """
+  @spec context_modules(Graph.t()) :: MapSet.t(module())
+  def context_modules(graph),
+    do:
+      for(%{kind: :other, name: name} <- graph.modules, name != nil, into: MapSet.new(), do: name)
+
+  @doc "Whether `module.fun` is a call into one of `contexts` whose name matches `patterns`."
+  @spec context_call?(MapSet.t(module()), module(), atom(), [term()]) :: boolean()
+  def context_call?(contexts, module, fun, patterns),
+    do:
+      MapSet.member?(contexts, module) and
+        NameFilter.matches_any?("#{inspect(module)}.#{fun}", patterns)
 
   @doc "Whether `element` carries an attribute `name`."
   @spec attr?(Soundcheck.Heex.Node.Element.t(), String.t() | atom()) :: boolean()

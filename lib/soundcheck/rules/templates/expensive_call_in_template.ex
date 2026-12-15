@@ -7,9 +7,10 @@ defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplate do
     confidence: :medium,
     tier: :syntactic,
     default: false,
-    summary: "Database, HTTP, and expensive `Enum` calls inside template expressions",
+    summary: "Database, HTTP, context, and expensive `Enum` calls inside template expressions",
     param_defaults: [
-      expensive_modules: [~r/\.Repo$/, ~r/^Ecto\.Query$/, ~r/^(Req|Finch|HTTPoison|Tesla)$/],
+      expensive_modules: [~r/\.Repo$/, ~r/^(Req|Finch|HTTPoison|Tesla)$/],
+      context_functions: [~r/\.list_\w+$/, ~r/\.get_\w+!?$/, ~r/\.fetch_\w+!?$/],
       expensive_functions: [
         {Enum, :sort},
         {Enum, :sort_by},
@@ -39,11 +40,18 @@ defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplate do
 
       Modules match `expensive_modules` (atoms or regexes on the
       alias-expanded name); `{Module, :function}` pairs in
-      `expensive_functions` add individual functions.
+      `expensive_functions` add individual functions. `Ecto.Query` only
+      builds queries, so it does not count by default.
+
+      `context_functions` matches calls into the project's own modules.
+      By default, `Blog.list_posts()` counts even when the template never
+      calls the repo directly.
       """,
       params: [
         expensive_modules: "Modules whose calls count as expensive: atoms or regexes.",
-        expensive_functions: "`{Module, :function}` pairs that count as expensive."
+        expensive_functions: "`{Module, :function}` pairs that count as expensive.",
+        context_functions:
+          "Expensive calls in the project's own modules: `Mod.fun` names, regexes or exact."
       ]
     ]
 
@@ -58,11 +66,13 @@ defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplate do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, _links, params) do
+    contexts = Helpers.context_modules(graph)
+
     for template <- graph.templates,
         aliases = aliases(graph, template),
         expression <- Reads.expressions(template),
         {module, fun, meta, written} <- remote_calls(expression, aliases),
-        expensive?(module, fun, params) do
+        expensive?(module, fun, contexts, params) do
       span = Span.covering(template.file, meta, written)
 
       Diagnostic.new(
@@ -79,9 +89,10 @@ defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplate do
 
   defp aliases(_graph, _template), do: %{}
 
-  defp expensive?(module, fun, params) do
+  defp expensive?(module, fun, contexts, params) do
     NameFilter.matches_any?(module, Keyword.fetch!(params, :expensive_modules)) or
-      {module, fun} in Keyword.fetch!(params, :expensive_functions)
+      {module, fun} in Keyword.fetch!(params, :expensive_functions) or
+      Helpers.context_call?(contexts, module, fun, Keyword.fetch!(params, :context_functions))
   end
 
   defp remote_calls(ast, aliases) do

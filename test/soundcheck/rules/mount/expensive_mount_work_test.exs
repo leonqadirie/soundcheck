@@ -56,6 +56,17 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWorkTest do
       assert text_at(source, diagnostic.primary) == "Repo.exists?"
     end
 
+    test "fires on context calls into the project's own modules" do
+      context = {"lib/my_app/blog.ex", "defmodule MyApp.Blog do\n  def list_posts, do: []\nend\n"}
+      source = mount("    {:ok, assign(socket, :posts, MyApp.Blog.list_posts())}")
+
+      assert [diagnostic] = analyze(ExpensiveMountWork, [context, {"lib/posts_live.ex", source}])
+      assert text_at(source, diagnostic.primary) == "MyApp.Blog.list_posts"
+
+      # A dependency's function with the same shape is not a project context.
+      assert [] = analyze(ExpensiveMountWork, [{"lib/posts_live.ex", source}])
+    end
+
     test "honors expensive_modules" do
       source = mount("    MyApp.Search.run()\n    {:ok, socket}")
       assert [] = analyze(ExpensiveMountWork, source)
