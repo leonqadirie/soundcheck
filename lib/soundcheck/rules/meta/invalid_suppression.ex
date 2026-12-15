@@ -18,13 +18,13 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppression do
 
       Before:
 
-          # soundcheck:disable-next-line SC1O1
-          <button phx-click="legacy">
+          <%!-- soundcheck:disable-next-line SC1O1 --%>
+          <button phx-click="legacy">Open</button>
 
       After:
 
-          # soundcheck:disable-next-line SC101 -- pushed by the legacy widget
-          <button phx-click="legacy">
+          <%!-- soundcheck:disable-next-line SC101 -- pushed by the legacy widget --%>
+          <button phx-click="legacy">Open</button>
 
       A selector is a rule id (`SC101`), a family wildcard (`SC1xx`), or a
       check's short name (`UnhandledEvent`). The check reads Elixir sources,
