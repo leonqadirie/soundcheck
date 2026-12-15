@@ -48,6 +48,9 @@ defmodule Soundcheck.RulesTest do
   test "fetch_ids/1 returns the rules in catalog order and the unknown ids" do
     assert Rules.fetch_ids(["SC1002", "SC101", "SC999"]) ==
              {[Rules.Events.UnhandledEvent, Rules.Hooks.UnusedHook], ["SC999"]}
+
+    assert Rules.fetch_ids(["SC101", "SC101", "SC999", "SC999"]) ==
+             {[Rules.Events.UnhandledEvent], ["SC999"]}
   end
 
   test "suppressions select a rule by id or by name" do

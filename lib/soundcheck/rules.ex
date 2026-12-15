@@ -73,7 +73,7 @@ defmodule Soundcheck.Rules do
   @spec fetch_ids([String.t()]) :: {[module()], unknown :: [String.t()]}
   def fetch_ids(ids) do
     selected = Enum.filter(@rules, &(&1.id() in ids))
-    {selected, ids -- Enum.map(selected, & &1.id())}
+    {selected, Enum.uniq(ids) -- Enum.map(selected, & &1.id())}
   end
 
   @doc """
