@@ -30,9 +30,8 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppression do
       check's short name (`UnhandledEvent`). Each `x` matches exactly one
       digit, so `SC1xx` matches SC101 and `SC10xx` matches SC1001.
 
-      The check reads Elixir sources,
-      `.heex` templates, and JavaScript files; findings in JavaScript appear
-      only in `mix soundcheck`.
+      Both Credo and `mix soundcheck` report invalid suppressions in Elixir
+      sources, `.heex` templates, and JavaScript files.
       """,
       params: [
         strict: "Also report suppressions without a ` -- reason`."
@@ -53,16 +52,20 @@ defmodule Soundcheck.Rules.Meta.InvalidSuppression do
     templates =
       Map.new(for %{origin: :file} = template <- graph.templates, do: {template.file, template})
 
+    js = MapSet.new(graph.js, & &1.file)
+
     for file <- files(graph),
         directive <- Suppression.file_directives(file),
         problem <- problems(directive, known, Keyword.fetch!(params, :strict)) do
       start = {directive.line, directive.column}
       span = Span.new(file, start, {directive.line, directive.column + directive.length})
 
+      # Credo files a finding without an anchor under its JavaScript file.
       anchor =
-        case templates do
-          %{^file => template} -> Anchors.for_template(graph, template, span)
-          _other -> span
+        cond do
+          template = templates[file] -> Anchors.for_template(graph, template, span)
+          MapSet.member?(js, file) -> nil
+          true -> span
         end
 
       Diagnostic.new(__MODULE__, span, problem, anchor: anchor)
