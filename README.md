@@ -326,6 +326,7 @@ Check names below omit the `Soundcheck.Check.<Category>.` prefix. Defaults conta
 |---|---|---|---|
 | `UnhandledEvent`, `UnusedEventHandler` | `ignore_events` | `[]` | Event names to skip: binaries (exact) or regexes |
 | `EventPayloadMismatch` | `metadata_keys` | `[]` | Keys added to click payloads by `LiveSocket` metadata callbacks |
+| `FormFieldMismatch`, `FormForChangeset`, `ChangeWithoutDebounce`, `FormWithoutRecovery` | `form_tags` | `["form", ".form", ".simple_form", "Phoenix.Component.form"]` | Form tags as written in HEEx. List custom components as `.name` for local calls or `Module.name` for remote calls. Other tags are skipped. |
 | `PossiblyUnsetAssign` | `assume_set` | `[:current_user, :current_scope, :flash, :live_action, :page_title]` | Keys the team's conventions guarantee before the first render |
 | `UnreadAssign` | `ignore_assigns` | `[:page_title]` | Keys never reported |
 | `UndeclaredComponentAttr` | `implicit_assigns` | `[:inner_block, :rest, :__changed__, :__given__]` | Assign keys never reported |

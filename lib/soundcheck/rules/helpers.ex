@@ -42,6 +42,10 @@ defmodule Soundcheck.Rules.Helpers do
       MapSet.member?(contexts, module) and
         NameFilter.matches_any?("#{inspect(module)}.#{fun}", patterns)
 
+  @doc "Whether `element` renders a form: its tag is among `params[:form_tags]`."
+  @spec form?(Soundcheck.Heex.Node.Element.t(), keyword()) :: boolean()
+  def form?(element, params), do: element.tag in Keyword.fetch!(params, :form_tags)
+
   @doc "Whether `element` carries an attribute `name`."
   @spec attr?(Soundcheck.Heex.Node.Element.t(), String.t() | atom()) :: boolean()
   def attr?(element, name), do: Enum.any?(element.attrs, &(&1.name == name))

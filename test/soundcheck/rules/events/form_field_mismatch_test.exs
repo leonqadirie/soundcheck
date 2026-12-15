@@ -44,6 +44,13 @@ defmodule Soundcheck.Rules.Events.FormFieldMismatchTest do
     assert text_at(source, diagnostic.primary) == "def"
   end
 
+  test "skips a custom form component until form_tags lists it" do
+    source = live(@changeset, String.replace(@form, ".form", ".app_form"), @handler)
+
+    assert [] = analyze(FormFieldMismatch, source)
+    assert [_diagnostic] = analyze(FormFieldMismatch, source, form_tags: [".app_form"])
+  end
+
   test "names the form from as:, and reads literal name attributes and :let" do
     form = ~S"""
     <.form :let={f} for={@form} phx-change="save">

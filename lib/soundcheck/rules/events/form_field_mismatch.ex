@@ -8,6 +8,7 @@ defmodule Soundcheck.Rules.Events.FormFieldMismatch do
     tier: :syntactic,
     default: false,
     summary: "`handle_event/3` patterns that require a form field the form never sends",
+    param_defaults: [form_tags: ["form", ".form", ".simple_form", "Phoenix.Component.form"]],
     explanations: [
       check: """
       Flags `handle_event/3` clauses whose params pattern requires a form
@@ -37,7 +38,13 @@ defmodule Soundcheck.Rules.Events.FormFieldMismatch do
       stays silent when it cannot resolve the form's name, or when the
       form is passed whole to a component that could add fields. Keys
       starting with `_` are ignored.
-      """
+
+      The check skips custom form components unless you list them in `form_tags`.
+      """,
+      params: [
+        form_tags:
+          "Form tags as written in HEEx: `form`, `.name` for local components, or `Module.name` for remote ones."
+      ]
     ]
 
   alias Soundcheck.Analysis.AssignUse
@@ -52,9 +59,9 @@ defmodule Soundcheck.Rules.Events.FormFieldMismatch do
   alias Soundcheck.Span
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _links, _params) do
+  def analyze(%Graph{} = graph, _links, params) do
     for %{name: module} = entry <- Helpers.live_entries(graph),
-        forms = forms(graph, entry),
+        forms = forms(graph, entry, params),
         forms != [],
         clause <- Helpers.clauses(entry, :handle_event, 3),
         [event, pattern, _socket] = clause.args,
@@ -100,11 +107,12 @@ defmodule Soundcheck.Rules.Events.FormFieldMismatch do
 
   defp underscored?(key), do: String.starts_with?(key, "_")
 
-  defp forms(graph, %{name: module, kind: kind} = entry) do
+  defp forms(graph, %{name: module, kind: kind} = entry, params) do
     names = form_names(entry)
 
     for template <- Graph.templates_of(graph, module),
         %Node.Element{} = element <- Walker.elements(template.root),
+        Helpers.form?(element, params),
         {:ok, form_ref, name} <- [form(element, names)],
         targets_self?(element, kind),
         events = events(element),

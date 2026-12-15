@@ -8,6 +8,7 @@ defmodule Soundcheck.Rules.Forms.FormForChangeset do
     tier: :syntactic,
     default: false,
     summary: "Forms built from a changeset assign instead of `to_form/2`",
+    param_defaults: [form_tags: ["form", ".form", ".simple_form", "Phoenix.Component.form"]],
     explanations: [
       check: """
       Flags forms built directly from a changeset assign
@@ -31,7 +32,13 @@ defmodule Soundcheck.Rules.Forms.FormForChangeset do
 
       The check recognizes a changeset by name: an assign whose name ends in
       `changeset`.
-      """
+
+      The check skips custom form components unless you list them in `form_tags`.
+      """,
+      params: [
+        form_tags:
+          "Form tags as written in HEEx: `form`, `.name` for local components, or `Module.name` for remote ones."
+      ]
     ]
 
   alias Soundcheck.Analysis.Anchors
@@ -39,14 +46,13 @@ defmodule Soundcheck.Rules.Forms.FormForChangeset do
   alias Soundcheck.Graph
   alias Soundcheck.Heex.Node
   alias Soundcheck.Heex.Walker
-
-  @form_tags [".form", ".simple_form", "Phoenix.Component.form"]
+  alias Soundcheck.Rules.Helpers
 
   @impl Soundcheck.Rule
-  def analyze(%Graph{} = graph, _links, _params) do
+  def analyze(%Graph{} = graph, _links, params) do
     for template <- graph.templates,
-        %Node.Element{tag: tag, attrs: attrs} <- Walker.elements(template.root),
-        tag in @form_tags,
+        %Node.Element{tag: tag, attrs: attrs} = element <- Walker.elements(template.root),
+        Helpers.form?(element, params),
         %Node.Attr{name: "for", value: {:expr, {:@, _, [{key, _, context}]}, _source, span}} <-
           attrs,
         is_atom(context),
