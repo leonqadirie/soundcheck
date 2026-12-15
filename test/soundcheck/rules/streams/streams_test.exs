@@ -21,7 +21,7 @@ defmodule Soundcheck.Rules.Streams.StreamsTest do
     """
   end
 
-  describe "StreamContainerWithoutPhxUpdate (SC304)" do
+  describe "StreamContainerWithoutPhxUpdate (SC1101)" do
     test "fires on a stream loop whose parent lacks phx-update" do
       source =
         live(
@@ -47,7 +47,7 @@ defmodule Soundcheck.Rules.Streams.StreamsTest do
     end
   end
 
-  describe "StreamChildWithoutId (SC305)" do
+  describe "StreamChildWithoutId (SC1102)" do
     test "fires on a child without an id and on a literal id" do
       source =
         live("""
@@ -81,7 +81,7 @@ defmodule Soundcheck.Rules.Streams.StreamsTest do
     end
   end
 
-  describe "StreamConsumedOutsideFor (SC306)" do
+  describe "StreamConsumedOutsideFor (SC1103)" do
     test "fires on a stream used outside a comprehension" do
       source =
         live(~S|    <p>{length(@streams.posts)} posts</p><p>{Enum.count(@streams[:drafts])}</p>|)

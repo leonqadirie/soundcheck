@@ -22,7 +22,7 @@ defmodule Soundcheck.Rules.Streams.ListAssignCandidatesTest do
     """
   end
 
-  describe "StreamCandidate (SC307)" do
+  describe "StreamCandidate (SC1104)" do
     @loop ~S|<p :for={message <- @messages}>{message}</p>|
 
     test "fires on update with append or prepend functions" do
@@ -62,7 +62,7 @@ defmodule Soundcheck.Rules.Streams.ListAssignCandidatesTest do
     end
   end
 
-  describe "TemporaryAssignCandidate (SC308)" do
+  describe "TemporaryAssignCandidate (SC1105)" do
     @lines ~S|<p :for={line <- @log_lines}>{line}</p>|
     @refresh "  def handle_event(\"refresh\", _, socket), do: {:noreply, assign(socket, :log_lines, fetch())}"
 

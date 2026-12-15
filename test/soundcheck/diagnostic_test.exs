@@ -8,7 +8,7 @@ defmodule Soundcheck.DiagnosticTest do
   @span Span.new("lib/demo.ex", {1, 1}, {1, 5})
 
   test "new/4 takes id and confidence from the rule and anchors at the primary span" do
-    assert %Diagnostic{id: "SC101", confidence: :high, anchor: @span, resolution: :resolved} =
+    assert %Diagnostic{id: "SC0101", confidence: :high, anchor: @span, resolution: :resolved} =
              Diagnostic.new(UnhandledEvent, @span, "message")
   end
 

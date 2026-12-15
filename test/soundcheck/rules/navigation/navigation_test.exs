@@ -15,7 +15,7 @@ defmodule Soundcheck.Rules.Navigation.NavigationTest do
 
   defp resolved(diagnostics), do: Enum.reject(diagnostics, &Diagnostic.unverifiable?/1)
 
-  describe "PatchToForeignLiveView (SC701)" do
+  describe "PatchToForeignLiveView (SC0701)" do
     test "fires on server-side patches to routes another LiveView renders" do
       diagnostics = resolved(analyze(PatchToForeignLiveView, fixture()))
       texts = Enum.map(diagnostics, &text_at(File.read!(@fixture), &1.primary))
@@ -44,7 +44,7 @@ defmodule Soundcheck.Rules.Navigation.NavigationTest do
     end
   end
 
-  describe "PatchWithoutHandleParams (SC703)" do
+  describe "PatchWithoutHandleParams (SC0703)" do
     test "fires on patches back to a LiveView without handle_params/3" do
       diagnostics = analyze(PatchWithoutHandleParams, fixture())
       texts = Enum.map(diagnostics, &text_at(File.read!(@fixture), &1.primary))
@@ -102,7 +102,7 @@ defmodule Soundcheck.Rules.Navigation.NavigationTest do
     end
   end
 
-  describe "NavigateAcrossLiveSession (SC702)" do
+  describe "NavigateAcrossLiveSession (SC0702)" do
     test "fires on navigation into another live_session" do
       assert [_admin, _js, push] = diagnostics = analyze(NavigateAcrossLiveSession, fixture())
       texts = Enum.map(diagnostics, &text_at(File.read!(@fixture), &1.primary))

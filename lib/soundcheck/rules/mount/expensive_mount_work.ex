@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
   use Soundcheck.Rule,
-    id: "SC502",
+    id: "SC0502",
     name: "ExpensiveMountWork",
     base_priority: :normal,
     category: :refactor,

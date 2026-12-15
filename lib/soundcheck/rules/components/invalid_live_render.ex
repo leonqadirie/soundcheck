@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Components.InvalidLiveRender do
   use Soundcheck.Rule,
-    id: "SC312",
+    id: "SC1202",
     name: "InvalidLiveRender",
     base_priority: :high,
     category: :warning,

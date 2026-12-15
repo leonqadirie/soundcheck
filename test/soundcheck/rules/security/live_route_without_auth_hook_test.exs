@@ -9,7 +9,7 @@ defmodule Soundcheck.Rules.Security.LiveRouteWithoutAuthHookTest do
 
   defp fixture, do: [{@fixture, File.read!(@fixture)}]
 
-  describe "LiveRouteWithoutAuthHook (SC402)" do
+  describe "LiveRouteWithoutAuthHook (SC0402)" do
     test "fires on live routes without an auth hook, at the live declaration" do
       diagnostics = analyze(LiveRouteWithoutAuthHook, fixture())
       paths = Enum.map(diagnostics, &(&1.message |> String.split("`") |> Enum.at(1)))

@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Components.InvalidLiveComponent do
   use Soundcheck.Rule,
-    id: "SC311",
+    id: "SC1201",
     name: "InvalidLiveComponent",
     base_priority: :high,
     category: :warning,

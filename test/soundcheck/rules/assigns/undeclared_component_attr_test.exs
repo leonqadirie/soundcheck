@@ -28,7 +28,7 @@ defmodule Soundcheck.Rules.Assigns.UndeclaredComponentAttrTest do
       ''')
 
     assert [diagnostic] = analyze(UndeclaredComponentAttr, source)
-    assert diagnostic.id == "SC203"
+    assert diagnostic.id == "SC0203"
 
     assert diagnostic.message ==
              "`card/1` reads `@subtitle` but declares no `attr :subtitle` or `slot :subtitle`."
@@ -157,8 +157,8 @@ defmodule Soundcheck.Rules.Assigns.UndeclaredComponentAttrTest do
       assert [issue] = run_check(UndeclaredComponentAttr, source)
       assert issue.filename == "lib/demo.ex"
       assert issue.line_no == 5
-      assert issue.message =~ "(SC203)"
-      assert %{soundcheck: %Soundcheck.Diagnostic{id: "SC203"}} = Map.new(issue.meta)
+      assert issue.message =~ "(SC0203)"
+      assert %{soundcheck: %Soundcheck.Diagnostic{id: "SC0203"}} = Map.new(issue.meta)
     end
 
     test "returns only the issues anchored in the file Credo asks about" do

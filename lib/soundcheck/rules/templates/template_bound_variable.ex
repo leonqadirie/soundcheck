@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Templates.TemplateBoundVariable do
   use Soundcheck.Rule,
-    id: "SC303",
+    id: "SC0303",
     name: "TemplateBoundVariable",
     base_priority: :normal,
     category: :refactor,

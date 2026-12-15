@@ -22,7 +22,7 @@ defmodule Soundcheck.Rules.Templates.ExpensiveCallInTemplateTest do
 
   defp texts(source, diagnostics), do: Enum.map(diagnostics, &text_at(source, &1.primary))
 
-  describe "ExpensiveCallInTemplate (SC309)" do
+  describe "ExpensiveCallInTemplate (SC0304)" do
     test "fires on repo, HTTP, and sorting calls, through aliases" do
       source =
         live(~S|    <p>{Repo.aggregate(Post, :count)} {Enum.sort_by(@posts, & &1.title)}</p>|)

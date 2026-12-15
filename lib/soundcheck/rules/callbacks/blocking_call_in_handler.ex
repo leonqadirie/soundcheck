@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Callbacks.BlockingCallInHandler do
   use Soundcheck.Rule,
-    id: "SC602",
+    id: "SC0602",
     name: "BlockingCallInHandler",
     base_priority: :normal,
     category: :warning,

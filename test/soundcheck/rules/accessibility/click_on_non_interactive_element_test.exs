@@ -20,7 +20,7 @@ defmodule Soundcheck.Rules.Accessibility.ClickOnNonInteractiveElementTest do
     """
   end
 
-  describe "ClickOnNonInteractiveElement (SC901)" do
+  describe "ClickOnNonInteractiveElement (SC0901)" do
     test "fires on phx-click on a div without role or keyboard support" do
       source = live(~S|    <div phx-click="open">Details</div>|)
       assert [diagnostic] = analyze(ClickOnNonInteractiveElement, source)

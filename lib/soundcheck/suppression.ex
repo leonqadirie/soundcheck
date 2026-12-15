@@ -5,7 +5,7 @@ defmodule Soundcheck.Suppression do
   # owning Elixir file. Match either the primary or anchor location.
   #
   # Selectors accept IDs, rule names (`Soundcheck.Rule.name/0`) and
-  # wildcards. Each `x` stands for one digit, so `SC1xx` matches `SC101` but
+  # wildcards. Each `x` stands for one digit, so `SC01xx` matches `SC0101` but
   # not `SC1002`.
 
   alias Soundcheck.Columns
@@ -95,7 +95,7 @@ defmodule Soundcheck.Suppression do
     end
   end
 
-  @doc "Returns `true` when `selector` is a wildcard such as `SC1xx`."
+  @doc "Returns `true` when `selector` is a wildcard such as `SC01xx`."
   @spec wildcard?(String.t()) :: boolean()
   def wildcard?(selector), do: selector =~ ~r/^SC\d*x+$/
 

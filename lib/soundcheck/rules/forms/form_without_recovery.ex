@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Forms.FormWithoutRecovery do
   use Soundcheck.Rule,
-    id: "SC803",
+    id: "SC0803",
     name: "FormWithoutRecovery",
     base_priority: :normal,
     category: :warning,

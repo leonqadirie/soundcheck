@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Events.EventPayloadMismatch do
   use Soundcheck.Rule,
-    id: "SC108",
+    id: "SC0108",
     name: "EventPayloadMismatch",
     base_priority: :normal,
     category: :warning,
@@ -31,7 +31,7 @@ defmodule Soundcheck.Rules.Events.EventPayloadMismatch do
       when the element has one, and the `value:` map of a `JS.push`.
       Browsers lowercase attribute names, so `phx-value-postId` arrives as
       `"postid"`. The check reads the receivers' compiled clauses, so it
-      routes events as `UnhandledEvent` (SC101) does and skips events no
+      routes events as `UnhandledEvent` (SC0101) does and skips events no
       clause names. For an event passed through a function component attr,
       it checks each caller's event against the rendered element's payload.
       It stays silent when an element spreads attributes

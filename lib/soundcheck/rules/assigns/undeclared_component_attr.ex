@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Assigns.UndeclaredComponentAttr do
   use Soundcheck.Rule,
-    id: "SC203",
+    id: "SC0203",
     name: "UndeclaredComponentAttr",
     base_priority: :normal,
     category: :warning,

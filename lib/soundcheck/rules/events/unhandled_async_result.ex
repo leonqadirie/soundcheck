@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Events.UnhandledAsyncResult do
   use Soundcheck.Rule,
-    id: "SC104",
+    id: "SC0104",
     name: "UnhandledAsyncResult",
     base_priority: :high,
     category: :warning,

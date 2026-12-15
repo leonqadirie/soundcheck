@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Streams.StreamCandidate do
   use Soundcheck.Rule,
-    id: "SC307",
+    id: "SC1104",
     name: "StreamCandidate",
     base_priority: :low,
     category: :refactor,

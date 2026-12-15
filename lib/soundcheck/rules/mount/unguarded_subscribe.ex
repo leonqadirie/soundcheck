@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Mount.UnguardedSubscribe do
   use Soundcheck.Rule,
-    id: "SC501",
+    id: "SC0501",
     name: "UnguardedSubscribe",
     base_priority: :normal,
     category: :warning,

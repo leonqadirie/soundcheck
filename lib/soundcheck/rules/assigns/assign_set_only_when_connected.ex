@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Assigns.AssignSetOnlyWhenConnected do
   use Soundcheck.Rule,
-    id: "SC202",
+    id: "SC0202",
     name: "AssignSetOnlyWhenConnected",
     base_priority: :high,
     category: :warning,

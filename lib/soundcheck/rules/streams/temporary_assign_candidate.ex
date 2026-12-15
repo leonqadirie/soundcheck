@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Streams.TemporaryAssignCandidate do
   use Soundcheck.Rule,
-    id: "SC308",
+    id: "SC1105",
     name: "TemporaryAssignCandidate",
     base_priority: :low,
     category: :refactor,

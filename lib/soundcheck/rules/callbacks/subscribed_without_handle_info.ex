@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Callbacks.SubscribedWithoutHandleInfo do
   use Soundcheck.Rule,
-    id: "SC601",
+    id: "SC0601",
     name: "SubscribedWithoutHandleInfo",
     base_priority: :high,
     category: :warning,

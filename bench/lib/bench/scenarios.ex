@@ -195,7 +195,7 @@ defmodule Bench.Scenarios do
     if catalog?(), do: apply(Soundcheck.Rules, :all, []), else: apply(Soundcheck.Checks, :all, [])
   end
 
-  # Resolve params as both entry points do: since the catalog, SC001 reads
+  # Resolve params as both entry points do: since the catalog, SC0001 reads
   # the rule selectors that resolution adds.
   defp params(rule),
     do: if(catalog?(), do: Soundcheck.Rule.Config.resolve(rule, []), else: rule.param_defaults())

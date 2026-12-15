@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Navigation.NavigateAcrossLiveSession do
   use Soundcheck.Rule,
-    id: "SC702",
+    id: "SC0702",
     name: "NavigateAcrossLiveSession",
     base_priority: :low,
     category: :refactor,

@@ -10,7 +10,7 @@ defmodule Soundcheck.BaselineTest do
 
     %Diagnostic{
       rule: Soundcheck.Rules.Events.UnhandledEvent,
-      id: "SC101",
+      id: "SC0101",
       message: message,
       primary: span,
       anchor: span
@@ -53,7 +53,7 @@ defmodule Soundcheck.BaselineTest do
   @tag :tmp_dir
   test "entries/1 parses the file without evaluating it", %{tmp_dir: tmp_dir} do
     path = Path.join(tmp_dir, "baseline.exs")
-    File.write!(path, ~s|send(self(), :evaluated)\n[{"SC101", "lib/demo.ex", "abc"}]\n|)
+    File.write!(path, ~s|send(self(), :evaluated)\n[{"SC0101", "lib/demo.ex", "abc"}]\n|)
 
     assert_raise ArgumentError, ~r/malformed baseline/, fn -> Baseline.entries(path) end
     refute_received :evaluated
@@ -63,7 +63,7 @@ defmodule Soundcheck.BaselineTest do
   test "entries/1 rejects entries that are not string triples", %{tmp_dir: tmp_dir} do
     path = Path.join(tmp_dir, "baseline.exs")
 
-    for content <- [~s|[{"SC101", "lib/demo.ex"}]|, ~s|[{"SC101", :file, "abc"}]|, "", ":ok"] do
+    for content <- [~s|[{"SC0101", "lib/demo.ex"}]|, ~s|[{"SC0101", :file, "abc"}]|, "", ":ok"] do
       File.write!(path, content)
       assert_raise ArgumentError, ~r/malformed baseline/, fn -> Baseline.entries(path) end
     end

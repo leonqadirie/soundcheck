@@ -17,7 +17,7 @@ defmodule Soundcheck.Rules.Callbacks.BlockingCallInHandlerTest do
     """
   end
 
-  describe "SC602 BlockingCallInHandler" do
+  describe "SC0602 BlockingCallInHandler" do
     test "fires on sleeps, awaits, and HTTP calls" do
       source =
         handler("""

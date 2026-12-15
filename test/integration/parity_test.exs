@@ -62,8 +62,8 @@ defmodule Soundcheck.ParityTest do
 
       # The fixture exercises every policy step.
       ids = Enum.map(credo, & &1.id)
-      assert "SC101" in ids
-      assert Enum.any?(credo, &match?(%{id: "SC101", unverifiable: true}, &1))
+      assert "SC0101" in ids
+      assert Enum.any?(credo, &match?(%{id: "SC0101", unverifiable: true}, &1))
       assert [%{file: "assets/js/hooks/extra.js"}] = Enum.filter(credo, &(&1.id == "SC1002"))
       hooks = Enum.filter(credo, &(&1.id == "SC1003"))
 

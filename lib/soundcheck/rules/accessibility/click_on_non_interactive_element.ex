@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Accessibility.ClickOnNonInteractiveElement do
   use Soundcheck.Rule,
-    id: "SC901",
+    id: "SC0901",
     name: "ClickOnNonInteractiveElement",
     base_priority: :normal,
     category: :design,

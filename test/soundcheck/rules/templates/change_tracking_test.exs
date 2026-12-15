@@ -21,7 +21,7 @@ defmodule Soundcheck.Rules.Templates.ChangeTrackingTest do
     """
   end
 
-  describe "BareAssignsInTemplate (SC301)" do
+  describe "BareAssignsInTemplate (SC0301)" do
     test "fires on assigns passed to a helper or spread into a component" do
       source = component(~S|    <p>{format_title(assigns)}</p><.card {assigns} />|)
       diagnostics = analyze(BareAssignsInTemplate, source)
@@ -37,7 +37,7 @@ defmodule Soundcheck.Rules.Templates.ChangeTrackingTest do
     end
   end
 
-  describe "TemplateBoundVariable (SC303)" do
+  describe "TemplateBoundVariable (SC0303)" do
     test "fires on a template variable read afterwards" do
       source = component("    <% total = Enum.sum(@prices) %>\n    <p>Total: {total}</p>")
       assert [diagnostic] = analyze(TemplateBoundVariable, source)
@@ -50,7 +50,7 @@ defmodule Soundcheck.Rules.Templates.ChangeTrackingTest do
     end
   end
 
-  describe "AssignsDotAccess (SC302)" do
+  describe "AssignsDotAccess (SC0302)" do
     test "fires on assigns.key" do
       source = component(~S|    <p>{assigns.title}</p>|)
       assert [diagnostic] = analyze(AssignsDotAccess, source)

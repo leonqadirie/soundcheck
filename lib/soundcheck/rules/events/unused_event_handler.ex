@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Events.UnusedEventHandler do
   use Soundcheck.Rule,
-    id: "SC102",
+    id: "SC0102",
     name: "UnusedEventHandler",
     base_priority: :normal,
     category: :design,

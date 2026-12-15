@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Forms.UndefinedUpload do
   use Soundcheck.Rule,
-    id: "SC804",
+    id: "SC0804",
     name: "UndefinedUpload",
     base_priority: :high,
     category: :warning,

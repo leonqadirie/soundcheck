@@ -24,7 +24,7 @@ defmodule Soundcheck.Rules.Components.LiveComponentCallsTest do
 
   defp texts(source, diagnostics), do: Enum.map(diagnostics, &text_at(source, &1.primary))
 
-  describe "InvalidLiveComponent (SC311)" do
+  describe "InvalidLiveComponent (SC1201)" do
     test "fires on missing id or module, and on modules that are not LiveComponents" do
       source =
         live(~S"""
@@ -56,7 +56,7 @@ defmodule Soundcheck.Rules.Components.LiveComponentCallsTest do
     end
   end
 
-  describe "InvalidLiveRender (SC312)" do
+  describe "InvalidLiveRender (SC1202)" do
     test "fires on nested renders without an id or of a module that is not a LiveView" do
       source =
         live(~S"""
@@ -85,7 +85,7 @@ defmodule Soundcheck.Rules.Components.LiveComponentCallsTest do
     end
   end
 
-  describe "LiteralLiveComponentIdInLoop (SC313)" do
+  describe "LiteralLiveComponentIdInLoop (SC1203)" do
     test "fires on literal ids under :for and inside for blocks" do
       source =
         live(~S"""

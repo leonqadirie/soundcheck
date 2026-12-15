@@ -27,7 +27,7 @@ defmodule Soundcheck.Rule.ConfigTest do
     end
   end
 
-  test "only SC001 receives the catalog's suppression selectors" do
+  test "only SC0001 receives the catalog's suppression selectors" do
     params = Rule.Config.resolve(InvalidSuppression, rule_selectors: ["bogus"])
     assert params[:rule_selectors] == Rules.selectors()
 

@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Callbacks.CrashingMatchInCallback do
   use Soundcheck.Rule,
-    id: "SC603",
+    id: "SC0603",
     name: "CrashingMatchInCallback",
     base_priority: :normal,
     category: :warning,
@@ -41,7 +41,7 @@ defmodule Soundcheck.Rules.Callbacks.CrashingMatchInCallback do
       skipped: they run elsewhere, such as in `start_async/3`. Helpers the
       callbacks call are not followed. A match that should crash, because
       failure means a bug, is fine; silence it with a
-      `soundcheck:disable-next-line SC603` comment that says so.
+      `soundcheck:disable-next-line SC0603` comment that says so.
       """
     ]
 

@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Meta.Configuration do
   use Soundcheck.Rule,
-    id: "SC000",
+    id: "SC0000",
     name: "Configuration",
     base_priority: :normal,
     category: :consistency,

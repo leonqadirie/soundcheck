@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Assigns.OptionalAttrWithoutDefault do
   use Soundcheck.Rule,
-    id: "SC204",
+    id: "SC0204",
     name: "OptionalAttrWithoutDefault",
     base_priority: :normal,
     category: :warning,

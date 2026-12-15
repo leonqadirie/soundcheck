@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Streams.UndefinedStream do
   use Soundcheck.Rule,
-    id: "SC310",
+    id: "SC1106",
     name: "UndefinedStream",
     base_priority: :high,
     category: :warning,

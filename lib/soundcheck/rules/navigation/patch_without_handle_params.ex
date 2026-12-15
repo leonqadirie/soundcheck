@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Navigation.PatchWithoutHandleParams do
   use Soundcheck.Rule,
-    id: "SC703",
+    id: "SC0703",
     name: "PatchWithoutHandleParams",
     base_priority: :high,
     category: :warning,
@@ -28,7 +28,7 @@ defmodule Soundcheck.Rules.Navigation.PatchWithoutHandleParams do
           def handle_params(params, _uri, socket),
             do: {:noreply, assign(socket, :page, params["page"] || "1")}
 
-      Paths resolve to routes as in `PatchToForeignLiveView` (SC701); a
+      Paths resolve to routes as in `PatchToForeignLiveView` (SC0701); a
       patch whose routes all render another LiveView never reaches this
       LiveView's `handle_params/3`, and a path the check cannot resolve is
       skipped. A `handle_params/3` injected by a `use` macro counts, because

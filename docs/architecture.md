@@ -81,7 +81,7 @@ def handle_event("save", _params, socket), do: {:noreply, socket}
 1. The module index associates each sigil with its enclosing function. The parser preserves the span of `"sav"` at the call site.
 2. The render index connects `<.action>` to `action/1`. `Events.expand/3` follows `@event` back to the caller instead of treating the component attr as a socket assign.
 3. The button has no target. The enclosing LiveView receives the click. The expanded `handle_event/3` head accepts `"save"`.
-4. With no other matching handler or relevant hook, SC101 reports `"sav"` at the caller and suggests `"save"`. The edit remains up to the developer.
+4. With no other matching handler or relevant hook, SC0101 reports `"sav"` at the caller and suggests `"save"`. The edit remains up to the developer.
 
 If another caller passes `"save"`, that call site succeeds. Caching a single answer for `action/1` would lose this distinction.
 
@@ -196,7 +196,7 @@ lib/
 
     rules/
       helpers.ex                         # queries several rules share
-      events/unhandled_event.ex          # Soundcheck.Rules.Events.UnhandledEvent (SC101)
+      events/unhandled_event.ex          # Soundcheck.Rules.Events.UnhandledEvent (SC0101)
       events/unhandled_async_result.ex
       assigns/  templates/  streams/  components/  security/  mount/
       callbacks/  navigation/  forms/  accessibility/  hooks/  meta/
@@ -205,11 +205,11 @@ lib/
 
 ### Key behaviours
 
-[`Soundcheck.Rules`](../lib/soundcheck/rules.ex) is the one rule catalog. Rule selection, `.credo.exs` recognition, suppression selectors, report metadata, the generated Credo checks and the README table all read it. Rules live under [rules/](../lib/soundcheck/rules), one directory per domain. The domains follow the ID families of section 7, except that SC3xx splits into templates, streams and components. A rule's Credo category is metadata, not its location.
+[`Soundcheck.Rules`](../lib/soundcheck/rules.ex) is the one rule catalog. Rule selection, `.credo.exs` recognition, suppression selectors, report metadata, the generated Credo checks and the README table all read it. Each domain directory under [rules/](../lib/soundcheck/rules) has its own ID family (section 7). The first two digits after `SC` identify the family and the last two identify the rule within it. A rule's Credo category is metadata, not its location.
 
 Each rule module calls `use Soundcheck.Rule` with its metadata and supplies `analyze/3`. To add a rule, write the module, add it to the catalog and regenerate the README table with `mix lint.readme_checks --write`. Its explanation reaches `mix credo explain` and HexDocs through the generated Credo check.
 
-`use Soundcheck.Rule` requires `:id`, `:name`, `:category`, `:base_priority`, `:confidence`, `:tier`, `:default`, `:summary` and `explanations: [check: ...]`. It validates link names against `Graph.Links.all/0` and the category against Credo's categories at compile time, adds the shared `excluded_paths` and `strict` params, and appends the confidence and tier to the explanation. `:tier_note` can explain a mixed rule: SC311 can see a missing attribute in source but needs compiled code to confirm the module kind. `:name` is the short name suppressions accept and SARIF reports, such as `UnhandledEvent`.
+`use Soundcheck.Rule` requires `:id`, `:name`, `:category`, `:base_priority`, `:confidence`, `:tier`, `:default`, `:summary` and `explanations: [check: ...]`. It validates link names against `Graph.Links.all/0` and the category against Credo's categories at compile time, adds the shared `excluded_paths` and `strict` params, and appends the confidence and tier to the explanation. `:tier_note` can explain a mixed rule: SC1201 can see a missing attribute in source but needs compiled code to confirm the module kind. `:name` is the short name suppressions accept and SARIF reports, such as `UnhandledEvent`.
 
 The analysis interface in [rule.ex](../lib/soundcheck/rule.ex) is small:
 
@@ -254,7 +254,7 @@ The standalone task never touches the adapters: `Plan` selects native rules from
 
 The [Reach policy](../.reach.exs) makes these dependency choices explicit. For example, graph accessors expose links without depending on the analyses that construct them. `Graph.Linker` can depend on both. Rules and the catalog cannot call Credo; only the plugin and `Soundcheck.Credo.*` can.
 
-The catalog names every rule, so a rule that called the catalog would form a dependency cycle. SC001 needs every known selector, so `Rule.Config.resolve/3`, which both entry points use and which sits above the rules, adds them to its params as `:rule_selectors`. The catalog calls rules only at runtime, so the generated Credo checks are its only compile-time dependents.
+The catalog names every rule, so a rule that called the catalog would form a dependency cycle. SC0001 needs every known selector, so `Rule.Config.resolve/3`, which both entry points use and which sits above the rules, adds them to its params as `:rule_selectors`. The catalog calls rules only at runtime, so the generated Credo checks are its only compile-time dependents.
 
 ## 4. Front end
 
@@ -433,7 +433,7 @@ For colocated hooks, the `phoenix-colocated/<app>` import connects the registry 
 
 ### 4.4 Compiled modules (semantic tier)
 
-Syntactic checks use source facts. Semantic checks also need the compiled project. `Beam.DebugInfo` reads macro-expanded definitions from BEAM debug information, including handlers that `use` injects. Source heads alone cannot establish that no such handler exists. SC000 reports missing LiveView or problems loading LiveView modules and reading their debug info. Checks that need unavailable facts can skip the affected module while source checks continue.
+Syntactic checks use source facts. Semantic checks also need the compiled project. `Beam.DebugInfo` reads macro-expanded definitions from BEAM debug information, including handlers that `use` injects. Source heads alone cannot establish that no such handler exists. SC0000 reports missing LiveView or problems loading LiveView modules and reading their debug info. Checks that need unavailable facts can skip the affected module while source checks continue.
 
 #### Expanded AST
 
@@ -471,7 +471,7 @@ A definition contains `{name, arity}`, its kind, metadata and a list of `{metada
 | `live_routes/1` via `__routes__/0` | Live routes with path, verb, view, action, session and mount hooks | `:not_a_router` |
 | `functions/1` via `__info__(:functions)` | Set of exported name/arity pairs | An unloadable module yields `:not_loadable` |
 
-For components, the decoder checks atom function names, `:def` or `:defp`, a list of slots and each attr. It walks the attr list down to `[]`: an improper tail must yield an error rather than an exception from `Enum`. It does not type-check caller values. The guard analysis uses validated declarations for defaults. SC203 and SC204 instead read source declarations and work without compilation.
+For components, the decoder checks atom function names, `:def` or `:defp`, a list of slots and each attr. It walks the attr list down to `[]`: an improper tail must yield an error rather than an exception from `Enum`. It does not type-check caller values. The guard analysis uses validated declarations for defaults. SC0203 and SC0204 instead read source declarations and work without compilation.
 
 For routes, the decoder reads the `phoenix_live_view` metadata tuple with the view, action, options and session map. A route outside a session can look like an explicit `:default` session without hooks. Navigation compares session names; hook checks inspect the hook list. These facts cannot establish which controller plugs protected the initial HTTP request.
 
@@ -515,7 +515,7 @@ Each check declares its shared links in `needs:`. [Graph.Linker](../lib/soundche
 | `:js_helpers` | Elixir helpers that build LiveView JS commands without `JS.push` |
 | `:live_hosts` | Routed LiveViews that may host another module's navigation |
 
-For example, SC101 asks for `[:routes, :render_index, :js_helpers]`. Routes supply session hooks that may intercept the event. The render index connects a template with callers. The helper set prevents a client-only JS command from looking like a dynamic server event. Other relationships, such as whether a particular handler matches, depend on the query and the check's parameters. Checks compute them rather than storing one edge per possible finding.
+For example, SC0101 asks for `[:routes, :render_index, :js_helpers]`. Routes supply session hooks that may intercept the event. The render index connects a template with callers. The helper set prevents a client-only JS command from looking like a dynamic server event. Other relationships, such as whether a particular handler matches, depend on the query and the check's parameters. Checks compute them rather than storing one edge per possible finding.
 
 `Graph.Links.routes/1` and `Graph.Links.route_hooks/1` read the same link. The linker loads a list of `Soundcheck.Route` structs and groups their mount hooks by LiveView module in a `Graph.RouteHooks` struct. Both accessors share one router scan.
 
@@ -553,7 +553,7 @@ The application must control the lifetime of shared results. Starting a cache on
 
 ### 6.1 Event contracts
 
-For SC101, `Analysis.Events` finds event attributes and `JS.push` calls. `Analysis.Components` uses expanded calls to identify imported function components. An untargeted click goes to the rendering LiveView, even inside a LiveComponent. `@myself` in a LiveComponent targets that component. Inside a function component, the caller supplies the attr, so the analysis follows forwarded names and targets through call sites. A CSS selector, even a literal ID, does not establish a receiver.
+For SC0101, `Analysis.Events` finds event attributes and `JS.push` calls. `Analysis.Components` uses expanded calls to identify imported function components. An untargeted click goes to the rendering LiveView, even inside a LiveComponent. `@myself` in a LiveComponent targets that component. Inside a function component, the caller supplies the attr, so the analysis follows forwarded names and targets through call sites. A CSS selector, even a literal ID, does not establish a receiver.
 
 #### 6.1.1 Emitter extraction
 
@@ -568,13 +568,13 @@ The difference between a JS command and a server event matters. `JS.hide(to: "#d
 | Expression | Event information |
 |---|---|
 | `phx-click="save"` | `{:literal, "save"}` |
-| `phx-click={JS.push("save", value: %{id: @id})}` | Literal name, with a map for SC108 to inspect |
+| `phx-click={JS.push("save", value: %{id: @id})}` | Literal name, with a map for SC0108 to inspect |
 | `phx-click={@action}` without a target | Candidate for `{:forward, :action}` expansion |
 | `phx-click={event_name(@row)}` with no known helper | Dynamic name |
 
 `Events.expand/3` follows an untargeted event attr through up to three levels of function component calls. It can replace a read with a literal from the caller. Target forwarding has its own limit of four levels. The two limits bound different walks. A known event name does not imply a known receiver.
 
-`Events.sites/1` streams expanded template events for SC101 and SC102. `Hooks.push_emitters/1` pairs JavaScript pushes with their hook usages and flags unresolved usages. Each check decides how to handle uncertainty. For example, SC102 stops looking for unused handlers when an unresolved usage could hide a push.
+`Events.sites/1` streams expanded template events for SC0101 and SC0102. `Hooks.push_emitters/1` pairs JavaScript pushes with their hook usages and flags unresolved usages. Each check decides how to handle uncertainty. For example, SC0102 stops looking for unused handlers when an unresolved usage could hide a push.
 
 #### 6.1.2 Target resolution
 
@@ -602,13 +602,13 @@ Consider a LiveComponent `Row` with a function component `remove_button`:
 
 `@target` resolves to `@myself` in `Row`, so `Row.handle_event/3` must accept `"remove"`. Delete `phx-target` from the button and the same name goes to the parent LiveView. A function component has no mailbox or callback set of its own.
 
-**Conditional rendering.** `Analysis.Guards` tests conditions around the emitter against known caller values, including literal defaults from component metadata. A false condition removes the path. A condition such as `@user.role == :admin` may depend on data the graph cannot see. If one receiver handles the event and only uncertain paths reach those that lack it, SC101 can report `:guarded` rather than a definite mismatch.
+**Conditional rendering.** `Analysis.Guards` tests conditions around the emitter against known caller values, including literal defaults from component metadata. A false condition removes the path. A condition such as `@user.role == :admin` may depend on data the graph cannot see. If one receiver handles the event and only uncertain paths reach those that lack it, SC0101 can report `:guarded` rather than a definite mismatch.
 
 **Missing paths.** An empty set of known callers cannot establish that a component drops events. A library component can have callers outside the project. `:no_render_path` preserves that distinction. An unloadable owner also differs from a loaded module with no matching clause.
 
 #### 6.1.3 Handler matching
 
-`Analysis.Handlers` compares the message with callback patterns, including literal event names, prefixes and catchalls. A missing clause alone does not prove a crash: a lifecycle hook can intercept the message. `Analysis.AttachHooks` scans the module and its live-session mount hooks and follows calls and captures into project helpers. SC703 uses the same scan for `:handle_params`.
+`Analysis.Handlers` compares the message with callback patterns, including literal event names, prefixes and catchalls. A missing clause alone does not prove a crash: a lifecycle hook can intercept the message. `Analysis.AttachHooks` scans the module and its live-session mount hooks and follows calls and captures into project helpers. SC0703 uses the same scan for `:handle_params`.
 
 - `AttachHooks.Summary` records a function's direct hook stages and callees. A nonliteral stage counts as `:any`.
 - `AttachHooks.Reach` combines stages across reachable functions and records whether the walk reached an unreadable project module. Mutually recursive functions share the result for their cycle.
@@ -640,13 +640,13 @@ The hook in the example opens `:handle_event`. By itself it says nothing about `
 
 #### 6.1.4 Dead handlers
 
-SC102 reverses the question. To show that nothing sends `"archive"`, the check must account for every possible emitter. It examines literal event heads only. One unresolved emitter **anywhere in the project** can disable this check, even if it lives outside the module under inspection.
+SC0102 reverses the question. To show that nothing sends `"archive"`, the check must account for every possible emitter. It examines literal event heads only. One unresolved emitter **anywhere in the project** can disable this check, even if it lives outside the module under inspection.
 
-This includes a dynamic JavaScript push or an unresolved hook destination. The check also spares a name that appears elsewhere as an Elixir string or as a literal JavaScript push. This deliberately misses some dead code. SC101 can still flag a known bad click in the same run because it asks about that one click.
+This includes a dynamic JavaScript push or an unresolved hook destination. The check also spares a name that appears elsewhere as an Elixir string or as a literal JavaScript push. This deliberately misses some dead code. SC0101 can still flag a known bad click in the same run because it asks about that one click.
 
 #### 6.1.5 Form fields and click payloads
 
-SC105 compares nested map patterns with form fields from source:
+SC0105 compares nested map patterns with form fields from source:
 
 ```heex
 <.form for={@form} phx-submit="save">
@@ -663,20 +663,20 @@ def handle_event("save", %{"user" => %{"name" => name}}, socket)
 3. Combine the fields from matching forms for the event and form name. If a matching form can supply unknown fields, the comparison cannot prove absence.
 4. Compare with the required nested keys. With just this complete form, `"name"` is missing. If another matching form sends `user[name]`, the union includes it.
 
-SC108 instead resolves the receiver of `phx-click` or `phx-click-away`. When a function component forwards the event name, SC108 resolves each caller separately and reports at the call site. It combines `phx-value-*` and the value property of the original element with any literal `JS.push` value map and configured `metadata_keys`. HTML lowercases attribute names: `phx-value-postId` contributes `"postid"`. The check looks for a missing key that **every** matching clause requires. An attribute spread, an unknown push map or an intercepting hook can invalidate that inference.
+SC0108 instead resolves the receiver of `phx-click` or `phx-click-away`. When a function component forwards the event name, SC0108 resolves each caller separately and reports at the call site. It combines `phx-value-*` and the value property of the original element with any literal `JS.push` value map and configured `metadata_keys`. HTML lowercases attribute names: `phx-value-postId` contributes `"postid"`. The check looks for a missing key that **every** matching clause requires. An attribute spread, an unknown push map or an intercepting hook can invalidate that inference.
 
 #### 6.1.6 Async pairs and process messages
 
 | Check | Sender | Receiver |
 |---|---|---|
-| SC103 | Hook `pushEvent` or `pushEventTo` | The live module determined from the hook's use and target |
-| SC104 | `start_async` with a known task name | `handle_async/3` in the starting module |
-| SC106 | Server `push_event` | A hook listener or `phx:` window listener in JavaScript |
-| SC107 | `send`, `Process.send` or `Process.send_after` to `self()` | `handle_info/2` in the LiveView process |
+| SC0103 | Hook `pushEvent` or `pushEventTo` | The live module determined from the hook's use and target |
+| SC0104 | `start_async` with a known task name | `handle_async/3` in the starting module |
+| SC0106 | Server `push_event` | A hook listener or `phx:` window listener in JavaScript |
+| SC0107 | `send`, `Process.send` or `Process.send_after` to `self()` | `handle_info/2` in the LiveView process |
 
-`assign_async` supplies its own result handling. SC104 does not require an application callback for it. `start_async` leaves the result to the application. A clause matching the task name can accept a result even when a different clause would reject it.
+`assign_async` supplies its own result handling. SC0104 does not require an application callback for it. `start_async` leaves the result to the application. A clause matching the task name can accept a result even when a different clause would reject it.
 
-A LiveComponent executes in the parent's process. An event targeted at the component goes to its `handle_event/3`, but `send(self(), {:saved, row})` from that callback goes to the parent. SC107 checks the known parent views and compares the tuple tag and arity. It does not need to know the value of `row`.
+A LiveComponent executes in the parent's process. An event targeted at the component goes to its `handle_event/3`, but `send(self(), {:saved, row})` from that callback goes to the parent. SC0107 checks the known parent views and compares the tuple tag and arity. It does not need to know the value of `row`.
 
 ### 6.2 Assign dataflow
 
@@ -714,9 +714,9 @@ A closure passed to `assign_new` may never execute. A closure passed to `assign_
 
 #### Template reads
 
-`Heex.Reads` extracts assign uses from expression ASTs. For `@user.name`, the assign key is `:user`. The `name` access says something about the value, which the key analysis does not attempt to prove. SC206 makes a narrower inference for known `assign_async` results: the assign holds a wrapper with fields such as `result`, not the loaded struct itself.
+`Heex.Reads` extracts assign uses from expression ASTs. For `@user.name`, the assign key is `:user`. The `name` access says something about the value, which the key analysis does not attempt to prove. SC0206 makes a narrower inference for known `assign_async` results: the assign holds a wrapper with fields such as `result`, not the loaded struct itself.
 
-SC201 takes unconditional reads. A use in a slot, conditional element or EEx branch need not run on the first render. Ignoring that use does not prove the guard protects it. For example, an unrelated `@show_details` flag can still expose a missing `@details` at runtime.
+SC0201 takes unconditional reads. A use in a slot, conditional element or EEx branch need not run on the first render. Ignoring that use does not prove the guard protects it. For example, an unrelated `@show_details` flag can still expose a missing `@details` at runtime.
 
 #### Findings
 
@@ -737,21 +737,21 @@ end
 | Disconnected | `:title` | `:title` |
 | Connected | `:title`, `:count` | `:title`, `:count` |
 
-SC202 looks for reads in the connected `may` set but outside the disconnected `may` set. Here `@count` qualifies. An unconditional `@subtitle` is missing in both contexts, so it belongs to SC201 instead. SC201 expects a key in `must` in both contexts, except for connected-only keys, configured assumptions and other known pre-render writes.
+SC0202 looks for reads in the connected `may` set but outside the disconnected `may` set. Here `@count` qualifies. An unconditional `@subtitle` is missing in both contexts, so it belongs to SC0201 instead. SC0201 expects a key in `must` in both contexts, except for connected-only keys, configured assumptions and other known pre-render writes.
 
 Both checks account for possible writes in `handle_params/3` and `on_mount`. Open parameter handling or unreadable hooks can make a finding unverifiable. If the mount analysis itself cannot rule out writes on the path in question, the checks can skip it altogether. Strict mode can reveal an unverifiable finding; it cannot recover one that a check never produced.
 
-This distinguishes a read that can fail on some paths (SC201) from one that depends on the connected mount (SC202). Function components have a different contract. SC203 and SC204 compare template reads with source `attr` and `slot` declarations, accounting for keys the body assigns. For example, `attr :icon, :string` allows omission, but `@icon` still raises if no one supplies a value or default.
+This distinguishes a read that can fail on some paths (SC0201) from one that depends on the connected mount (SC0202). Function components have a different contract. SC0203 and SC0204 compare template reads with source `attr` and `slot` declarations, accounting for keys the body assigns. For example, `attr :icon, :string` allows omission, but `@icon` still raises if no one supplies a value or default.
 
-SC205 asks a different question: does any template, layout or callback read an assigned key? A read after a click can answer yes even though that click comes too late to initialize the first render. `ignore_assigns` covers conventions such as layout keys consumed outside the analyzed code.
+SC0205 asks a different question: does any template, layout or callback read an assigned key? A read after a click can answer yes even though that click comes too late to initialize the first render. `ignore_assigns` covers conventions such as layout keys consumed outside the analyzed code.
 
 ### 6.3 Change tracking and streams
 
 `Heex.Walker` lets checks distinguish the surrounding element, a generator and a read in a child. Three superficially similar expressions have different consequences:
 
-- `{format(assigns)}` passes the whole map. SC301 warns about losing change tracking.
-- `{assigns.title}` reads one field. SC302 recommends `@title`.
-- `<% total = sum(@items) %>{total}` binds a local in the template. SC303 distinguishes that binding from a variable introduced by a comprehension.
+- `{format(assigns)}` passes the whole map. SC0301 warns about losing change tracking.
+- `{assigns.title}` reads one field. SC0302 recommends `@title`.
+- `<% total = sum(@items) %>{total}` binds a local in the template. SC0303 distinguishes that binding from a variable introduced by a comprehension.
 
 For streams, the structure LiveView needs spans several elements:
 
@@ -761,17 +761,17 @@ For streams, the structure LiveView needs spans several elements:
 </ul>
 ```
 
-`Analysis.Streams` connects the generator to its container and child. Removing the update mode breaks the parent contract (SC304). Removing the child ID breaks the identity contract (SC305). Enumerating the stream in `Enum.map` instead of a comprehension raises a different concern (SC306).
+`Analysis.Streams` connects the generator to its container and child. Removing the update mode breaks the parent contract (SC1101). Removing the child ID breaks the identity contract (SC1102). Enumerating the stream in `Enum.map` instead of a comprehension raises a different concern (SC1103).
 
-`Analysis.SocketNames` pairs literal definitions and uses by name. The existence of `@streams` alone says nothing about `@streams.posts`. SC310 checks the latter against stream definitions. SC804 applies the same distinction to uploads. Neither establishes the execution order of every definition and use.
+`Analysis.SocketNames` pairs literal definitions and uses by name. The existence of `@streams` alone says nothing about `@streams.posts`. SC1106 checks the latter against stream definitions. SC0804 applies the same distinction to uploads. Neither establishes the execution order of every definition and use.
 
-SC307 and SC308 make lower-confidence recommendations. Growing a list one item at a time suggests a stream. Replacing the entire list and only rendering it once suggests a temporary assign. A later callback that reads the list changes the tradeoff: resetting it after render would remove state that the application uses.
+SC1104 and SC1105 make lower-confidence recommendations. Growing a list one item at a time suggests a stream. Replacing the entire list and only rendering it once suggests a temporary assign. A later callback that reads the list changes the tradeoff: resetting it after render would remove state that the application uses.
 
 ### 6.4 Security checks
 
-The opt-in security checks answer narrow questions. SC401 looks for client-param lookups in callback clauses without a recognizable scope or authorization check. SC402 looks for authentication mount hooks on live routes. A clean report does not establish that the application enforces authorization.
+The opt-in security checks answer narrow questions. SC0401 looks for client-param lookups in callback clauses without a recognizable scope or authorization check. SC0402 looks for authentication mount hooks on live routes. A clean report does not establish that the application enforces authorization.
 
-#### Client parameters (SC401)
+#### Client parameters (SC0401)
 
 ```elixir
 def handle_event("delete", %{"id" => id}, socket) do
@@ -785,9 +785,9 @@ The event name does not imply permission to delete the record. The client contro
 
 Reading a configured scope assign or calling a recognized authorizer can silence the finding. This is a clause-level heuristic. It cannot prove that the check covers the specific record, that it runs before the write or that a helper enforces the policy. Conversely, a context function may enforce a policy internally without giving the caller any visible evidence.
 
-#### Authentication hooks (SC402)
+#### Authentication hooks (SC0402)
 
-An HTTP plug alone cannot establish what happens on a connected mount. SC402 inspects the session and the destination LiveView. With `auth_hooks: :auto`, names containing `Auth` supply the convention once a route uses such a hook. Projects can name the modules explicitly and exempt `public_paths`.
+An HTTP plug alone cannot establish what happens on a connected mount. SC0402 inspects the session and the destination LiveView. With `auth_hooks: :auto`, names containing `Auth` supply the convention once a route uses such a hook. Projects can name the modules explicitly and exempt `public_paths`.
 
 The hook must be able to halt the mount. An `on_mount` clause that only loads the current user and always returns `{:cont, socket}` differs from one that redirects unauthenticated visitors and returns `{:halt, socket}`. Even the latter says nothing about access to a particular record.
 
@@ -795,28 +795,28 @@ The hook must be able to halt the mount. An `on_mount` clause that only loads th
 
 | Boundary | Checks | Why it matters |
 |---|---|---|
-| Mount | SC501, SC502 | A subscription belongs on the connected path. Synchronous database or HTTP work can run twice. |
-| Hook declaration | SC503 | A loaded module can export `on_mount/4` yet have no clause for this argument. |
-| Mailbox | SC601 | A subscription can deliver messages even if no source call sends them directly. |
-| Callback execution | SC602, SC603 | Blocking delays other messages. A failed tagged match can crash the process. |
-| Component boundary | SC604, SC605 | A LiveComponent has different callbacks and receives updates by identity. |
-| Render calls | SC311, SC312, SC313 | Module kind, required attributes and instance IDs determine whether the child can mount. |
+| Mount | SC0501, SC0502 | A subscription belongs on the connected path. Synchronous database or HTTP work can run twice. |
+| Hook declaration | SC0503 | A loaded module can export `on_mount/4` yet have no clause for this argument. |
+| Mailbox | SC0601 | A subscription can deliver messages even if no source call sends them directly. |
+| Callback execution | SC0602, SC0603 | Blocking delays other messages. A failed tagged match can crash the process. |
+| Component boundary | SC0604, SC0605 | A LiveComponent has different callbacks and receives updates by identity. |
+| Render calls | SC1201, SC1202, SC1203 | Module kind, required attributes and instance IDs determine whether the child can mount. |
 
-SC601 needs evidence of a callback, while SC107 asks whether a particular message can match. Defining `handle_info(:tick, socket)` satisfies the former and still leaves `:refresh` unhandled. Similarly, SC311 can verify that an ID exists while SC313 finds that every iteration reuses it.
+SC0601 needs evidence of a callback, while SC0107 asks whether a particular message can match. Defining `handle_info(:tick, socket)` satisfies the former and still leaves `:refresh` unhandled. Similarly, SC1201 can verify that an ID exists while SC1203 finds that every iteration reuses it.
 
 ### 6.6 Navigation
 
 `Analysis.Navigation` finds destinations in callback and template expressions. `Analysis.Routes` compares known path segments with live routes. A dynamic segment in a verified route such as `~p"/posts/#{id}"` allows several concrete URLs. The analysis need not know the record ID to identify the view.
 
-- SC701 checks server-side `push_patch`. A patch to a foreign view can raise. A client-side link can fall back to navigation, so it does not receive this finding.
-- SC702 compares sessions for `push_navigate`, `<.link navigate>` and `JS.navigate`. Crossing a session boundary works but reloads the page.
-- SC703 checks whether the LiveView patched by `push_patch`, `<.link patch>` or `JS.patch` defines `handle_params/3`.
+- SC0701 checks server-side `push_patch`. A patch to a foreign view can raise. A client-side link can fall back to navigation, so it does not receive this finding.
+- SC0702 compares sessions for `push_navigate`, `<.link navigate>` and `JS.navigate`. Crossing a session boundary works but reloads the page.
+- SC0703 checks whether the LiveView patched by `push_patch`, `<.link patch>` or `JS.patch` defines `handle_params/3`.
 
 **Hosts.** A routed LiveView runs another LiveView's code when it delegates its callbacks (`socket.assigns.page.handle_event(event, params, socket)`) or nests it (`live_render(@socket, Child)`; a nested LiveView forwards its patch to the root process). `Analysis.LiveHosts.infer/1` builds the `:live_hosts` link. The resulting `Graph.LiveHosts` struct records a routed LiveView as a host of every module its macro-expanded function bodies name, as the receiver of a remote call or as a bare atom. Only direct references count.
 
 A host selected through configuration can escape detection. Conversely, a simple utility call can make an unrelated view look like a host. The checks use this evidence conservatively:
 
-| Evidence for a server patch | SC701 consequence |
+| Evidence for a server patch | SC0701 consequence |
 |---|---|
 | The destination renders the caller | A same-view patch is possible |
 | A destination host names the caller, which has no route of its own | Stay silent |
@@ -825,13 +825,13 @@ A host selected through configuration can escape detection. Conversely, a simple
 | The destination's debug info is unavailable and it could host the caller | `:unreadable_host` |
 | The caller has its own route and the known destination is foreign | A resolved finding when no host explains the patch |
 
-For SC703, a matching host route can support a resolved finding when none of the LiveViews rendering a matching route defines `handle_params/3`. Changing which of those roots runs the code would not help.
+For SC0703, a matching host route can support a resolved finding when none of the LiveViews rendering a matching route defines `handle_params/3`. Changing which of those roots runs the code would not help.
 
 ### 6.7 Forms, accessibility and hooks
 
-SC801 checks what backs the form, SC802 checks the rate of change events and SC803 checks recovery after a reconnect. Giving a form an ID alone cannot restore input if it has no `phx-change` event. Conversely, debounce changes timing without supplying the missing form identity.
+SC0801 checks what backs the form, SC0802 checks the rate of change events and SC0803 checks recovery after a reconnect. Giving a form an ID alone cannot restore input if it has no `phx-change` event. Conversely, debounce changes timing without supplying the missing form identity.
 
-SC901 examines the element that receives a click. A `div` with `phx-click` can have a valid server handler and still lack keyboard support. The check recognizes a role and keyboard interaction. It cannot test focus order or screen-reader behavior.
+SC0901 examines the element that receives a click. A `div` with `phx-click` can have a valid server handler and still lack keyboard support. The check recognizes a role and keyboard interaction. It cannot test focus order or screen-reader behavior.
 
 Hook checks answer three independent questions:
 
@@ -847,17 +847,19 @@ The [generated table](../README.md#checks) lists each rule's Credo check, catego
 
 | IDs | Contract | Main inputs |
 |---|---|---|
-| SC000, SC001 | Analysis prerequisites and suppressions | Compiled modules, source comments, known rule IDs |
-| SC101–108 | Events and messages | Emitters, call sites, handler sets, hooks, payload keys |
-| SC201–206 | Assigns | Callback paths, template reads, component declarations |
-| SC301–313 | Rendering | Expressions, loops, streams, module kinds and IDs |
-| SC401–402 | Scope and authentication | Callback clauses, live routes and mount hooks |
-| SC501–503 | Mount lifecycle | Connection state, calls and hook arguments |
-| SC601–605 | Process and component callbacks | Subscriptions, sends, matches and module kinds |
-| SC701–703 | Navigation | Paths, live sessions, possible hosts and exports |
-| SC801–804 | Forms and uploads | Form ancestry, fields and socket names |
-| SC901 | Keyboard access | Interactive tags and attributes |
-| SC1001–1003 | Hook wiring | JS registry, hook uses and element IDs |
+| SC0000–SC0001 | Analysis prerequisites and suppressions | Compiled modules, source comments, known rule IDs |
+| SC0101–SC0108 | Events and messages | Emitters, call sites, handler sets, hooks, payload keys |
+| SC0201–SC0206 | Assigns | Callback paths, template reads, component declarations |
+| SC0301–SC0304 | Templates | Assign reads, variable bindings and calls in expressions |
+| SC0401–SC0402 | Scope and authentication | Callback clauses, live routes and mount hooks |
+| SC0501–SC0503 | Mount lifecycle | Connection state, calls and hook arguments |
+| SC0601–SC0605 | Process and component callbacks | Subscriptions, sends, matches and module kinds |
+| SC0701–SC0703 | Navigation | Paths, live sessions, possible hosts and exports |
+| SC0801–SC0804 | Forms and uploads | Form ancestry, fields and socket names |
+| SC0901 | Keyboard access | Interactive tags and attributes |
+| SC1001–SC1003 | Hook wiring | JS registry, hook uses and element IDs |
+| SC1101–SC1106 | Streams | Stream names, list updates, comprehensions and DOM IDs |
+| SC1201–SC1203 | Components | Module kinds, render calls, loops and IDs |
 
 Tier describes the evidence a check needs. Confidence describes how often its inference should hold. Resolution describes a particular finding. A high-confidence semantic check can produce an unverifiable result, and a low-confidence syntactic suggestion can count toward a nonzero exit status.
 
@@ -865,193 +867,193 @@ Tier describes the evidence a check needs. Confidence describes how often its in
 
 Each pair assumes the named check runs, the graph includes the relevant callers, and no suppression or baseline hides the result. A near miss concerns only that check. For example, a catchall prevents an unhandled-event finding even when it ignores every event.
 
-**SC000 Configuration**
+**SC0000 Configuration**
 - Fires: a LiveView module in the graph loads without readable debug info.
 - Near miss: LiveView and the indexed live modules load with debug info.
 
-**SC001 InvalidSuppression**
+**SC0001 InvalidSuppression**
 - Fires: `# soundcheck:disable-next-line SC999`.
-- Near miss: `# soundcheck:disable-next-line SC101 -- external widget`.
+- Near miss: `# soundcheck:disable-next-line SC0101 -- external widget`.
 
-**SC101 UnhandledEvent**
+**SC0101 UnhandledEvent**
 - Fires: `<button phx-click="sav">` in `PostLive.Index`, which defines `handle_event("save", _, s)`. Message suggests `"save"`.
 - Near miss: the same button with `phx-target={@myself}` inside `PostLive.FormComponent`, which handles `"sav"`.
 
-**SC102 UnusedEventHandler**
+**SC0102 UnusedEventHandler**
 - Fires: a literal `"archive"` handler with no other reference to the name in a project where every emitter resolves.
 - Near miss: any template in the project has an unresolved `phx-click={@action}`.
 
-**SC103 UnhandledHookEvent**
+**SC0103 UnhandledHookEvent**
 - Fires: hook `Chart` calls `this.pushEvent("zoom", {})`; `<div id="c" phx-hook="Chart">` is rendered only by `StatsLive`, which has no `"zoom"` clause.
 - Near miss: `this.pushEventTo(this.el, "zoom")` with the element inside a LiveComponent that handles `"zoom"`.
 
-**SC104 UnhandledAsyncResult**
+**SC0104 UnhandledAsyncResult**
 - Fires: `start_async(socket, :load_stats, fn -> ... end)` with only `handle_async(:load_users, ...)` defined.
 - Near miss: `handle_async(name, result, socket)` with a variable name, a catch-all.
 
-**SC105 FormFieldMismatch**
+**SC0105 FormFieldMismatch**
 - Fires: `handle_event("save", %{"user" => %{"email" => e, "name" => n}}, s)` on a form whose resolved fields are `user[email]` only.
 - Near miss: a pattern that requires `"_target"` on a `phx-change` handler.
 
-**SC106 UnhandledServerPushEvent**
+**SC0106 UnhandledServerPushEvent**
 - Fires: `push_event(socket, "highlite", %{})` while hooks handle only `"highlight"` and no `phx:highlite` listener exists.
 - Near miss: `window.addEventListener("phx:highlite", ...)` in `app.js`.
 
-**SC107 UnhandledInfoMessage**
+**SC0107 UnhandledInfoMessage**
 - Fires: `Process.send_after(self(), :tick, 1000)` and no `handle_info(:tick, s)` clause.
 - Near miss: `handle_info(msg, s)` catch-all present.
 
-**SC108 EventPayloadMismatch**
+**SC0108 EventPayloadMismatch**
 - Fires: `<button phx-click="delete">` when every `"delete"` clause requires `"id"`.
 - Near miss: add `phx-value-id={post.id}`.
 
-**SC201 PossiblyUnsetAssign**
+**SC0201 PossiblyUnsetAssign**
 - Fires: the template reads `@stats` unguarded; `@stats` is assigned only in `handle_event("refresh", ...)`.
 - Near miss: `mount/3` sets `:stats` on every rendering path.
 
-**SC202 AssignSetOnlyWhenConnected**
+**SC0202 AssignSetOnlyWhenConnected**
 - Fires: `if connected?(socket), do: assign(socket, :user, load()), else: socket`, while the template reads `@user`.
 - Near miss: the else branch assigns `user: nil`.
 
-**SC203 UndeclaredComponentAttr**
+**SC0203 UndeclaredComponentAttr**
 - Fires: a component with `attr :title, :string` whose template reads `@subtitle`.
 - Near miss: the body calls `assigns = assign(assigns, :subtitle, "x")` before `~H`.
 
-**SC204 OptionalAttrWithoutDefault**
+**SC0204 OptionalAttrWithoutDefault**
 - Fires: `attr :icon, :string` (not required, no default) and the template reads `@icon`.
 - Near miss: the template reads `:if={assigns[:icon]}`, or the attr declares `default: nil`.
 
-**SC205 UnreadAssign**
+**SC0205 UnreadAssign**
 - Fires: `assign(socket, :page_size, 20)`, never read anywhere.
 - Near miss: read via `socket.assigns.page_size` in `handle_event`.
 
-**SC206 AsyncAssignFieldRead**
+**SC0206 AsyncAssignFieldRead**
 - Fires: `@org.name` after `assign_async(socket, :org, fun)`.
 - Near miss: `@org.result` reads the wrapper's result field.
 
-**SC301 BareAssignsInTemplate**
+**SC0301 BareAssignsInTemplate**
 - Fires: `{format_title(assigns)}` in a template.
 - Near miss: `{format_title(@title)}`.
 
-**SC302 AssignsDotAccess**
+**SC0302 AssignsDotAccess**
 - Fires: `{assigns.title}` in a template.
 - Near miss: `assigns.title` in a function body outside `~H`.
 
-**SC303 TemplateBoundVariable**
+**SC0303 TemplateBoundVariable**
 - Fires: `<% total = Enum.sum(@items) %>` followed by `{total}`.
 - Near miss: `:for={item <- @items}` binding `item`.
 
-**SC304 StreamContainerWithoutPhxUpdate**
+**SC1101 StreamContainerWithoutPhxUpdate**
 - Fires: `<ul id="posts"><li :for={{id, p} <- @streams.posts} id={id}>`.
 - Near miss: the `<ul>` has `phx-update="stream"`.
 
-**SC305 StreamChildWithoutId**
+**SC1102 StreamChildWithoutId**
 - Fires: `<li :for={{_id, p} <- @streams.posts}>` inside a `phx-update="stream"` container.
 - Near miss: `<li :for={{id, p} <- @streams.posts} id={id}>`.
 
-**SC306 StreamConsumedOutsideFor**
+**SC1103 StreamConsumedOutsideFor**
 - Fires: `{length(@streams.posts)}`.
 - Near miss: `:for={{id, p} <- @streams.posts}`.
 
-**SC307 StreamCandidate**
+**SC1104 StreamCandidate**
 - Fires: `update(socket, :messages, &(&1 ++ [msg]))` in `handle_info`, with `:for={m <- @messages}`.
 - Near miss: `assign(socket, :messages, list_messages())`, a full replacement.
 
-**SC308 TemporaryAssignCandidate**
+**SC1105 TemporaryAssignCandidate**
 - Fires: `assign(s, :log_lines, fetch())` in every writer, rendered once in a `:for`, never read elsewhere.
 - Near miss: `handle_event/3` also reads `socket.assigns.log_lines`.
 
-**SC309 ExpensiveCallInTemplate**
+**SC0304 ExpensiveCallInTemplate**
 - Fires: `{MyApp.Repo.aggregate(Post, :count)}` in a template.
 - Near miss: `{@post_count}`.
 
-**SC310 UndefinedStream**
+**SC1106 UndefinedStream**
 - Fires: `@streams.posts` in a module that only initializes `:comments`.
 - Near miss: the module also calls `stream(socket, :posts, posts)`.
 
-**SC311 InvalidLiveComponent**
+**SC1201 InvalidLiveComponent**
 - Fires: `<.live_component module={Row} />` without an ID.
 - Near miss: `<.live_component module={Row} id={@row.id} />` with `Row` a LiveComponent.
 
-**SC312 InvalidLiveRender**
+**SC1202 InvalidLiveRender**
 - Fires: `live_render(@socket, ChildLive)` without an ID.
 - Near miss: `live_render(@socket, ChildLive, id: "child")` with a LiveView module.
 
-**SC313 LiteralLiveComponentIdInLoop**
+**SC1203 LiteralLiveComponentIdInLoop**
 - Fires: `<.live_component :for={row <- @rows} module={Row} id="row" />`.
 - Near miss: `id={row.id}`.
 
-**SC401 UnscopedLookupByClientParam**
+**SC0401 UnscopedLookupByClientParam**
 - Fires: `MyApp.Repo.get!(Post, id)` using an event parameter in a clause that never checks scope.
 - Near miss: `Blog.get_post!(socket.assigns.current_scope, id)`.
 
-**SC402 LiveRouteWithoutAuthHook**
+**SC0402 LiveRouteWithoutAuthHook**
 - Fires: with `auth_hooks: [MyAppWeb.UserAuth]`, neither the settings view nor its session runs an auth hook.
 - Near miss: the session runs `MyAppWeb.UserAuth` with an argument whose clause can halt the mount.
 
-**SC501 UnguardedSubscribe**
+**SC0501 UnguardedSubscribe**
 - Fires: `Phoenix.PubSub.subscribe(MyApp.PubSub, "posts")` directly in `mount/3`.
 - Near miss: the call inside `if connected?(socket) do ... end`.
 
-**SC502 ExpensiveMountWork**
+**SC0502 ExpensiveMountWork**
 - Fires: `MyApp.Repo.all(Post)` directly in `mount/3` on both paths.
 - Near miss: the query runs inside the function given to `assign_async`.
 
-**SC503 UndefinedMountHook**
+**SC0503 UndefinedMountHook**
 - Fires: `on_mount {Auth, :admin}` when `Auth.on_mount/4` only accepts `:user`.
 - Near miss: the module also accepts `:admin`.
 
-**SC601 SubscribedWithoutHandleInfo**
+**SC0601 SubscribedWithoutHandleInfo**
 - Fires: a LiveView subscribes in `mount` and defines no `handle_info/2`.
 - Near miss: it defines any `handle_info/2`.
 
-**SC602 BlockingCallInHandler**
+**SC0602 BlockingCallInHandler**
 - Fires: `Process.sleep(500)` in `handle_event`.
 - Near miss: `Process.send_after(self(), :retry, 500)`.
 
-**SC603 CrashingMatchInCallback**
+**SC0603 CrashingMatchInCallback**
 - Fires: `{:ok, post} = Blog.update_post(post, params)` inside `handle_event/3`.
 - Near miss: a `case` handles both success and error.
 
-**SC604 LiveViewCallbackInComponent**
+**SC0604 LiveViewCallbackInComponent**
 - Fires: `handle_info/2` in a LiveComponent.
 - Near miss: the parent LiveView implements the callback.
 
-**SC605 InvalidSendUpdate**
+**SC0605 InvalidSendUpdate**
 - Fires: `send_update(Row, status: :ready)` without an ID.
 - Near miss: `send_update(Row, id: row.id, status: :ready)` with `Row` a LiveComponent.
 
-**SC701 PatchToForeignLiveView**
+**SC0701 PatchToForeignLiveView**
 - Fires: `push_patch(socket, to: ~p"/users/#{id}")` from `PostLive.Index`, where `/users/:id` routes to `UserLive.Show`.
 - Near miss: `push_patch(socket, to: ~p"/posts/#{id}/edit")`, which routes to `PostLive.Index :edit`.
 - Near miss: `push_patch(socket, to: ~p"/contacts")` from `ContactsLive`, where `/contacts` routes to `ContactsPageLive` and that LiveView names `ContactsLive` and runs its callbacks.
 - Unverifiable: `push_patch(socket, to: ~p"/users")` from `ContactsLive`, which no live route renders, where `/users` routes to `UserLive.Index`.
 
-**SC702 NavigateAcrossLiveSession**
+**SC0702 NavigateAcrossLiveSession**
 - Fires: `<.link navigate={~p"/admin"}>` from `:default` to `:admin` session.
 - Near miss: `navigate` within the same session.
 
-**SC703 PatchWithoutHandleParams**
+**SC0703 PatchWithoutHandleParams**
 - Fires: a patch back to the current routed view with no `handle_params/3`.
 - Near miss: that view exports `handle_params/3`.
 
-**SC801 FormForChangeset**
+**SC0801 FormForChangeset**
 - Fires: `<.form for={@changeset}>`.
 - Near miss: `<.form for={@form}>` with `assign(s, :form, to_form(cs))`.
 
-**SC802 ChangeWithoutDebounce**
+**SC0802 ChangeWithoutDebounce**
 - Fires: `<.input field={@form[:q]} type="search">` in a `phx-change` form with no debounce.
 - Near miss: `phx-debounce="300"` on the input.
 
-**SC803 FormWithoutRecovery**
+**SC0803 FormWithoutRecovery**
 - Fires: `<form phx-submit="save">` without an ID or a change event.
 - Near miss: `<form id="edit" phx-submit="save" phx-change="validate">`.
 
-**SC804 UndefinedUpload**
+**SC0804 UndefinedUpload**
 - Fires: `@uploads.avatar` in a module that allows only `:cover`.
 - Near miss: it also calls `allow_upload(socket, :avatar, accept: ~w(.png))`.
 
-**SC901 ClickOnNonInteractiveElement**
+**SC0901 ClickOnNonInteractiveElement**
 - Fires: `<div phx-click="open">`.
 - Near miss: `<div phx-click="open" role="button" tabindex="0" phx-keydown="open" phx-key="Enter">`.
 
@@ -1069,7 +1071,7 @@ Each pair assumes the named check runs, the graph includes the relevant callers,
 
 ### 7.3 Where framework checks stop
 
-Phoenix can warn about missing required attrs and unknown attrs or slots at a literal call site. SC203 and SC204 look in the other direction: does the function body read something the declaration does not guarantee? An optional attr without a default can pass call-site validation and still raise inside the component.
+Phoenix can warn about missing required attrs and unknown attrs or slots at a literal call site. SC0203 and SC0204 look in the other direction: does the function body read something the declaration does not guarantee? An optional attr without a default can pass call-site validation and still raise inside the component.
 
 LiveView also diagnoses invalid `phx-update` values and some uses of caller variables. Soundcheck focuses on the relationship between the container and the stream generator, and on variables bound inside templates. SC1003 explicitly checks hook IDs, but skips spreads and component calls. It does not trace a hook through arbitrary `{@rest}` forwarding.
 
@@ -1128,10 +1130,10 @@ The same distinction applies to custom Elixir layouts. For `src` alongside `lib`
 |---|---|
 | `mix soundcheck` | Defaults with configuration changes |
 | `mix soundcheck --all` | All registered checks, including disabled ones |
-| `mix soundcheck --only SC101,SC108` | Exactly those IDs, even with `--all` |
+| `mix soundcheck --only SC0101,SC0108` | Exactly those IDs, even with `--all` |
 | `mix soundcheck --config-name ci` | Defaults with changes from the named configuration |
 
-Selection and parameter resolution are independent. With the configuration above, `--only SC101` still ignores analytics events and includes unverifiable SC101 findings. It need not compute links for unrelated checks. Credo can separately filter by category, priority and file.
+Selection and parameter resolution are independent. With the configuration above, `--only SC0101` still ignores analytics events and includes unverifiable SC0101 findings. It need not compute links for unrelated checks. Credo can separately filter by category, priority and file.
 
 ### 8.3 Differences between the entry points
 
@@ -1161,7 +1163,7 @@ The [parameter reference](../README.md#check-specific-parameters) gives the defa
 | Identify project APIs | `subscribe_functions`, `expensive_modules`, `blocking_functions` | Classify calls by module or function |
 | Recognize policy | `repo_modules`, `lookup_functions`, `scope_assigns`, `authorizers`, `auth_hooks`, `public_paths` | Define which operations and guards the security checks recognize |
 | Classify HTML | `input_types`, `non_interactive_tags` | Change which elements a check examines |
-| Filter output | `excluded_paths`, `strict` | Control reporting; SC001 also uses strictness to require a reason |
+| Filter output | `excluded_paths`, `strict` | Control reporting; SC0001 also uses strictness to require a reason |
 
 String path exclusions match whole segments or file paths. `"test"` matches `test/views.ex` but not `contest/views.ex`. Regexes see the filename. A check-specific name filter operates on names instead: `~r/^analytics-/` matches an event prefix regardless of where the event occurs.
 
@@ -1174,7 +1176,7 @@ The [diagnostic](../lib/soundcheck/diagnostic.ex) carries evidence independently
 ```elixir
 %Soundcheck.Diagnostic{
   rule: Soundcheck.Rules.Events.UnhandledEvent,
-  id: "SC101",
+  id: "SC0101",
   message: message,
   primary: event_span,
   anchor: owner_span,
@@ -1211,7 +1213,7 @@ The adapter buckets by expanded anchor filename so absolute graph paths can meet
 The text renderer reads each referenced file once to display source around the primary and related spans. For example:
 
 ```text
-SC101 warning: `phx-click="sav"` has no matching `handle_event/3` clause in `MyAppWeb.PostLive`.
+SC0101 warning: `phx-click="sav"` has no matching `handle_event/3` clause in `MyAppWeb.PostLive`.
   --> lib/my_app_web/live/post_live.ex:14:23
    |
 14 |     <button phx-click="sav">Save</button>
@@ -1255,7 +1257,7 @@ The message includes any suggestion. The renderer does not export baseline finge
 `Reporting.report/2` applies `soundcheck:disable-line`, `disable-next-line` and `disable-file` at the primary or anchor location before comparing fingerprints. A fingerprint includes the rule ID, relative file, message and ordinal among identical findings in that file. Inserting unrelated lines leaves it unchanged. Suppressing one identical finding can change the others' ordinals, which is why suppression comes first.
 
 ```elixir
-# soundcheck:disable-next-line SC107 -- the parent application installs a handler
+# soundcheck:disable-next-line SC0107 -- the parent application installs a handler
 ```
 
 ```heex
@@ -1267,7 +1269,7 @@ The message includes any suggestion. The renderer does not export baseline finge
 // soundcheck:disable-file SC1002 -- hooks for another application
 ```
 
-Selectors accept an ID, a family such as `SC1xx` or the short check name. Spaces or commas separate multiple selectors. SC001 catches missing or unknown selectors. Strict mode also requires a reason. Under Credo, `Once` shares the parsed directives for a file across checks.
+Selectors accept an ID, a family such as `SC01xx` or the short check name. Each `x` matches one digit. Spaces or commas separate multiple selectors. SC0001 catches missing or unknown selectors and uses `Soundcheck.Rules.former_ids/0` to suggest replacements for former IDs and wildcards. Strict mode also requires a reason. Under Credo, `Once` shares the parsed directives for a file across checks.
 
 ### 9.6 Baseline
 
@@ -1286,7 +1288,7 @@ Suppose a file has two identical warnings at lines 10 and 30. Moving both down f
 
 The writer analyzes without filtering against the old baseline. It replaces entries for the checks that ran and keeps entries for other checks, so `--only` can refresh a subset of rules. `Baseline` reads the sorted tuples in `.soundcheck_baseline.exs` without evaluating the file. `--baseline` selects another file and `--no-baseline` bypasses filtering.
 
-For example, `mix soundcheck --only SC101 --write-baseline` can remove stale SC101 entries while preserving SC202. `mix soundcheck --path 'lib/live/**/*.ex' --write-baseline` cannot do the same safely: the glob may have left out the router or a shared component. A successful write exits with status 0 even when it records findings.
+For example, `mix soundcheck --only SC0101 --write-baseline` can remove stale SC0101 entries while preserving SC0202. `mix soundcheck --path 'lib/live/**/*.ex' --write-baseline` cannot do the same safely: the glob may have left out the router or a shared component. A successful write exits with status 0 even when it records findings.
 
 ## 10. Installation and developer experience
 
@@ -1399,7 +1401,7 @@ These ideas have no release commitment:
 
 - Disk caching could reuse source facts by content hash and compiled facts by module digest. A `--no-cache` option could bypass it. Today `mix soundcheck` rejects `--no-cache` as an unknown option.
 - Autofix could use diagnostic spans to propose edits and validate them by parsing again. Soundcheck currently offers suggestions only. Neither `--fix` nor `--unsafe-fixes` exists.
-- Interprocedural taint analysis could follow client input through helpers to database calls. SC401 currently checks individual clauses.
+- Interprocedural taint analysis could follow client input through helpers to database calls. SC0401 currently checks individual clauses.
 
 ### 13.1 Reuse across runs
 
@@ -1415,7 +1417,7 @@ Possible safeguards include translating inline HEEx spans back to raw source, re
 
 ### 13.3 Following client input through helpers
 
-An extended SC401 could describe which arguments of a helper reach a lookup and which carry scope. It would have to handle recursion, external code and different arguments at different call sites. Seeing a scoped call once cannot justify treating all calls to that helper as scoped.
+An extended SC0401 could describe which arguments of a helper reach a lookup and which carry scope. It would have to handle recursion, external code and different arguments at different call sites. Seeing a scoped call once cannot justify treating all calls to that helper as scoped.
 
 ## 14. Risks and mitigations
 
@@ -1423,7 +1425,7 @@ An extended SC401 could describe which arguments of a helper reach a lookup and 
 |---|---|---|
 | Private parser changes | Independent parser, differential tests and recovery cases | The fixture corpus cannot cover every grammar change. |
 | Private metadata changes | Validate shapes at introspection boundaries | An unsupported shape can remove evidence from a check. |
-| Missing or stale build | Compile first, report unavailable live modules with SC000 | An old but readable BEAM can disagree with current source. |
+| Missing or stale build | Compile first, report unavailable live modules with SC0000 | An old but readable BEAM can disagree with current source. |
 | Incomplete input | Validate explicit roots and reject baseline writes on skipped files | A valid glob can still omit part of the application. |
 | Dynamic event wiring | Track explicit reasons for uncertainty | Strict mode cannot recover checks that skip open inputs entirely. |
 | Hidden authorization | Keep policy checks opt-in and configurable | Recognizing a scope access cannot establish enforcement. |

@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Streams.StreamChildWithoutId do
   use Soundcheck.Rule,
-    id: "SC305",
+    id: "SC1102",
     name: "StreamChildWithoutId",
     base_priority: :high,
     category: :warning,

@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Assigns.AsyncAssignFieldRead do
   use Soundcheck.Rule,
-    id: "SC206",
+    id: "SC0206",
     name: "AsyncAssignFieldRead",
     base_priority: :high,
     category: :warning,

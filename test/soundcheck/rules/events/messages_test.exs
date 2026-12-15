@@ -10,7 +10,7 @@ defmodule Soundcheck.Rules.Events.MessagesTest do
 
   defp fixture, do: [{@fixture, File.read!(@fixture)}]
 
-  describe "UnhandledAsyncResult (SC104)" do
+  describe "UnhandledAsyncResult (SC0104)" do
     test "fires on a start_async name without a handle_async clause" do
       assert [diagnostic] = analyze(UnhandledAsyncResult, fixture())
       assert diagnostic.message =~ "`start_async` with name `:load_stats`"
@@ -25,7 +25,7 @@ defmodule Soundcheck.Rules.Events.MessagesTest do
     end
   end
 
-  describe "UnhandledInfoMessage (SC107)" do
+  describe "UnhandledInfoMessage (SC0107)" do
     test "fires on a message with no handle_info clause and skips handled ones" do
       diagnostics = analyze(UnhandledInfoMessage, fixture())
 

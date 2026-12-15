@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Events.FormFieldMismatch do
   use Soundcheck.Rule,
-    id: "SC105",
+    id: "SC0105",
     name: "FormFieldMismatch",
     base_priority: :normal,
     category: :warning,

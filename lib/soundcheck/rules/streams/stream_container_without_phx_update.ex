@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Streams.StreamContainerWithoutPhxUpdate do
   use Soundcheck.Rule,
-    id: "SC304",
+    id: "SC1101",
     name: "StreamContainerWithoutPhxUpdate",
     base_priority: :high,
     category: :warning,

@@ -26,7 +26,7 @@ defmodule Soundcheck.Rules.Navigation.HostInferenceTest do
 
   defp unverifiable(diagnostics), do: Enum.filter(diagnostics, &Diagnostic.unverifiable?/1)
 
-  describe "PatchToForeignLiveView (SC701)" do
+  describe "PatchToForeignLiveView (SC0701)" do
     test "fires on a patch to a route whose LiveView does not load" do
       # A module that does not load runs nothing, so it is no host.
       assert [diagnostic] =
@@ -97,7 +97,7 @@ defmodule Soundcheck.Rules.Navigation.HostInferenceTest do
     end
   end
 
-  describe "PatchWithoutHandleParams (SC703)" do
+  describe "PatchWithoutHandleParams (SC0703)" do
     test "fires on a patch to the route of a host without handle_params/3" do
       assert [diagnostic] = resolved(analyze(PatchWithoutHandleParams, fixture()))
 

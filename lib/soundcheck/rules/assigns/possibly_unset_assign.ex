@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Assigns.PossiblyUnsetAssign do
   use Soundcheck.Rule,
-    id: "SC201",
+    id: "SC0201",
     name: "PossiblyUnsetAssign",
     base_priority: :high,
     category: :warning,
@@ -40,7 +40,7 @@ defmodule Soundcheck.Rules.Assigns.PossiblyUnsetAssign do
       `on_mount` hook may set it, or when it is listed in `assume_set`. Only
       reads that run on every render count: reads inside `:if` elements,
       EEx `if`/`case`/`for` blocks, and slots are skipped. Keys set only
-      when connected are left to `AssignSetOnlyWhenConnected` (SC202).
+      when connected are left to `AssignSetOnlyWhenConnected` (SC0202).
 
       When `mount/3` passes the socket to a function soundcheck does not
       model, the check makes no claim. When `handle_params/3` does, or an
@@ -86,7 +86,7 @@ defmodule Soundcheck.Rules.Assigns.PossiblyUnsetAssign do
   end
 
   # A key read on the first render must be guaranteed in both contexts. Keys
-  # set only when connected are SC202's.
+  # set only when connected are SC0202's.
   defp unset?(key, guaranteed) do
     not MapSet.member?(guaranteed.connected_only, key) and
       not (MapSet.member?(guaranteed.disconnected, key) and

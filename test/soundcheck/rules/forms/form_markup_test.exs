@@ -24,7 +24,7 @@ defmodule Soundcheck.Rules.Forms.FormMarkupTest do
 
   defp texts(source, diagnostics), do: Enum.map(diagnostics, &text_at(source, &1.primary))
 
-  describe "FormForChangeset (SC801)" do
+  describe "FormForChangeset (SC0801)" do
     test "fires on a form built from a changeset assign" do
       source = live(~S|    <.form for={@changeset} phx-change="validate"></.form>|)
       assert texts(source, analyze(FormForChangeset, source)) == ["@changeset"]
@@ -35,7 +35,7 @@ defmodule Soundcheck.Rules.Forms.FormMarkupTest do
     end
   end
 
-  describe "ChangeWithoutDebounce (SC802)" do
+  describe "ChangeWithoutDebounce (SC0802)" do
     test "fires on text-like inputs in a phx-change form" do
       source =
         live(~S'''
@@ -64,7 +64,7 @@ defmodule Soundcheck.Rules.Forms.FormMarkupTest do
     end
   end
 
-  describe "FormWithoutRecovery (SC803)" do
+  describe "FormWithoutRecovery (SC0803)" do
     test "fires on submit forms without an id or a recovery event" do
       source =
         live(~S'''
@@ -95,7 +95,7 @@ defmodule Soundcheck.Rules.Forms.FormMarkupTest do
   end
 
   describe "form_tags" do
-    test "SC801, SC802, and SC803 skip a custom form component until form_tags lists it" do
+    test "SC0801, SC0802, and SC0803 skip a custom form component until form_tags lists it" do
       source =
         live(~S"""
             <.app_form for={@changeset} phx-change="validate" phx-submit="save">

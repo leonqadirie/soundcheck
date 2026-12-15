@@ -1,6 +1,6 @@
 defmodule Soundcheck.Rules.Assigns.UnreadAssign do
   use Soundcheck.Rule,
-    id: "SC205",
+    id: "SC0205",
     name: "UnreadAssign",
     base_priority: :low,
     category: :design,
