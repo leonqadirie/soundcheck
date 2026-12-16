@@ -20,14 +20,14 @@ Found while fixing, not yet fixed:
 - [x] Add `ex_fuzz` 0.2.2 as a dev/test dependency. Measured on Linux x86_64: `mix deps.get` 2.1 s (adds `ex_fuzz` and `rustler_precompiled`), first compile 1.6 s including a 4.7 MB precompiled NIF download, `mix test` unchanged at about 7 s.
 - [x] Fuzz target: HEEx parser vs LiveView 1.2.17 (differential), in `test/soundcheck/heex/differential_test.exs`. It seeds from the curated cases, confirms each mismatch with a full LiveView compile, and ignores the known mismatches below. Fuzz workers build into `_build/fuzz` without `test/support/fixtures`, because ex_fuzz aborts on modules without debug info and six fixtures omit it on purpose.
 - [x] Fuzz target: JS hook event extraction, in `test/soundcheck/js/extractor_test.exs`. It encodes a generated event name as a JS string literal in one of five ways (plain, `\u{...}`, `\uXXXX` with surrogate pairs, `\x`, template literal; checked against Node) and asserts `pushEvent` and `handleEvent` yield that name. It also runs the extractor on the raw name as arbitrary source. Restoring the pre-fix lexer makes its seeds fail.
-- [x] Opt-in runner and nightly CI job, about 60 s per target: `task fuzz` (set `FUZZ_MS` to change the budget) and `.github/workflows/fuzz.yml`, which runs nightly and on demand, never on pull requests. The job caches its build and fuzzing progress between nights and uploads failing inputs as an artifact. `mix fuzz` now prefers the test env so it skips the dev-only lint tools.
+- [x] Opt-in local runner, about 60 s per target: `task fuzz` (set `FUZZ_MS` to change the budget). CI never fuzzes; it only replays seeds and saved failing inputs in `mix test`. `mix fuzz` now prefers the test env so it skips the dev-only lint tools.
 - [x] Measure fuzzing cost and record bugs found (report only, no fixes)
 
 Measured costs, on a 4-vCPU Linux orb:
 
 - `mix test`: unchanged at about 7 s. Replaying both targets' seeds takes under 0.1 s.
 - `task fuzz` at 60 s per target: 2 min 26 s wall time with a warm build. Each target spends about 13 s starting up (compile check, then instrumenting soundcheck and the dependency modules it reaches) before fuzzing.
-- A cold build adds about 55 s before the first input, because the parent compiles `_build/test` and the worker compiles `_build/fuzz`. A cold nightly run should take about 3.5 min; this is unmeasured on GitHub, since scheduled workflows only run from the default branch.
+- A cold build adds about 55 s before the first input, because the parent compiles `_build/test` and the worker compiles `_build/fuzz`.
 - Throughput: 8,000 to 10,000 inputs/s for the HEEx target (about 510,000 in 60 s) and 6,300 to 7,700 inputs/s for the JS target (about 430,000).
 - Disk: `_build/fuzz` 27 MB, fuzzing progress cache 2.5 MB.
 - Triage was the main cost. On a fresh corpus, the HEEx target found a new mismatch within 1 to 24 s each time until the skip list covered the bugs below. The JS target found nothing in 60 s; restoring the pre-fix lexer makes its seeds fail.
