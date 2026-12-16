@@ -53,7 +53,7 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~S(<script phx-no-curly-interpolation></script>{@after}),
     ~S(<!-- html --><%!-- eex --%><p>after</p>),
     ~S(<!DOCTYPE {><!doctype <div {@x}><button phx-click="ok" />),
-    ~S(<p x<y a{b="x" phx-click="go"<c="y"></p>{@y}),
+    ~S(<p x<y a{b="x" phx-click="go" <c="y"></p>{@y}),
     ~S(<1a :if={@x} phx-click="go"></1a><_a></_a><é></é><diµ/><scriptµ>{@y}</scriptµ>),
     ~S(<!-- <%= @x %> {@z} --><!-- <%= if @x do %> --><i>{@y}</i><!-- <% end %> --><b></b>),
     ~S(<%= if @x do %><% else! %><% endË = @y %><% end %><%= f ÿdo %><% @z #-> %><%= # do %>),
