@@ -443,7 +443,7 @@ defmodule Soundcheck.Heex.Lexer do
 
   defp name(src, start) do
     stop = name_end(rest_at(src, start), start)
-    {decode(binary_part(src, start, stop - start)), stop}
+    {binary_part(src, start, stop - start), stop}
   end
 
   defp name_end(<<c, rest::binary>>, i) when is_name_char(c), do: name_end(rest, i + 1)
@@ -451,12 +451,7 @@ defmodule Soundcheck.Heex.Lexer do
 
   defp attr_name(src, start) do
     stop = attr_name_end(rest_at(src, start), start)
-    {decode(binary_part(src, start, stop - start)), stop}
-  end
-
-  # Names can hold `<`, so they can hold an escaped `<%%` too.
-  defp decode(name) do
-    if :binary.match(name, "<%%") == :nomatch, do: name, else: String.replace(name, "<%%", "<%")
+    {binary_part(src, start, stop - start), stop}
   end
 
   defp attr_name_end(<<c, rest::binary>>, i) when is_attr_name_char(c),

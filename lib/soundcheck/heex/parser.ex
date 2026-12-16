@@ -29,7 +29,10 @@ defmodule Soundcheck.Heex.Parser do
       src: source,
       file: Keyword.get(opts, :file, "nofile"),
       map: Keyword.get(opts, :offset_map, OffsetMap.identity()),
-      lines: LineIndex.new(source)
+      lines: LineIndex.new(source),
+      # EEx turns `<%%` into `<%` outside its tags. Templates almost never
+      # hold one, so decode only when this one does.
+      escaped?: :binary.match(source, "<%%") != :nomatch
     }
 
     {root, errors} =
@@ -117,6 +120,7 @@ defmodule Soundcheck.Heex.Parser do
   end
 
   defp step({:open, name, attrs, %{start: start, closing: closing} = meta}, state, ctx) do
+    name = decode(ctx, name)
     kind = kind(name)
 
     element = %Node.Element{
@@ -141,6 +145,8 @@ defmodule Soundcheck.Heex.Parser do
   end
 
   defp step({:close, name, %{start: start, stop: stop} = meta}, {stack, errors}, ctx) do
+    name = decode(ctx, name)
+
     if open_element?(stack, name) do
       {[{:element, {element, _start}, children} | rest], errors} =
         unwind(stack, errors, start, ctx, &match?([{:element, {%{tag: ^name}, _}, _} | _], &1))
@@ -225,7 +231,7 @@ defmodule Soundcheck.Heex.Parser do
 
   defp attribute({name, value, meta}, ctx) do
     %Node.Attr{
-      name: name,
+      name: if(is_binary(name), do: decode(ctx, name), else: name),
       value: attr_value(value, ctx),
       span: span(ctx, meta),
       name_span: name_span(ctx, meta)
@@ -281,15 +287,14 @@ defmodule Soundcheck.Heex.Parser do
   defp slice(ctx, %{start: start, stop: stop}), do: slice(ctx, start, stop)
 
   # EEx runs before HTML and turns `<%%` into `<%` everywhere outside its
-  # tags, including curly expressions. Spans keep covering the source, but
-  # AST columns after a `<%%` on the same line come out one short.
+  # tags, including names and curly expressions. Spans keep covering the
+  # source, but AST columns after a `<%%` on the same line come out one
+  # short.
   defp literal(ctx, %{start: start, stop: stop}), do: literal(ctx, start, stop)
+  defp literal(ctx, start, stop), do: decode(ctx, slice(ctx, start, stop))
 
-  defp literal(ctx, start, stop) do
-    text = slice(ctx, start, stop)
-    # Most text holds no `<%%`; skip the copy `String.replace/3` would make.
-    if :binary.match(text, "<%%") == :nomatch, do: text, else: String.replace(text, "<%%", "<%")
-  end
+  defp decode(%{escaped?: false}, text), do: text
+  defp decode(_ctx, text), do: String.replace(text, "<%%", "<%")
 
   defp slice(ctx, start, stop), do: binary_part(ctx.src, start, stop - start)
 
