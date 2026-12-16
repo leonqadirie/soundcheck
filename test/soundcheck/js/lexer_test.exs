@@ -13,6 +13,18 @@ defmodule Soundcheck.JS.LexerTest do
     assert [{:string, ~S|it's "q"|}] = kinds(~S|'it\'s "q"'|)
   end
 
+  test "decodes hex, Unicode and control escapes in strings and templates" do
+    for quote <- [~S|"|, "'", "`"], wrap = &(quote <> &1 <> quote) do
+      assert [{_, "save"}] = kinds(wrap.(~S|s\u0061ve|))
+      assert [{_, "save"}] = kinds(wrap.(~S|s\x61ve|))
+      assert [{_, "save"}] = kinds(wrap.(~S|s\u{61}ve|))
+      assert [{_, "😀😀"}] = kinds(wrap.(~S|\u{1F600}\uD83D\uDE00|))
+      assert [{_, "a\nb\tc\0d\ve\bf"}] = kinds(wrap.(~S|a\nb\tc\0d\ve\bf|))
+      assert [{_, "ab"}] = kinds(wrap.("a\\\nb"))
+      assert [{_, "xq"}] = kinds(wrap.(~S|\xq|))
+    end
+  end
+
   test "marks template literals with substitutions as dynamic" do
     assert [{:template, "plain"}] = kinds("`plain`")
     assert [{:template, :dynamic}] = kinds("`row-${id}`")

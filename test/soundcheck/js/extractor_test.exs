@@ -99,6 +99,17 @@ defmodule Soundcheck.JS.ExtractorTest do
     assert [%{event: "js-exec"}] = Extractor.extract(source).window_listeners
   end
 
+  test "decodes escapes in event names" do
+    source = ~S"""
+    this.pushEvent("s\u0061ve", {})
+    this.handleEvent('s\x61ved', () => {})
+    """
+
+    facts = Extractor.extract(source)
+    assert [%{event: {:literal, "save"}}] = facts.pushes
+    assert [%{event: {:literal, "saved"}}] = facts.handles
+  end
+
   test "reads hook calls through fields the file assigns on this" do
     source = ~S"""
     export default class Connection {

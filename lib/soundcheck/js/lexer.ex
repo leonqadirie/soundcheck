@@ -96,8 +96,10 @@ defmodule Soundcheck.JS.Lexer do
   # ends an unterminated string without being consumed.
   defp string(<<quote, rest::binary>>, quote, acc), do: {acc, rest}
 
-  defp string(<<?\\, c::utf8, rest::binary>>, quote, acc),
-    do: string(rest, quote, <<acc::binary, c::utf8>>)
+  defp string(<<?\\, rest::binary>>, quote, acc) when rest != "" do
+    {text, rest} = escape(rest)
+    string(rest, quote, acc <> text)
+  end
 
   defp string(<<c, rest::binary>>, quote, acc) when c != ?\n,
     do: string(rest, quote, <<acc::binary, c>>)
@@ -108,12 +110,71 @@ defmodule Soundcheck.JS.Lexer do
   # and templates to find the real closing backtick.
   defp template("`" <> rest, acc), do: {acc, rest}
   defp template("${" <> rest, _acc), do: template(substitution(rest, 0), :dynamic)
-  defp template(<<?\\, c::utf8, rest::binary>>, acc), do: template(rest, append(acc, <<c::utf8>>))
+
+  defp template(<<?\\, rest::binary>>, acc) when rest != "" do
+    {text, rest} = escape(rest)
+    template(rest, append(acc, text))
+  end
+
   defp template(<<c, rest::binary>>, acc), do: template(rest, append(acc, <<c>>))
   defp template("", acc), do: {acc, ""}
 
   defp append(:dynamic, _text), do: :dynamic
   defp append(acc, text), do: acc <> text
+
+  # The text an escape sequence stands for, given the source after its
+  # backslash, and the rest. A malformed hex or Unicode escape keeps its
+  # letter, and a code point UTF-8 cannot hold becomes U+FFFD.
+  defp escape(<<c, rest::binary>> = source) when c in [?x, ?u] do
+    case Regex.run(~r/\A(?:x([[:xdigit:]]{2})|u([[:xdigit:]]{4})|u\{([[:xdigit:]]+)\})/, source) do
+      [match | digits] ->
+        unit = digits |> Enum.join() |> String.to_integer(16)
+
+        code_point(
+          unit,
+          binary_part(source, byte_size(match), byte_size(source) - byte_size(match))
+        )
+
+      nil ->
+        {<<c>>, rest}
+    end
+  end
+
+  for {letter, char} <- [
+        {?n, ?\n},
+        {?t, ?\t},
+        {?r, ?\r},
+        {?b, ?\b},
+        {?f, ?\f},
+        {?v, ?\v},
+        {?0, 0}
+      ] do
+    defp escape(<<unquote(letter), rest::binary>>), do: {<<unquote(char)>>, rest}
+  end
+
+  # A backslash before a line terminator continues the line.
+  for terminator <- ["\r\n", "\n", "\r", "\u2028", "\u2029"] do
+    defp escape(unquote(terminator) <> rest), do: {"", rest}
+  end
+
+  defp escape(<<c::utf8, rest::binary>>), do: {<<c::utf8>>, rest}
+  defp escape(<<c, rest::binary>>), do: {<<c>>, rest}
+
+  # Join a UTF-16 surrogate pair written as two `\u` escapes.
+  defp code_point(high, "\\u" <> <<low::binary-size(4), rest::binary>> = source)
+       when high in 0xD800..0xDBFF do
+    case Integer.parse(low, 16) do
+      {low, ""} when low in 0xDC00..0xDFFF ->
+        {<<0x10000 + (high - 0xD800) * 0x400 + (low - 0xDC00)::utf8>>, rest}
+
+      _ ->
+        {"\uFFFD", source}
+    end
+  end
+
+  defp code_point(unit, rest) when unit in 0xD800..0xDFFF or unit > 0x10FFFF, do: {"\uFFFD", rest}
+
+  defp code_point(unit, rest), do: {<<unit::utf8>>, rest}
 
   # The rest after the `}` that closes a `${` substitution.
   defp substitution("}" <> rest, 0), do: rest
