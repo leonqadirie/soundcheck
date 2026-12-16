@@ -216,18 +216,27 @@ defmodule Soundcheck.Heex.ParserTest do
     end
 
     test "closes blocks with `<%/` and `<%|` end tags and rejects other marked tags" do
-      source = ~S(<%= if @x do %>a<%/end %><%= f do %>b<%| end %>{@y}<%/ @x %><%| @x %>)
+      source =
+        ~S(<%= if @x do %>a<%/end %><%= f do %>b<%| end %><%= if @z do %>c<%/else %>d<%|end %>) <>
+          ~S({@y}<%/ @x %><%| @x %><%/ if @w do %>e)
+
       %{root: root, errors: errors} = Parser.parse(source)
 
       assert [
                %Node.EexBlock{close: :normal},
                %Node.EexBlock{close: :normal},
-               %Node.BodyExpr{source: "@y"}
+               %Node.EexBlock{close: :normal, clauses: [_if, %{source: "else "}]} = if_else,
+               %Node.BodyExpr{source: "@y"},
+               %Node.Text{value: "e"}
              ] = root
+
+      assert [[%Node.Text{value: "c"}], [%Node.Text{value: "d"}]] =
+               Enum.map(if_else.clauses, & &1.children)
 
       assert Enum.map(errors, & &1.message) == [
                "unsupported EEx syntax `<%/`",
-               "unsupported EEx syntax `<%|`"
+               "unsupported EEx syntax `<%|`",
+               "unsupported EEx syntax `<%/`"
              ]
     end
 

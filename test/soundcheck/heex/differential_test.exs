@@ -60,7 +60,7 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~S(<%= if @x do %><% else! %><% endË = @y %><% end %><%= f ÿdo %><% @z #-> %><%= # do %>),
     ~S(<%= case @r do %><% {:ok, v} -> %>{v}<% {:error, _}#-> %>err<% end %>),
     ~S(<a phx-click="s<%%" title={"<%%"}><%%x y<%%z></%x></a><%= "<%%" %><script><%%= x %></script>),
-    ~S(<%= if @x do %>a<%/end %><%= f do %>b<%| end %>{@y}),
+    ~S(<%= if @x do %>a<%/end %><%= f do %>b<%| end %><%= if @z do %>c<%/else %>d<%|end %>{@y}),
     ~S(<%= for x <ÿ @xs do %><i>{x}</i><%/end %><% y = 1 %><%= y %>),
     ~s(<div\n  class="multi"\n  phx-click="go"\n>\n  {@x}\n</div>)
   ]
