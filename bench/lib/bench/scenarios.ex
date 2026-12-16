@@ -6,6 +6,8 @@ defmodule Bench.Scenarios do
       before each run) and warm (BEAM introspection memoized)
     * `stages` - each front-end stage over preloaded sources, without file
       reads in the timed function
+    * `templates` - `Parser.parse/1` over real, corpus, and large template
+      sets (see `Bench.Templates`)
     * `checks` - each check's `analyze/3` over a graph and links built once, with the
       cache cleared before each run so a check pays for the introspection it
       triggers
@@ -31,7 +33,7 @@ defmodule Bench.Scenarios do
   alias Soundcheck.JS.Extractor
   alias Soundcheck.Runner
 
-  @groups ~w(e2e stages checks credo)
+  @groups ~w(e2e stages templates checks credo)
 
   @doc "The group names, in run order."
   @spec groups() :: [String.t()]
@@ -65,6 +67,9 @@ defmodule Bench.Scenarios do
     }
   end
 
+  def jobs("templates"),
+    do: %{"heex parse" => fn data -> Enum.each(data.templates, &Parser.parse/1) end}
+
   def jobs("checks") do
     Map.new(all_rules(), fn rule ->
       params = params(rule)
@@ -78,6 +83,7 @@ defmodule Bench.Scenarios do
 
   @doc "The Benchee inputs of `group` for `sizes`, smallest first."
   @spec inputs(String.t(), [atom()]) :: [{String.t(), term()}]
+  def inputs("templates", _sizes), do: Bench.Templates.inputs()
   def inputs(group, sizes), do: Enum.map(sizes, &{Atom.to_string(&1), input(group, &1)})
 
   defp input("e2e", size), do: size

@@ -1,6 +1,8 @@
 defmodule Soundcheck.Heex.ParserTest do
   use Soundcheck.HeexCase
 
+  alias Soundcheck.Heex.Reads
+
   describe "elements" do
     test "classifies tags, components, and slots" do
       %{root: root, errors: []} =
@@ -168,6 +170,82 @@ defmodule Soundcheck.Heex.ParserTest do
       assert {:for, _, _} = block.head.ast
     end
 
+    test "classifies tags by their Elixir tokens, as EEx does" do
+      source =
+        ~S(<%= if @x do %><% else! %><% endË = @y %><% end %><%= f ÿdo %><% @z #-> %><%= # do %>)
+
+      %{root: root, errors: []} = Parser.parse(source)
+
+      assert [
+               %Node.EexBlock{clauses: [clause]},
+               %Node.Eex{source: " f ÿdo "},
+               %Node.Eex{source: " @z #-> "},
+               %Node.Eex{source: " # do "}
+             ] = root
+
+      assert [%Node.Eex{source: " else! "}, %Node.Eex{source: " endË = @y "}] = clause.children
+    end
+
+    test "decodes `<%%` outside EEx tags and keeps source spans" do
+      source =
+        ~S(<a phx-click="s<%%" title={"<%%"}><%%x y<%%z></%x></a><%= "<%%" %><script><%%= x %></script>)
+
+      %{root: [a, eex, script], errors: []} = Parser.parse(source)
+
+      assert {:string, "s<%", ?", span} = attr(a, "phx-click").value
+      assert text_at(source, span) == "s<%%"
+      assert {:expr, "<%", ~S("<%"), _} = attr(a, "title").value
+      assert [%Node.Element{tag: "%x", attrs: [%{name: "y<%z"}]} = x] = a.children
+      assert text_at(source, x.span) == "<%%x y<%%z></%x>"
+      assert %Node.Eex{source: ~S( "<%%" )} = eex
+      assert [%Node.Text{value: "<%= x %>"}] = script.children
+    end
+
+    test "reports reads after `<%%` at their source positions" do
+      source = """
+      <p title={"<%%é<%%" <> @a <> "<%%"
+        <> "<%%" <> @b}>{"<%%" <> @c <> "x<%%<%%" <> @d}</p>
+      """
+
+      reads = source |> Parser.parse() |> Reads.assigns()
+
+      assert Enum.map(reads, & &1.key) == [:a, :b, :c, :d]
+
+      for read <- reads,
+          do: assert(text_at(source, read.span) == "@#{read.key}", inspect(read))
+    end
+
+    test "counts `<%%` columns in codepoints, not graphemes" do
+      # Each family emoji is one grapheme but seven codepoints.
+      source = ~S({"👨‍👩‍👧‍👦👨‍👩‍👧‍👦" <> @x <> "<%%"})
+      assert [%{key: :x, span: %{start: {1, 22}}}] = source |> Parser.parse() |> Reads.assigns()
+    end
+
+    test "closes blocks with `<%/` and `<%|` end tags and rejects other marked tags" do
+      source =
+        ~S(<%= if @x do %>a<%/end %><%= f do %>b<%| end %><%= if @z do %>c<%/else %>d<%|end %>) <>
+          ~S({@y}<%/ @x %><%| @x %><%/ if @w do %>e)
+
+      %{root: root, errors: errors} = Parser.parse(source)
+
+      assert [
+               %Node.EexBlock{close: :normal},
+               %Node.EexBlock{close: :normal},
+               %Node.EexBlock{close: :normal, clauses: [_if, %{source: "else "}]} = if_else,
+               %Node.BodyExpr{source: "@y"},
+               %Node.Text{value: "e"}
+             ] = root
+
+      assert [[%Node.Text{value: "c"}], [%Node.Text{value: "d"}]] =
+               Enum.map(if_else.clauses, & &1.children)
+
+      assert Enum.map(errors, & &1.message) == [
+               "unsupported EEx syntax `<%/`",
+               "unsupported EEx syntax `<%|`",
+               "unsupported EEx syntax `<%/`"
+             ]
+    end
+
     test "parses comments" do
       %{root: nodes, errors: []} = Parser.parse("<!-- html --><%!-- eex --%><%# old %>")
       assert [:html, :eex, :eex] = Enum.map(nodes, & &1.kind)
@@ -189,6 +267,63 @@ defmodule Soundcheck.Heex.ParserTest do
 
       refute Enum.any?(nodes(div.children), &match?(%Node.BodyExpr{}, &1))
       assert [%Node.BodyExpr{source: "y"}] = p.children
+    end
+  end
+
+  describe "LiveView's tokenizer rules" do
+    test "keeps a doctype as text up to `>`" do
+      source = ~S(<!DOCTYPE {><!doctype <div {@x}><button phx-click="ok" />)
+      %{root: root, errors: []} = Parser.parse(source)
+
+      assert [
+               %Node.Text{value: ~S(<!DOCTYPE {><!doctype <div {@x}>)},
+               %Node.Element{tag: "button"}
+             ] =
+               root
+    end
+
+    test "accepts `<` and `{` inside attribute names" do
+      source = ~S(<p x<phx-click="fake" a{b="x" phx-click="go"{@rest}></p>)
+      %{root: [p], errors: []} = Parser.parse(source)
+
+      assert [{"x<phx-click", "fake"}, {"a{b", "x"}, {"phx-click", "go"}, {:root, "@rest"}] =
+               Enum.map(p.attrs, fn
+                 %{name: :root, value: {:expr, _, code, _}} -> {:root, code}
+                 %{name: name, value: {:string, value, _, _}} -> {name, value}
+               end)
+    end
+
+    test "ends tag names only at whitespace, `/`, `>`, `=` or a quote" do
+      source = ~S(<1a :if={@x} phx-click="go"></1a><_a></_a><é></é><diµ/><scriptµ>{@y}</scriptµ>)
+      %{root: root, errors: []} = Parser.parse(source)
+
+      assert Enum.map(root, & &1.tag) == ["1a", "_a", "é", "diµ", "scriptµ"]
+      [one_a, _, _, _, script] = root
+      assert [":if", "phx-click"] = Enum.map(one_a.attrs, & &1.name)
+      assert [%Node.BodyExpr{source: "@y"}] = script.children
+    end
+
+    test "reads EEx tags inside HTML comments, but not curly expressions" do
+      source =
+        ~S(<!-- <%= @x %> {@z} --><!-- <%= if @x do %> --><i>{@y}</i><!-- <% end %> --><b></b>)
+
+      %{root: root, errors: []} = Parser.parse(source)
+
+      assert [
+               %Node.Comment{value: "<!-- "},
+               %Node.Eex{source: " @x "},
+               %Node.Comment{value: " {@z} -->"},
+               %Node.Comment{value: "<!-- "},
+               %Node.EexBlock{clauses: [clause]},
+               %Node.Comment{value: " -->"},
+               %Node.Element{tag: "b"}
+             ] = root
+
+      assert [
+               %Node.Comment{value: " -->"},
+               %Node.Element{tag: "i"},
+               %Node.Comment{value: "<!-- "}
+             ] = clause.children
     end
   end
 

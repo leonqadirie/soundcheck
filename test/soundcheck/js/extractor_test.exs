@@ -1,5 +1,6 @@
 defmodule Soundcheck.JS.ExtractorTest do
   use ExUnit.Case, async: true
+  use ExFuzz
 
   import Soundcheck.HeexCase, only: [text_at: 2]
 
@@ -97,6 +98,17 @@ defmodule Soundcheck.JS.ExtractorTest do
     """
 
     assert [%{event: "js-exec"}] = Extractor.extract(source).window_listeners
+  end
+
+  test "decodes escapes in event names" do
+    source = ~S"""
+    this.pushEvent("s\u0061ve", {})
+    this.handleEvent('s\x61ved', () => {})
+    """
+
+    facts = Extractor.extract(source)
+    assert [%{event: {:literal, "save"}}] = facts.pushes
+    assert [%{event: {:literal, "saved"}}] = facts.handles
   end
 
   test "reads hook calls through fields the file assigns on this" do
@@ -226,4 +238,64 @@ defmodule Soundcheck.JS.ExtractorTest do
 
     assert names == %{}
   end
+
+  # Fuzz with `task fuzz` or `mix fuzz test/soundcheck/js/extractor_test.exs:"fuzz
+  # recovers escaped event names"`. `mix test` replays the seeds and any failing inputs saved under
+  # test/fixtures/fuzz.
+  @tag timeout: 1_000
+  fuzz "recovers escaped event names",
+       name <- string(:utf8, max_length: 64),
+       style <- integer(0..4),
+       seeds: [
+         {"save", 0},
+         {"load-more", 1},
+         {"s\"a'v`e\\", 2},
+         {"\u00e9t\u00e9 \u{1F600}", 3},
+         {"line\nbreak ${x}", 4},
+         {"this.pushEvent('x') // /* */", 0}
+       ] do
+    # Any text is valid input for the extractor.
+    Extractor.extract(name)
+
+    source =
+      "this.pushEvent(#{js_string(name, style)}, {})\nthis.handleEvent(#{js_string(name, style)}, f)"
+
+    facts = Extractor.extract(source)
+
+    assert [%{event: {:literal, ^name}}] = facts.pushes
+    assert [%{event: {:literal, ^name}}] = facts.handles
+  end
+
+  # Encodes `name` as a JavaScript string literal, following ECMAScript
+  # rather than soundcheck's lexer.
+  defp js_string(name, 0), do: ~s(") <> escape_js(name, ~s(")) <> ~s(")
+  defp js_string(name, 1), do: "'" <> map_chars(name, &"\\u{#{Integer.to_string(&1, 16)}}") <> "'"
+  defp js_string(name, 2), do: ~s(") <> map_chars(name, &utf16_escape/1) <> ~s(")
+
+  defp js_string(name, 3) do
+    hex = fn c, width -> c |> Integer.to_string(16) |> String.pad_leading(width, "0") end
+    escape = fn c -> if c < 256, do: "\\x" <> hex.(c, 2), else: utf16_escape(c) end
+    "'" <> map_chars(name, escape) <> "'"
+  end
+
+  # Template literals normalize raw CR, so escape it.
+  defp js_string(name, 4),
+    do: "`" <> (name |> escape_js("`") |> String.replace("${", "\\${")) <> "`"
+
+  defp escape_js(name, quote) do
+    name
+    |> String.replace("\\", "\\\\")
+    |> String.replace(quote, "\\" <> quote)
+    |> String.replace("\n", "\\n")
+    |> String.replace("\r", "\\r")
+  end
+
+  defp map_chars(name, fun), do: for(<<c::utf8 <- name>>, into: "", do: fun.(c))
+
+  defp utf16_escape(c) when c > 0xFFFF do
+    c = c - 0x10000
+    utf16_escape(0xD800 + Bitwise.bsr(c, 10)) <> utf16_escape(0xDC00 + Bitwise.band(c, 0x3FF))
+  end
+
+  defp utf16_escape(c), do: "\\u" <> (c |> Integer.to_string(16) |> String.pad_leading(4, "0"))
 end

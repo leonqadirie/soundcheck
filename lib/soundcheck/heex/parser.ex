@@ -29,7 +29,10 @@ defmodule Soundcheck.Heex.Parser do
       src: source,
       file: Keyword.get(opts, :file, "nofile"),
       map: Keyword.get(opts, :offset_map, OffsetMap.identity()),
-      lines: LineIndex.new(source)
+      lines: LineIndex.new(source),
+      # EEx turns `<%%` into `<%` outside its tags. Templates almost never
+      # hold one, so decode only when this one does.
+      escaped?: :binary.match(source, "<%%") != :nomatch
     }
 
     {root, errors} =
@@ -60,18 +63,18 @@ defmodule Soundcheck.Heex.Parser do
   end
 
   defp step({:text, meta}, state, ctx),
-    do: append(state, %Node.Text{value: slice(ctx, meta), span: span(ctx, meta)})
+    do: append(state, %Node.Text{value: literal(ctx, meta), span: span(ctx, meta)})
 
   defp step({:comment, kind, meta}, state, ctx),
     do: append(state, %Node.Comment{value: slice(ctx, meta), kind: kind, span: span(ctx, meta)})
 
   defp step({:body_expr, meta}, state, ctx) do
-    {ast, source} = expr(ctx, meta.code_start, meta.code_stop)
+    {ast, source} = decoded_expr(ctx, meta.code_start, meta.code_stop)
     append(state, %Node.BodyExpr{ast: ast, source: source, span: span(ctx, meta)})
   end
 
   defp step({:eex, :expr, marker, meta}, state, ctx) do
-    {ast, source} = expr(ctx, meta.code_start, meta.code_stop)
+    {ast, source} = expr(ctx, slice(ctx, meta.code_start, meta.code_stop), meta.code_start)
     append(state, %Node.Eex{ast: ast, source: source, marker: marker, span: span(ctx, meta)})
   end
 
@@ -117,6 +120,7 @@ defmodule Soundcheck.Heex.Parser do
   end
 
   defp step({:open, name, attrs, %{start: start, closing: closing} = meta}, state, ctx) do
+    name = decode(ctx, name)
     kind = kind(name)
 
     element = %Node.Element{
@@ -141,6 +145,8 @@ defmodule Soundcheck.Heex.Parser do
   end
 
   defp step({:close, name, %{start: start, stop: stop} = meta}, {stack, errors}, ctx) do
+    name = decode(ctx, name)
+
     if open_element?(stack, name) do
       {[{:element, {element, _start}, children} | rest], errors} =
         unwind(stack, errors, start, ctx, &match?([{:element, {%{tag: ^name}, _}, _} | _], &1))
@@ -225,7 +231,7 @@ defmodule Soundcheck.Heex.Parser do
 
   defp attribute({name, value, meta}, ctx) do
     %Node.Attr{
-      name: name,
+      name: if(is_binary(name), do: decode(ctx, name), else: name),
       value: attr_value(value, ctx),
       span: span(ctx, meta),
       name_span: name_span(ctx, meta)
@@ -239,26 +245,37 @@ defmodule Soundcheck.Heex.Parser do
   defp attr_value(nil, _ctx), do: nil
 
   defp attr_value({:string, delimiter, start, stop}, ctx),
-    do: {:string, slice(ctx, start, stop), delimiter, span(ctx, start, stop)}
+    do: {:string, literal(ctx, start, stop), delimiter, span(ctx, start, stop)}
 
   defp attr_value({:expr, start, stop}, ctx) do
-    {ast, source} = expr(ctx, start, stop)
+    {ast, source} = decoded_expr(ctx, start, stop)
     {:expr, ast, source, span(ctx, start, stop)}
   end
 
-  defp expr(ctx, start, stop) do
-    source = slice(ctx, start, stop)
-    {parse_expr(ctx, source, start), source}
+  # `source` starts at byte `start` of the template.
+  defp expr(ctx, source, start), do: {parse_expr(ctx, source, start), source}
+
+  # A curly expression between `start` and `stop`, with `<%%` decoded as
+  # EEx does. Its AST keeps source positions.
+  defp decoded_expr(%{escaped?: false} = ctx, start, stop),
+    do: expr(ctx, slice(ctx, start, stop), start)
+
+  defp decoded_expr(ctx, start, stop) do
+    raw = slice(ctx, start, stop)
+    source = decode(ctx, raw)
+    {parse_expr(ctx, source, start, escape_columns(raw)), source}
   end
 
-  # `code` starts at byte `start` of the template.
-  defp parse_expr(ctx, code, start) do
+  # `code` starts at byte `start` of the template. `escapes` maps each line
+  # of `code` to the columns after which decoding dropped a `%`.
+  defp parse_expr(ctx, code, start, escapes \\ %{}) do
     opts = [columns: true, token_metadata: true, file: ctx.file, emit_warnings: false]
 
     case Code.string_to_quoted(code, opts) do
       {:ok, ast} ->
         ast
         |> Soundcheck.Columns.normalize_ast(code)
+        |> restore_escapes(escapes)
         |> OffsetMap.remap_ast(ctx.map, body_position(ctx, start))
 
       {:error, reason} ->
@@ -281,6 +298,60 @@ defmodule Soundcheck.Heex.Parser do
   defp kind(_name), do: :html
 
   defp slice(ctx, %{start: start, stop: stop}), do: slice(ctx, start, stop)
+
+  # EEx runs before HTML and turns `<%%` into `<%` everywhere outside its
+  # tags, including names and curly expressions. Spans keep covering the
+  # source.
+  defp literal(ctx, %{start: start, stop: stop}), do: literal(ctx, start, stop)
+  defp literal(ctx, start, stop), do: decode(ctx, slice(ctx, start, stop))
+
+  defp decode(%{escaped?: false}, text), do: text
+  defp decode(_ctx, text), do: String.replace(text, "<%%", "<%")
+
+  # For each line of `raw`, the decoded column of the `%` each `<%%` keeps.
+  # The dropped `%` followed it, so later columns move right by one.
+  defp escape_columns(raw) do
+    for {line, number} <- Enum.with_index(String.split(raw, "\n"), 1),
+        escapes = :binary.matches(line, "<%%"),
+        escapes != [],
+        into: %{} do
+      columns =
+        escapes
+        |> Enum.with_index()
+        |> Enum.map(fn {{at, _length}, dropped} ->
+          Soundcheck.Columns.count(binary_part(line, 0, at)) - dropped + 2
+        end)
+
+      {number, columns}
+    end
+  end
+
+  defp restore_escapes(ast, escapes) when map_size(escapes) == 0, do: ast
+
+  defp restore_escapes(ast, escapes),
+    do: Macro.prewalk(ast, &Macro.update_meta(&1, fn meta -> restore_meta(meta, escapes) end))
+
+  defp restore_meta(meta, escapes) do
+    meta
+    |> restore_position(escapes)
+    |> Enum.map(fn
+      {key, [_ | _] = nested} = pair ->
+        if Keyword.keyword?(nested), do: {key, restore_position(nested, escapes)}, else: pair
+
+      pair ->
+        pair
+    end)
+  end
+
+  defp restore_position(meta, escapes) do
+    with column when is_integer(column) <- meta[:column],
+         [_ | _] = columns <- Map.get(escapes, meta[:line], []) do
+      Keyword.put(meta, :column, column + Enum.count(columns, &(&1 < column)))
+    else
+      _no_shift -> meta
+    end
+  end
+
   defp slice(ctx, start, stop), do: binary_part(ctx.src, start, stop - start)
 
   defp span(ctx, %{start: start, stop: stop}), do: span(ctx, start, stop)

@@ -75,6 +75,15 @@ tasks:
     cmds:
       - mix deps.update --all
 
+  fuzz:
+    desc: Fuzz each ex_fuzz target for FUZZ_MS milliseconds (default 60000); failing inputs are saved to test/fixtures/fuzz
+    deps: [deps:get]
+    vars:
+      FUZZ_MS: '{{.FUZZ_MS | default "60000"}}'
+    cmds:
+      - mix fuzz test/soundcheck/heex/differential_test.exs:"fuzz agrees with LiveView on generated templates" --max-time {{.FUZZ_MS}}
+      - mix fuzz test/soundcheck/js/extractor_test.exs:"fuzz recovers escaped event names" --max-time {{.FUZZ_MS}}
+
   format:
     desc: Format all Elixir sources
     cmds:

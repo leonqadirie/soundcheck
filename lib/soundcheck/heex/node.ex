@@ -125,6 +125,7 @@ defmodule Soundcheck.Heex.Node do
   defmodule Comment do
     @moduledoc false
     # An HTML comment (`<!-- -->`) or an EEx comment (`<%!-- --%>`, `<%# %>`).
+    # EEx tags inside an HTML comment split it into fragments around them.
     @enforce_keys [:value, :span, :kind]
     defstruct [:value, :span, :kind]
     @type t :: %__MODULE__{value: String.t(), span: Span.t(), kind: :html | :eex}

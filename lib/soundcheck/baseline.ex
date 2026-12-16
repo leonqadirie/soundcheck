@@ -111,7 +111,7 @@ defmodule Soundcheck.Baseline do
     """
     # soundcheck baseline: findings recorded here are not reported.
     # Regenerate with `mix soundcheck --write-baseline`.
-    #{inspect(entries, pretty: true, limit: :infinity)}
+    #{inspect(entries, pretty: true, limit: :infinity, printable_limit: :infinity)}
     """
   end
 

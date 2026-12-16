@@ -13,6 +13,7 @@ defmodule Soundcheck.MixProject do
       # need.
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
+      build_path: build_path(),
       aliases: aliases(),
       elixirc_paths: elixirc_paths(Mix.env()),
       test_ignore_filters: [~r{^test/integration/fixtures/}],
@@ -27,8 +28,11 @@ defmodule Soundcheck.MixProject do
     ]
   end
 
+  # `mix fuzz` needs only the test dependencies.
+  def cli, do: [preferred_envs: [fuzz: :test]]
+
   def application do
-    [extra_applications: [:logger, :crypto], mod: {Soundcheck.Application, []}]
+    [extra_applications: [:logger, :crypto, :eex], mod: {Soundcheck.Application, []}]
   end
 
   defp aliases do
@@ -47,8 +51,23 @@ defmodule Soundcheck.MixProject do
     ]
   end
 
+  # `mix fuzz` runs the target in a worker that instruments every project
+  # module, and instrumenting needs debug info, which several test fixtures
+  # omit on purpose. Fuzz targets need no fixtures, so workers leave out
+  # test/support/fixtures and build into their own directory so normal test
+  # builds stay intact.
+  defp fuzz_worker?, do: System.get_env("EX_FUZZ_WORKER") != nil
+
+  defp build_path, do: if(fuzz_worker?(), do: "_build/fuzz", else: "_build")
+
   defp elixirc_paths(:dev), do: ["lib", "dev"]
-  defp elixirc_paths(:test), do: ["lib", "test/support"]
+
+  defp elixirc_paths(:test) do
+    if fuzz_worker?(),
+      do: ["lib" | Path.wildcard("test/support/*.ex")],
+      else: ["lib", "test/support"]
+  end
+
   defp elixirc_paths(_), do: ["lib"]
 
   # Keep newer lint tools out of the test environment so tests run on the
@@ -61,6 +80,8 @@ defmodule Soundcheck.MixProject do
       {:dialyxir, "~> 1.4", only: :dev, runtime: false},
       {:ex_dna, "~> 1.5", only: :dev, runtime: false},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
+      # Fuzz targets replay their seeds under `mix test`; `mix fuzz` fuzzes.
+      {:ex_fuzz, "~> 0.2.2", only: [:dev, :test]},
       {:ex_slop, "~> 0.4", only: :dev, runtime: false},
       {:igniter, "~> 0.8", optional: true, runtime: false},
       # Differential tests compare soundcheck's HEEx parser against LiveView's.
