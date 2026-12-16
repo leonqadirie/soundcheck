@@ -51,6 +51,16 @@ defmodule Soundcheck.BaselineTest do
   end
 
   @tag :tmp_dir
+  test "render/2 and entries/1 round-trip a path longer than inspect's string limit",
+       %{tmp_dir: tmp_dir} do
+    path = Path.join(tmp_dir, "baseline.exs")
+    entries = [{"SC0101", String.duplicate("a", 4097), "abc"}]
+    File.write!(path, Baseline.render([], entries))
+
+    assert Baseline.entries(path) == entries
+  end
+
+  @tag :tmp_dir
   test "entries/1 parses the file without evaluating it", %{tmp_dir: tmp_dir} do
     path = Path.join(tmp_dir, "baseline.exs")
     File.write!(path, ~s|send(self(), :evaluated)\n[{"SC0101", "lib/demo.ex", "abc"}]\n|)
