@@ -223,6 +223,29 @@ defmodule Soundcheck.Heex.ParserTest do
       assert [":if", "phx-click"] = Enum.map(hd(root).attrs, & &1.name)
       assert [%Node.BodyExpr{source: "@y"}] = List.last(root).children
     end
+
+    test "reads EEx tags inside HTML comments, but not curly expressions" do
+      source =
+        ~S(<!-- <%= @x %> {@z} --><!-- <%= if @x do %> --><i>{@y}</i><!-- <% end %> --><b></b>)
+
+      %{root: root, errors: []} = Parser.parse(source)
+
+      assert [
+               %Node.Comment{value: "<!-- "},
+               %Node.Eex{source: " @x "},
+               %Node.Comment{value: " {@z} -->"},
+               %Node.Comment{value: "<!-- "},
+               %Node.EexBlock{clauses: [clause]},
+               %Node.Comment{value: " -->"},
+               %Node.Element{tag: "b"}
+             ] = root
+
+      assert [
+               %Node.Comment{value: " -->"},
+               %Node.Element{tag: "i"},
+               %Node.Comment{value: "<!-- "}
+             ] = clause.children
+    end
   end
 
   describe "error recovery" do

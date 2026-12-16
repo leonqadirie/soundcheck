@@ -55,6 +55,7 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~S(<!DOCTYPE {><!doctype <div {@x}><button phx-click="ok" />),
     ~S(<p x<y a{b="x" phx-click="go"<c="y"></p>{@y}),
     ~S(<1a :if={@x} phx-click="go"></1a><_a></_a><é></é><diµ/><scriptµ>{@y}</scriptµ>),
+    ~S(<!-- <%= @x %> {@z} --><!-- <%= if @x do %> --><i>{@y}</i><!-- <% end %> --><b></b>),
     ~s(<div\n  class="multi"\n  phx-click="go"\n>\n  {@x}\n</div>)
   ]
 
@@ -134,8 +135,6 @@ defmodule Soundcheck.Heex.DifferentialTest do
     slot_names = fn regex -> regex |> Regex.scan(source) |> Enum.map(&List.last/1) end
 
     cond do
-      # LiveView runs EEx tags inside HTML comments; soundcheck skips them.
-      source =~ ~r/<!--((?!-->).)*<%/s -> true
       # EEx turns `<%%` into `<%` and reads the `<%/` and `<%|` markers;
       # soundcheck does neither.
       String.contains?(source, ["<%%", "<%/", "<%|"]) -> true

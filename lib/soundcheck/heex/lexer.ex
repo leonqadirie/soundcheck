@@ -106,8 +106,8 @@ defmodule Soundcheck.Heex.Lexer do
   end
 
   defp token("<!--" <> _, i, src, no_curly) do
-    {token, next} = delimited(src, i, i + 4, "-->", :html, "unclosed HTML comment `<!--`")
-    {[token], next, no_curly}
+    {tokens, next} = html_comment(src, i, i, i + 4, [])
+    {tokens, next, no_curly}
   end
 
   defp token("</" <> _, i, src, no_curly) do
@@ -147,6 +147,34 @@ defmodule Soundcheck.Heex.Lexer do
         {error(message, start, byte_size(src)), byte_size(src)}
     end
   end
+
+  # LiveView runs EEx before HTML, so EEx tags inside an HTML comment still
+  # count, and the comment can end only outside them. Split the comment
+  # into fragments around each EEx tag; `fragment` is where the current one
+  # starts. Curly expressions stay inert.
+  defp html_comment(src, open, fragment, from, acc) do
+    case :binary.match(src, ["-->", "<%"], scope: {from, byte_size(src) - from}) do
+      {at, 3} ->
+        {[{:comment, :html, %{start: fragment, stop: at + 3}} | acc], at + 3}
+
+      {at, 2} ->
+        if binary_part(src, at, min(3, byte_size(src) - at)) == "<%%" do
+          html_comment(src, open, fragment, at + 3, acc)
+        else
+          {token, next} = eex_tag(src, at)
+          acc = [token | comment_fragment(acc, fragment, at)]
+          html_comment(src, open, next, next, acc)
+        end
+
+      :nomatch ->
+        {[error("unclosed HTML comment `<!--`", open, byte_size(src)) | acc], byte_size(src)}
+    end
+  end
+
+  defp comment_fragment(acc, start, stop) when stop > start,
+    do: [{:comment, :html, %{start: start, stop: stop}} | acc]
+
+  defp comment_fragment(acc, _start, _stop), do: acc
 
   defp eex_tag(src, start) do
     case rest_at(src, start) do
