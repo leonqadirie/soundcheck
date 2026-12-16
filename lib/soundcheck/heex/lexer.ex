@@ -157,7 +157,7 @@ defmodule Soundcheck.Heex.Lexer do
   # into fragments around each EEx tag; `fragment` is where the current one
   # starts. Curly expressions stay inert.
   defp html_comment(src, open, fragment, from, acc) do
-    case :binary.match(src, ["-->", "<%"], scope: {from, byte_size(src) - from}) do
+    case :binary.match(src, pattern(:comment), scope: {from, byte_size(src) - from}) do
       {at, 3} ->
         {[{:comment, :html, %{start: fragment, stop: at + 3}} | acc], at + 3}
 
@@ -226,7 +226,7 @@ defmodule Soundcheck.Heex.Lexer do
     # EEx needs a `do`, `end`, `->` or clause keyword token to find a
     # boundary, so code without those substrings is a plain expression.
     # Most tags are, and tokenizing them dominates the lexer's cost.
-    if :binary.match(code, ["do", "end", "->", "else", "catch", "rescue", "after"]) == :nomatch,
+    if :binary.match(code, pattern(:boundary)) == :nomatch,
       do: :expr,
       else: eex_kind(code)
   end
@@ -414,6 +414,20 @@ defmodule Soundcheck.Heex.Lexer do
 
   defp named_attr(name, value, start, stop, name_stop),
     do: {name, value, %{start: start, stop: stop, name_start: start, name_stop: name_stop}}
+
+  # `:binary.match/2` builds a matcher for a list of patterns on every call,
+  # which costs about as much as tokenizing the tag. Build each once.
+  @patterns [comment: ["-->", "<%"], boundary: ~w(do end -> else catch rescue after)]
+
+  defp pattern(name) do
+    key = {__MODULE__, name}
+
+    with nil <- :persistent_term.get(key, nil) do
+      compiled = :binary.compile_pattern(Keyword.fetch!(@patterns, name))
+      :persistent_term.put(key, compiled)
+      compiled
+    end
+  end
 
   defp rest_at(src, i), do: binary_part(src, i, byte_size(src) - i)
 
