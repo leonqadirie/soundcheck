@@ -18,7 +18,17 @@ Found while fixing, not yet fixed:
 `mix test` replays each target's seeds and saved failing inputs. Only `mix fuzz` (or `task fuzz`) fuzzes, so fuzzing stays opt-in.
 
 - [x] Add `ex_fuzz` 0.2.2 as a dev/test dependency. Measured on Linux x86_64: `mix deps.get` 2.1 s (adds `ex_fuzz` and `rustler_precompiled`), first compile 1.6 s including a 4.7 MB precompiled NIF download, `mix test` unchanged at about 7 s.
-- [ ] Fuzz target: HEEx parser vs LiveView 1.2.17 (differential)
+- [x] Fuzz target: HEEx parser vs LiveView 1.2.17 (differential), in `test/soundcheck/heex/differential_test.exs`. It seeds from the curated cases, confirms each mismatch with a full LiveView compile, and ignores the known mismatches below. Fuzz workers build into `_build/fuzz` without `test/support/fixtures`, because ex_fuzz aborts on modules without debug info and six fixtures omit it on purpose.
 - [ ] Fuzz target: JS hook event extraction
 - [ ] Opt-in runner and nightly CI job, about 60 s per target
 - [ ] Measure fuzzing cost and record bugs found (report only, no fixes)
+
+Found by fuzzing, not yet fixed. Each one is a template LiveView 1.2.17 compiles that soundcheck parses differently. The HEEx fuzz target skips them (`known_mismatch?/1`); remove a skip when its bug is fixed.
+
+- [ ] Doctype: LiveView keeps `<!DOCTYPE ...>` as text up to `>`, but soundcheck lexes inside it. `<!DOCTYPE {>` reports an unclosed `{`, `<!doctype {html}>` yields a body expression, and `<!doctype <div>` opens a tag.
+- [ ] Attribute names: LiveView accepts `<` and `{` inside an attribute name (`<p x<y>`, `<div a{b="x">`, `<a b="x"<c="y">`); soundcheck reports "unexpected character in tag" or an unclosed `{`.
+- [ ] Tag names: LiveView takes any character but whitespace, `/` and `>` in a tag name (`<1a>`, `<_a>`, `<é>`, `<diµ>`). Soundcheck keeps `<1a>` as text and splits `<diµ>` into tag `di` with attribute `µ`, so `<1a></1a>` reports an unmatched closing tag and attributes on such tags are invisible to checks.
+- [ ] HTML comments: LiveView runs EEx inside them, so `<!-- <%= @x %> -->` reads `@x`, and `<!-- <% if @x do %> -->...<!-- <% end %> -->` wraps the markup between. Soundcheck treats the whole comment as inert.
+- [ ] EEx tag classification uses ASCII word boundaries and raw text: `<% else! %>`, `<% else? %>` and `<% endË %>` count as clauses, `<%= f ÿdo %>` opens a block, and `<% x #-> %>` counts as a clause because of the `->` in its comment (`lib/soundcheck/heex/lexer.ex`, around line 167).
+- [ ] EEx escape: LiveView reads `<%%` as `<%`, so `phx-click="s<%%"` is event `s<%`; soundcheck keeps `s<%%`.
+- [ ] Slots (LiveView is lenient here): LiveView compiles a slot closed by another slot's name, `<.t><:a>x</:b></.t>`; soundcheck reports unmatched and unclosed tags. Likely a LiveView bug rather than a soundcheck one.

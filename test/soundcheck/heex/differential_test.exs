@@ -20,6 +20,9 @@ defmodule Soundcheck.Heex.DifferentialTest do
   """
 
   use ExUnit.Case, async: true
+  use ExFuzz
+
+  import ExUnit.CaptureIO, only: [with_io: 2]
 
   alias Phoenix.LiveView.TagEngine.Parser, as: LiveViewParser
   alias Soundcheck.Elixir.Sigils
@@ -52,6 +55,12 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~s(<div\n  class="multi"\n  phx-click="go"\n>\n  {@x}\n</div>)
   ]
 
+  @lv_parse_opts [
+    tag_handler: Phoenix.LiveView.HTMLEngine,
+    skip_macro_components: true,
+    prune_text_after_slots: false
+  ]
+
   test "agrees with LiveView's parser on the curated cases" do
     mismatches = for source <- @cases, mismatch <- compare(source, []), do: mismatch
     assert mismatches == []
@@ -76,6 +85,113 @@ defmodule Soundcheck.Heex.DifferentialTest do
         IO.puts("\ndifferential: compared #{checked} templates")
         assert mismatches == []
     end
+  end
+
+  # Fuzz with `mix fuzz test/soundcheck/heex/differential_test.exs:"fuzz agrees with
+  # LiveView's parser on generated templates"`. `mix test` replays the seeds and
+  # any failing inputs saved under test/fixtures/fuzz.
+  @tag timeout: 1_000
+  fuzz "agrees with LiveView's parser on generated templates",
+       source <- string(:utf8, max_length: 1_024),
+       seeds: @cases do
+    template = %{
+      file: "nofile",
+      body: source,
+      lv_opts: [],
+      map: OffsetMap.identity(),
+      positions?: true
+    }
+
+    # LiveView prints a warning for each odd template it accepts.
+    {mismatches, _warnings} =
+      with_io(:stderr, fn ->
+        case compare_template(template) do
+          :skipped ->
+            []
+
+          [] ->
+            []
+
+          mismatches ->
+            if lv_compiles?(source) and not known_mismatch?(source), do: mismatches, else: []
+        end
+      end)
+
+    assert mismatches == []
+  end
+
+  # Open mismatches tracked in ROADMAP.md, read from LiveView's tree. The fuzz
+  # target ignores them so fuzzing finds new differences.
+  defp known_mismatch?(source) do
+    {:ok, %{nodes: nodes}} = lv_parse(source, [file: "nofile"] ++ @lv_parse_opts)
+    slot_names = fn regex -> regex |> Regex.scan(source) |> Enum.map(&List.last/1) end
+
+    # LiveView compiles a slot closed by another slot's name, `<:a></:b>`.
+    # LiveView runs EEx tags inside HTML comments; soundcheck skips them.
+    # EEx turns `<%%` into `<%`; soundcheck keeps both characters.
+    Enum.any?(flatten_lv(nodes), &known_mismatch_node?/1) or
+      source =~ ~r/<!--((?!-->).)*<%/s or
+      String.contains?(source, "<%%") or
+      slot_names.(~r{</:([^\s>]*)}) -- slot_names.(~r{<:([^\s>/]*)}) != []
+  end
+
+  defp flatten_lv(nodes) do
+    Enum.flat_map(nodes, fn
+      {:block, _type, _name, _attrs, children, _meta, _close} = node ->
+        [node | flatten_lv(children)]
+
+      {:eex_block, _head, clauses, _meta} ->
+        Enum.flat_map(clauses, fn {children, _marker, _meta} -> flatten_lv(children) end)
+
+      node ->
+        [node]
+    end)
+  end
+
+  defp known_mismatch_node?({:block, _type, name, attrs, _children, _meta, _close}),
+    do: known_mismatch_tag?(name, attrs)
+
+  defp known_mismatch_node?({:self_close, _type, name, attrs, _meta}),
+    do: known_mismatch_tag?(name, attrs)
+
+  # LiveView keeps `<!DOCTYPE ...>` as text; soundcheck lexes `{` and tags
+  # inside it.
+  defp known_mismatch_node?({:text, text, _meta}), do: text =~ ~r/<!doctype[^>]*[{<]/i
+  # Soundcheck classifies EEx tags by their text with ASCII word boundaries,
+  # so it reads `<% else! %>`, `<% endË %>` and `<% x #-> %>` as clauses
+  # and `<%= f ÿdo %>` as a block.
+  defp known_mismatch_node?({:eex, code, _meta}),
+    do:
+      code =~
+        ~r/^\s*(else|catch|rescue|after|end)[!?\x{80}-\x{10FFFF}]|[\x{80}-\x{10FFFF}]do\s*$|#.*->\s*$/u
+
+  defp known_mismatch_node?(_node), do: false
+
+  defp known_mismatch_tag?(name, attrs) do
+    # Void-tag lists differ: embed, track, wbr vs command.
+    # LiveView's tag names take any character but whitespace, `/` and `>`;
+    # soundcheck's start with a letter and take letters, digits and `_-.:`.
+    # LiveView accepts `<` and `{` inside an attribute name; soundcheck doesn't.
+    String.downcase(name) in ~w(embed track wbr command) or not (name =~ ~r/^[A-Za-z][\w.:-]*$/) or
+      Enum.any?(attrs, fn {attr, _value, _meta} -> is_binary(attr) and attr =~ ~r/[<{]/ end)
+  end
+
+  # LiveView's parser accepts some templates that `~H` then rejects, such as
+  # EEx tags with invalid Elixir.
+  defp lv_compiles?(source) do
+    EEx.compile_string(source,
+      engine: Phoenix.LiveView.TagEngine,
+      tag_handler: Phoenix.LiveView.HTMLEngine,
+      file: "nofile",
+      line: 1,
+      indentation: 0,
+      caller: __ENV__,
+      source: source
+    )
+
+    true
+  rescue
+    _error -> false
   end
 
   defp compare_paths(dirs) do
@@ -145,15 +261,9 @@ defmodule Soundcheck.Heex.DifferentialTest do
   end
 
   defp compare_template(%{body: body, file: file} = template) do
-    lv_opts =
-      [
-        tag_handler: Phoenix.LiveView.HTMLEngine,
-        file: file,
-        skip_macro_components: true,
-        prune_text_after_slots: false
-      ] ++ template.lv_opts
+    lv_opts = [file: file] ++ @lv_parse_opts ++ template.lv_opts
 
-    case LiveViewParser.parse(body, lv_opts) do
+    case lv_parse(body, lv_opts) do
       {:ok, %{nodes: lv_nodes}} ->
         ours = Parser.parse(body, file: file, offset_map: template.map)
         positions? = template.positions?
@@ -175,6 +285,15 @@ defmodule Soundcheck.Heex.DifferentialTest do
       {:error, _line, _column, _message} ->
         :skipped
     end
+  end
+
+  # The tokenizer raises on some templates the parser would otherwise report
+  # as an error tuple.
+  defp lv_parse(body, lv_opts) do
+    LiveViewParser.parse(body, lv_opts)
+  rescue
+    error in Phoenix.LiveView.TagEngine.Tokenizer.ParseError ->
+      {:error, nil, nil, Exception.message(error)}
   end
 
   defp first_difference(expected, actual) do
