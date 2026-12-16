@@ -250,7 +250,7 @@ defmodule Soundcheck.JS.ExtractorTest do
          {"save", 0},
          {"load-more", 1},
          {"s\"a'v`e\\", 2},
-         {"caf\u00e9 \u{1F600}", 3},
+         {"\u00e9t\u00e9 \u{1F600}", 3},
          {"line\nbreak ${x}", 4},
          {"this.pushEvent('x') // /* */", 0}
        ] do
