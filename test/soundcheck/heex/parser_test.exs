@@ -1,6 +1,8 @@
 defmodule Soundcheck.Heex.ParserTest do
   use Soundcheck.HeexCase
 
+  alias Soundcheck.Heex.Reads
+
   describe "elements" do
     test "classifies tags, components, and slots" do
       %{root: root, errors: []} =
@@ -197,6 +199,20 @@ defmodule Soundcheck.Heex.ParserTest do
       assert text_at(source, x.span) == "<%%x y<%%z></%x>"
       assert %Node.Eex{source: ~S( "<%%" )} = eex
       assert [%Node.Text{value: "<%= x %>"}] = script.children
+    end
+
+    test "reports reads after `<%%` at their source positions" do
+      source = """
+      <p title={"<%%é<%%" <> @a <> "<%%"
+        <> "<%%" <> @b}>{"<%%" <> @c <> "x<%%<%%" <> @d}</p>
+      """
+
+      reads = source |> Parser.parse() |> Reads.assigns()
+
+      assert Enum.map(reads, & &1.key) == [:a, :b, :c, :d]
+
+      for read <- reads,
+          do: assert(text_at(source, read.span) == "@#{read.key}", inspect(read))
     end
 
     test "closes blocks with `<%/` and `<%|` end tags and rejects other marked tags" do
