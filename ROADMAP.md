@@ -19,7 +19,7 @@ Found while fixing, not yet fixed:
 
 - [x] Add `ex_fuzz` 0.2.2 as a dev/test dependency. Measured on Linux x86_64: `mix deps.get` 2.1 s (adds `ex_fuzz` and `rustler_precompiled`), first compile 1.6 s including a 4.7 MB precompiled NIF download, `mix test` unchanged at about 7 s.
 - [x] Fuzz target: HEEx parser vs LiveView 1.2.17 (differential), in `test/soundcheck/heex/differential_test.exs`. It seeds from the curated cases, confirms each mismatch with a full LiveView compile, and ignores the known mismatches below. Fuzz workers build into `_build/fuzz` without `test/support/fixtures`, because ex_fuzz aborts on modules without debug info and six fixtures omit it on purpose.
-- [ ] Fuzz target: JS hook event extraction
+- [x] Fuzz target: JS hook event extraction, in `test/soundcheck/js/extractor_test.exs`. It encodes a generated event name as a JS string literal in one of five ways (plain, `\u{...}`, `\uXXXX` with surrogate pairs, `\x`, template literal; checked against Node) and asserts `pushEvent` and `handleEvent` yield that name. It also runs the extractor on the raw name as arbitrary source. Restoring the pre-fix lexer makes its seeds fail.
 - [ ] Opt-in runner and nightly CI job, about 60 s per target
 - [ ] Measure fuzzing cost and record bugs found (report only, no fixes)
 
