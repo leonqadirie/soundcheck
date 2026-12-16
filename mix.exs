@@ -61,6 +61,8 @@ defmodule Soundcheck.MixProject do
       {:dialyxir, "~> 1.4", only: :dev, runtime: false},
       {:ex_dna, "~> 1.5", only: :dev, runtime: false},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
+      # Fuzz targets replay their seeds under `mix test`; `mix fuzz` fuzzes.
+      {:ex_fuzz, "~> 0.2.2", only: [:dev, :test]},
       {:ex_slop, "~> 0.4", only: :dev, runtime: false},
       {:igniter, "~> 0.8", optional: true, runtime: false},
       # Differential tests compare soundcheck's HEEx parser against LiveView's.

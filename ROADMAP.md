@@ -15,4 +15,10 @@ Found while fixing, not yet fixed:
 
 ## Milestone 2: opt-in exfuzz pilot
 
-- [ ] Pilot exfuzz targets behind an opt-in flag (separate thread)
+`mix test` replays each target's seeds and saved failing inputs. Only `mix fuzz` (or `task fuzz`) fuzzes, so fuzzing stays opt-in.
+
+- [x] Add `ex_fuzz` 0.2.2 as a dev/test dependency. Measured on Linux x86_64: `mix deps.get` 2.1 s (adds `ex_fuzz` and `rustler_precompiled`), first compile 1.6 s including a 4.7 MB precompiled NIF download, `mix test` unchanged at about 7 s.
+- [ ] Fuzz target: HEEx parser vs LiveView 1.2.17 (differential)
+- [ ] Fuzz target: JS hook event extraction
+- [ ] Opt-in runner and nightly CI job, about 60 s per target
+- [ ] Measure fuzzing cost and record bugs found (report only, no fixes)
