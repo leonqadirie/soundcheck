@@ -215,6 +215,12 @@ defmodule Soundcheck.Heex.ParserTest do
           do: assert(text_at(source, read.span) == "@#{read.key}", inspect(read))
     end
 
+    test "counts `<%%` columns in codepoints, not graphemes" do
+      # Each family emoji is one grapheme but seven codepoints.
+      source = ~S({"👨‍👩‍👧‍👦👨‍👩‍👧‍👦" <> @x <> "<%%"})
+      assert [%{key: :x, span: %{start: {1, 22}}}] = source |> Parser.parse() |> Reads.assigns()
+    end
+
     test "closes blocks with `<%/` and `<%|` end tags and rejects other marked tags" do
       source =
         ~S(<%= if @x do %>a<%/end %><%= f do %>b<%| end %><%= if @z do %>c<%/else %>d<%|end %>) <>

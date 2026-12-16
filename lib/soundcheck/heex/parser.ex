@@ -319,7 +319,7 @@ defmodule Soundcheck.Heex.Parser do
         escapes
         |> Enum.with_index()
         |> Enum.map(fn {{at, _length}, dropped} ->
-          String.length(binary_part(line, 0, at)) - dropped + 2
+          Soundcheck.Columns.count(binary_part(line, 0, at)) - dropped + 2
         end)
 
       {number, columns}
