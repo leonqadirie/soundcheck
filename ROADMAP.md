@@ -42,3 +42,10 @@ Found by fuzzing, not yet fixed. Each one is a template LiveView 1.2.17 compiles
 - [x] EEx tag classification used ASCII word boundaries and raw text: `<% else! %>`, `<% else? %>` and `<% endË %>` counted as clauses, `<%= f ÿdo %>` opened a block, and a trailing `->` or `do` inside an Elixir comment (`<% x #-> %>`, `<%=# for x <- @xs do %>`) counted as a clause or block. The lexer now takes each tag's kind from `EEx.tokenize/2`.
 - [x] EEx escape and markers: LiveView reads `<%%` as `<%`, so `phx-click="s<%%"` is event `s<%`; soundcheck kept `s<%%`. EEx also accepts the `<%/` and `<%|` markers on clause and end tags, so `<%= f do %>a<%/end %>` compiles, while soundcheck reported an unclosed EEx block. Soundcheck now decodes `<%%` in text, names and values while spans keep source positions (LiveView's columns shift left after each `<%%`, so the differential test compares structure only there), and reports `<%/` and `<%|` on other tags as unsupported, as EEx does.
 - [ ] Slots (LiveView is lenient here): LiveView compiles a slot closed by another slot's name, `<.t><:a>x</:b></.t>`; soundcheck reports unmatched and unclosed tags. Likely a LiveView bug rather than a soundcheck one.
+
+The six fixes leave parsing and full analysis about as fast as before, measured with the bench suite's `templates` and `e2e` groups against 949581f, two alternating rounds per side on a 4-vCPU orb:
+
+- Real templates (109 from Phoenix LiveDashboard, live_beats and LiveView's own `lib`): 0.21 ms per template before, 0.20 ms after; memory 111 KB to 116 KB per template.
+- Corpus templates (222): 0.115 ms to 0.118 ms per template, within noise; memory unchanged.
+- Large templates: joined markup (533 KB) 8% faster, EEx-heavy (224 KB) 19% faster with 12% more memory, comment-heavy (99 KB) 18% slower with 29% more memory, because the EEx inside its comments is now parsed.
+- Full analysis (`Runner.run/1`): memory and reductions unchanged; time differences stayed inside the 15 to 30% spread between two runs of the same commit.
