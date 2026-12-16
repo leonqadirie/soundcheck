@@ -21,8 +21,10 @@ defmodule Soundcheck.Heex.Lexer do
   defguardp is_name_char(c)
             when c in ?a..?z or c in ?A..?Z or c in ?0..?9 or c in [?_, ?-, ?., ?:]
 
+  # LiveView's stop characters. `attrs/4` reads a leading `{` as a root
+  # attribute before a name can start, so `{` and `<` only appear inside one.
   defguardp is_attr_name_char(c)
-            when not is_whitespace(c) and c not in [?=, ?>, ?/, ?{, ?", ?', ?<]
+            when not is_whitespace(c) and c not in [?=, ?>, ?/, ?", ?']
 
   @type offset :: non_neg_integer()
 

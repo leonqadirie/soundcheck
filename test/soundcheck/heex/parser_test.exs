@@ -203,6 +203,17 @@ defmodule Soundcheck.Heex.ParserTest do
              ] =
                root
     end
+
+    test "accepts `<` and `{` inside attribute names" do
+      source = ~S(<p x<phx-click="fake" a{b="x" phx-click="go"{@rest}></p>)
+      %{root: [p], errors: []} = Parser.parse(source)
+
+      assert [{"x<phx-click", "fake"}, {"a{b", "x"}, {"phx-click", "go"}, {:root, "@rest"}] =
+               Enum.map(p.attrs, fn
+                 %{name: :root, value: {:expr, _, code, _}} -> {:root, code}
+                 %{name: name, value: {:string, value, _, _}} -> {name, value}
+               end)
+    end
   end
 
   describe "error recovery" do

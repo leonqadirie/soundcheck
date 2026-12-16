@@ -53,6 +53,7 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~S(<script phx-no-curly-interpolation></script>{@after}),
     ~S(<!-- html --><%!-- eex --%><p>after</p>),
     ~S(<!DOCTYPE {><!doctype <div {@x}><button phx-click="ok" />),
+    ~S(<p x<y a{b="x" phx-click="go"<c="y"></p>{@y}),
     ~s(<div\n  class="multi"\n  phx-click="go"\n>\n  {@x}\n</div>)
   ]
 
@@ -156,11 +157,11 @@ defmodule Soundcheck.Heex.DifferentialTest do
     end)
   end
 
-  defp known_mismatch_node?({:block, _type, name, attrs, _children, _meta, _close}),
-    do: known_mismatch_tag?(name, attrs)
+  defp known_mismatch_node?({:block, _type, name, _attrs, _children, _meta, _close}),
+    do: known_mismatch_tag?(name)
 
-  defp known_mismatch_node?({:self_close, _type, name, attrs, _meta}),
-    do: known_mismatch_tag?(name, attrs)
+  defp known_mismatch_node?({:self_close, _type, name, _attrs, _meta}),
+    do: known_mismatch_tag?(name)
 
   # Soundcheck classifies EEx tags by their text with ASCII word boundaries,
   # so it reads `<% else! %>`, `<% endË %>` and `<% x #-> %>` as clauses
@@ -172,13 +173,11 @@ defmodule Soundcheck.Heex.DifferentialTest do
 
   defp known_mismatch_node?(_node), do: false
 
-  defp known_mismatch_tag?(name, attrs) do
+  defp known_mismatch_tag?(name) do
     # Void-tag lists differ: embed, track, wbr vs command.
     # LiveView's tag names take any character but whitespace, `/` and `>`;
     # soundcheck's start with a letter and take letters, digits and `_-.:`.
-    # LiveView accepts `<` and `{` inside an attribute name; soundcheck doesn't.
-    String.downcase(name) in ~w(embed track wbr command) or not (name =~ ~r/^[A-Za-z][\w.:-]*$/) or
-      Enum.any?(attrs, fn {attr, _value, _meta} -> is_binary(attr) and attr =~ ~r/[<{]/ end)
+    String.downcase(name) in ~w(embed track wbr command) or not (name =~ ~r/^[A-Za-z][\w.:-]*$/)
   end
 
   # LiveView's parser accepts some templates that `~H` then rejects, such as
