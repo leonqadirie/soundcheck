@@ -214,6 +214,15 @@ defmodule Soundcheck.Heex.ParserTest do
                  %{name: name, value: {:string, value, _, _}} -> {name, value}
                end)
     end
+
+    test "ends tag names only at whitespace, `/`, `>`, `=` or a quote" do
+      source = ~S(<1a :if={@x} phx-click="go"></1a><_a></_a><é></é><diµ/><scriptµ>{@y}</scriptµ>)
+      %{root: root, errors: []} = Parser.parse(source)
+
+      assert Enum.map(root, & &1.tag) == ["1a", "_a", "é", "diµ", "scriptµ"]
+      assert [":if", "phx-click"] = Enum.map(hd(root).attrs, & &1.name)
+      assert [%Node.BodyExpr{source: "@y"}] = List.last(root).children
+    end
   end
 
   describe "error recovery" do

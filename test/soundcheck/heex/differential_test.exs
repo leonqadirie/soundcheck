@@ -54,6 +54,7 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~S(<!-- html --><%!-- eex --%><p>after</p>),
     ~S(<!DOCTYPE {><!doctype <div {@x}><button phx-click="ok" />),
     ~S(<p x<y a{b="x" phx-click="go"<c="y"></p>{@y}),
+    ~S(<1a :if={@x} phx-click="go"></1a><_a></_a><é></é><diµ/><scriptµ>{@y}</scriptµ>),
     ~s(<div\n  class="multi"\n  phx-click="go"\n>\n  {@x}\n</div>)
   ]
 
@@ -173,12 +174,8 @@ defmodule Soundcheck.Heex.DifferentialTest do
 
   defp known_mismatch_node?(_node), do: false
 
-  defp known_mismatch_tag?(name) do
-    # Void-tag lists differ: embed, track, wbr vs command.
-    # LiveView's tag names take any character but whitespace, `/` and `>`;
-    # soundcheck's start with a letter and take letters, digits and `_-.:`.
-    String.downcase(name) in ~w(embed track wbr command) or not (name =~ ~r/^[A-Za-z][\w.:-]*$/)
-  end
+  # Void-tag lists differ: embed, track, wbr vs command.
+  defp known_mismatch_tag?(name), do: String.downcase(name) in ~w(embed track wbr command)
 
   # LiveView's parser accepts some templates that `~H` then rejects, such as
   # EEx tags with invalid Elixir.

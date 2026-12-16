@@ -18,8 +18,9 @@ defmodule Soundcheck.Heex.Lexer do
 
   defguardp is_whitespace(c) when c in @whitespace
 
-  defguardp is_name_char(c)
-            when c in ?a..?z or c in ?A..?Z or c in ?0..?9 or c in [?_, ?-, ?., ?:]
+  # LiveView's stop characters end a tag name. They are all ASCII, so a
+  # byte scan keeps multibyte characters whole.
+  defguardp is_name_char(c) when not is_whitespace(c) and c not in [?>, ?/, ?=, ?", ?']
 
   # LiveView's stop characters. `attrs/4` reads a leading `{` as a root
   # attribute before a name can start, so `{` and `<` only appear inside one.
@@ -114,8 +115,8 @@ defmodule Soundcheck.Heex.Lexer do
     {[token], next, track_close(no_curly, token)}
   end
 
-  defp token(<<?<, c, _::binary>>, i, src, no_curly)
-       when c in ?a..?z or c in ?A..?Z or c in [?., ?:] do
+  # LiveView rejects a `<` that no name follows; keep it as text.
+  defp token(<<?<, c, _::binary>>, i, src, no_curly) when is_name_char(c) do
     {open, tokens, next} = open_tag(src, i)
     {tokens, next, track_open(no_curly, open)}
   end
