@@ -87,11 +87,11 @@ defmodule Soundcheck.Heex.DifferentialTest do
     end
   end
 
-  # Fuzz with `mix fuzz test/soundcheck/heex/differential_test.exs:"fuzz agrees with
-  # LiveView's parser on generated templates"`. `mix test` replays the seeds and
-  # any failing inputs saved under test/fixtures/fuzz.
+  # Fuzz with `task fuzz` or `mix fuzz test/soundcheck/heex/differential_test.exs:"fuzz
+  # agrees with LiveView on generated templates"`. `mix test` replays the seeds
+  # and any failing inputs saved under test/fixtures/fuzz.
   @tag timeout: 1_000
-  fuzz "agrees with LiveView's parser on generated templates",
+  fuzz "agrees with LiveView on generated templates",
        source <- string(:utf8, max_length: 1_024),
        seeds: @cases do
     template = %{
@@ -124,15 +124,22 @@ defmodule Soundcheck.Heex.DifferentialTest do
   # target ignores them so fuzzing finds new differences.
   defp known_mismatch?(source) do
     {:ok, %{nodes: nodes}} = lv_parse(source, [file: "nofile"] ++ @lv_parse_opts)
+    Enum.any?(flatten_lv(nodes), &known_mismatch_node?/1) or known_mismatch_source?(source)
+  end
+
+  defp known_mismatch_source?(source) do
     slot_names = fn regex -> regex |> Regex.scan(source) |> Enum.map(&List.last/1) end
 
-    # LiveView compiles a slot closed by another slot's name, `<:a></:b>`.
-    # LiveView runs EEx tags inside HTML comments; soundcheck skips them.
-    # EEx turns `<%%` into `<%`; soundcheck keeps both characters.
-    Enum.any?(flatten_lv(nodes), &known_mismatch_node?/1) or
-      source =~ ~r/<!--((?!-->).)*<%/s or
-      String.contains?(source, "<%%") or
-      slot_names.(~r{</:([^\s>]*)}) -- slot_names.(~r{<:([^\s>/]*)}) != []
+    cond do
+      # LiveView runs EEx tags inside HTML comments; soundcheck skips them.
+      source =~ ~r/<!--((?!-->).)*<%/s -> true
+      # EEx turns `<%%` into `<%` and reads the `<%/` and `<%|` markers;
+      # soundcheck does neither.
+      String.contains?(source, ["<%%", "<%/", "<%|"]) -> true
+      # LiveView compiles a slot closed by another slot's name, `<:a></:b>`.
+      slot_names.(~r{</:([^\s>]*)}) -- slot_names.(~r{<:([^\s>/]*)}) != [] -> true
+      true -> false
+    end
   end
 
   defp flatten_lv(nodes) do
@@ -159,11 +166,11 @@ defmodule Soundcheck.Heex.DifferentialTest do
   defp known_mismatch_node?({:text, text, _meta}), do: text =~ ~r/<!doctype[^>]*[{<]/i
   # Soundcheck classifies EEx tags by their text with ASCII word boundaries,
   # so it reads `<% else! %>`, `<% endË %>` and `<% x #-> %>` as clauses
-  # and `<%= f ÿdo %>` as a block.
+  # and `<%= f ÿdo %>` and `<%= # do %>` as blocks.
   defp known_mismatch_node?({:eex, code, _meta}),
     do:
       code =~
-        ~r/^\s*(else|catch|rescue|after|end)[!?\x{80}-\x{10FFFF}]|[\x{80}-\x{10FFFF}]do\s*$|#.*->\s*$/u
+        ~r/^\s*(else|catch|rescue|after|end)[!?\x{80}-\x{10FFFF}]|[\x{80}-\x{10FFFF}]do\s*$|#.*(->|do)\s*$/u
 
   defp known_mismatch_node?(_node), do: false
 

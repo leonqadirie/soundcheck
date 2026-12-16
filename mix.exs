@@ -28,6 +28,9 @@ defmodule Soundcheck.MixProject do
     ]
   end
 
+  # `mix fuzz` needs only the test dependencies.
+  def cli, do: [preferred_envs: [fuzz: :test]]
+
   def application do
     [extra_applications: [:logger, :crypto], mod: {Soundcheck.Application, []}]
   end

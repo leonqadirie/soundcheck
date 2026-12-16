@@ -239,8 +239,8 @@ defmodule Soundcheck.JS.ExtractorTest do
     assert names == %{}
   end
 
-  # Fuzz with `mix fuzz test/soundcheck/js/extractor_test.exs:"fuzz recovers escaped event
-  # names"`. `mix test` replays the seeds and any failing inputs saved under
+  # Fuzz with `task fuzz` or `mix fuzz test/soundcheck/js/extractor_test.exs:"fuzz
+  # recovers escaped event names"`. `mix test` replays the seeds and any failing inputs saved under
   # test/fixtures/fuzz.
   @tag timeout: 1_000
   fuzz "recovers escaped event names",
