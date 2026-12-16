@@ -267,8 +267,9 @@ defmodule Soundcheck.Heex.ParserTest do
       %{root: root, errors: []} = Parser.parse(source)
 
       assert Enum.map(root, & &1.tag) == ["1a", "_a", "é", "diµ", "scriptµ"]
-      assert [":if", "phx-click"] = Enum.map(hd(root).attrs, & &1.name)
-      assert [%Node.BodyExpr{source: "@y"}] = List.last(root).children
+      [one_a, _, _, _, script] = root
+      assert [":if", "phx-click"] = Enum.map(one_a.attrs, & &1.name)
+      assert [%Node.BodyExpr{source: "@y"}] = script.children
     end
 
     test "reads EEx tags inside HTML comments, but not curly expressions" do

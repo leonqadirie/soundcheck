@@ -146,11 +146,7 @@ defmodule Soundcheck.Heex.DifferentialTest do
     slot_names = fn regex -> regex |> Regex.scan(source) |> Enum.map(&List.last/1) end
 
     # LiveView compiles a slot closed by another slot's name, `<:a></:b>`.
-    if slot_names.(~r{</:([^\s>]*)}) -- slot_names.(~r{<:([^\s>/]*)}) == [] do
-      false
-    else
-      true
-    end
+    slot_names.(~r{</:([^\s>]*)}) -- slot_names.(~r{<:([^\s>/]*)}) != []
   end
 
   defp flatten_lv(nodes) do
