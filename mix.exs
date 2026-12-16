@@ -32,7 +32,7 @@ defmodule Soundcheck.MixProject do
   def cli, do: [preferred_envs: [fuzz: :test]]
 
   def application do
-    [extra_applications: [:logger, :crypto], mod: {Soundcheck.Application, []}]
+    [extra_applications: [:logger, :crypto, :eex], mod: {Soundcheck.Application, []}]
   end
 
   defp aliases do

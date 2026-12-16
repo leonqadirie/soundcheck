@@ -168,6 +168,22 @@ defmodule Soundcheck.Heex.ParserTest do
       assert {:for, _, _} = block.head.ast
     end
 
+    test "classifies tags by their Elixir tokens, as EEx does" do
+      source =
+        ~S(<%= if @x do %><% else! %><% endË = @y %><% end %><%= f ÿdo %><% @z #-> %><%= # do %>)
+
+      %{root: root, errors: []} = Parser.parse(source)
+
+      assert [
+               %Node.EexBlock{clauses: [clause]},
+               %Node.Eex{source: " f ÿdo "},
+               %Node.Eex{source: " @z #-> "},
+               %Node.Eex{source: " # do "}
+             ] = root
+
+      assert [%Node.Eex{source: " else! "}, %Node.Eex{source: " endË = @y "}] = clause.children
+    end
+
     test "parses comments" do
       %{root: nodes, errors: []} = Parser.parse("<!-- html --><%!-- eex --%><%# old %>")
       assert [:html, :eex, :eex] = Enum.map(nodes, & &1.kind)

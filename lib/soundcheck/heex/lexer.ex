@@ -204,17 +204,18 @@ defmodule Soundcheck.Heex.Lexer do
     end
   end
 
-  # Match EEx block boundaries: `do` and `fn ... ->` open blocks, while
-  # `else` and subsequent clause arrows continue the current block.
+  # Let EEx find block boundaries from the code's Elixir tokens, so comments,
+  # Unicode identifiers such as `ÿdo` and names such as `else!` count as
+  # LiveView counts them. The space keeps code such as `# x` or `= x` from
+  # reading as another tag. `code` holds no `%>`, so the tag always closes.
   defp classify(code) do
-    trimmed = String.trim(code)
+    {:ok, [{kind, _marker, _code, _meta}, {:eof, _}]} = EEx.tokenize("<% " <> code <> "%>")
 
-    cond do
-      Regex.match?(~r/^end\b/, trimmed) -> :end
-      Regex.match?(~r/^(else|catch|rescue|after)\b/, trimmed) -> :middle
-      Regex.match?(~r/(\bdo|\bfn\b.*->)$/s, trimmed) -> :start
-      String.ends_with?(trimmed, "->") -> :middle
-      true -> :expr
+    case kind do
+      :start_expr -> :start
+      :middle_expr -> :middle
+      :end_expr -> :end
+      :expr -> :expr
     end
   end
 

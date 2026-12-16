@@ -56,6 +56,8 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~S(<p x<y a{b="x" phx-click="go"<c="y"></p>{@y}),
     ~S(<1a :if={@x} phx-click="go"></1a><_a></_a><é></é><diµ/><scriptµ>{@y}</scriptµ>),
     ~S(<!-- <%= @x %> {@z} --><!-- <%= if @x do %> --><i>{@y}</i><!-- <% end %> --><b></b>),
+    ~S(<%= if @x do %><% else! %><% endË = @y %><% end %><%= f ÿdo %><% @z #-> %><%= # do %>),
+    ~S(<%= case @r do %><% {:ok, v} -> %>{v}<% {:error, _}#-> %>err<% end %>),
     ~s(<div\n  class="multi"\n  phx-click="go"\n>\n  {@x}\n</div>)
   ]
 
@@ -162,14 +164,6 @@ defmodule Soundcheck.Heex.DifferentialTest do
 
   defp known_mismatch_node?({:self_close, _type, name, _attrs, _meta}),
     do: known_mismatch_tag?(name)
-
-  # Soundcheck classifies EEx tags by their text with ASCII word boundaries,
-  # so it reads `<% else! %>`, `<% endË %>` and `<% x #-> %>` as clauses
-  # and `<%= f ÿdo %>` and `<%= # do %>` as blocks.
-  defp known_mismatch_node?({:eex, code, _meta}),
-    do:
-      code =~
-        ~r/^\s*(else|catch|rescue|after|end)[!?\x{80}-\x{10FFFF}]|[\x{80}-\x{10FFFF}]do\s*$|#.*(->|do)\s*$/u
 
   defp known_mismatch_node?(_node), do: false
 
