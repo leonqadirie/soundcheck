@@ -67,9 +67,6 @@ defmodule Soundcheck.Heex.Lexer do
 
   defp text("", i, _src, text_start, acc, _no_curly), do: flush(acc, text_start, i)
 
-  defp text("<%%" <> _, i, src, text_start, acc, no_curly),
-    do: text(rest_at(src, i + 3), i + 3, src, text_start, acc, no_curly)
-
   # LiveView keeps a doctype as text through the next `>`, in either case
   # but not mixed case.
   defp text(<<"<!", doctype::binary-size(7), _::binary>>, i, src, text_start, acc, no_curly)
@@ -100,6 +97,13 @@ defmodule Soundcheck.Heex.Lexer do
 
   # The reversed tokens that start at `i`, the offset after them and the
   # new `no_curly` depth. Nil means `i` holds plain text.
+  # EEx turns `<%%` into `<%` before LiveView reads the HTML, and `%` can
+  # start a tag name, so the name starts at the second `%`.
+  defp token("<%%" <> _, i, src, no_curly) do
+    {open, tokens, next} = open_tag(src, i, i + 2)
+    {tokens, next, track_open(no_curly, open)}
+  end
+
   defp token("<%" <> _, i, src, no_curly) do
     {token, next} = eex_tag(src, i)
     {[token], next, no_curly}
@@ -117,7 +121,7 @@ defmodule Soundcheck.Heex.Lexer do
 
   # LiveView rejects a `<` that no name follows; keep it as text.
   defp token(<<?<, c, _::binary>>, i, src, no_curly) when is_name_char(c) do
-    {open, tokens, next} = open_tag(src, i)
+    {open, tokens, next} = open_tag(src, i, i + 1)
     {tokens, next, track_open(no_curly, open)}
   end
 
@@ -184,8 +188,8 @@ defmodule Soundcheck.Heex.Lexer do
       "<%#" <> _ ->
         delimited(src, start, start + 3, "%>", :eex, "unclosed EEx comment `<%#`")
 
-      "<%=" <> _ ->
-        eex(src, start, "=", start + 3)
+      <<"<%", marker, _::binary>> when marker in [?=, ?/, ?|] ->
+        eex(src, start, <<marker>>, start + 3)
 
       _ ->
         eex(src, start, "", start + 2)
@@ -197,12 +201,22 @@ defmodule Soundcheck.Heex.Lexer do
       {:ok, at} ->
         code = binary_part(src, code_start, at - code_start)
         meta = %{start: start, stop: at + 2, code_start: code_start, code_stop: at}
-        {{:eex, classify(code), marker, meta}, at + 2}
+        {eex_token(classify(code), marker, meta), at + 2}
 
       :error ->
         {error("unclosed EEx tag `<%`", start, byte_size(src)), byte_size(src)}
     end
   end
+
+  # EEx drops the `/` and `|` markers from clause and end tags, and its
+  # engine rejects them on every other tag.
+  defp eex_token(kind, marker, meta) when marker in ["/", "|"] and kind in [:middle, :end],
+    do: {:eex, kind, "", meta}
+
+  defp eex_token(_kind, marker, meta) when marker in ["/", "|"],
+    do: error("unsupported EEx syntax `<%#{marker}`", meta.start, meta.stop)
+
+  defp eex_token(kind, marker, meta), do: {:eex, kind, marker, meta}
 
   # Let EEx find block boundaries from the code's Elixir tokens, so comments,
   # Unicode identifiers such as `ÿdo` and names such as `else!` count as
@@ -235,8 +249,8 @@ defmodule Soundcheck.Heex.Lexer do
 
   # Keep the opening token separate from the reversed list of tokens so the
   # caller can update tag depth even after attribute errors.
-  defp open_tag(src, start) do
-    {name, after_name} = name(src, start + 1)
+  defp open_tag(src, start, name_start) do
+    {name, after_name} = name(src, name_start)
 
     case attrs(src, after_name, [], []) do
       {:ok, attrs, closing, stop, errors} ->
@@ -260,19 +274,24 @@ defmodule Soundcheck.Heex.Lexer do
         nil -> byte_size(src)
       end
 
-    {raw_segments(src, from, stop, []), stop}
+    {raw_segments(src, from, from, stop, []), stop}
   end
 
   defp raw_text(_src, _name, _closing, from), do: {[], from}
 
-  defp raw_segments(src, i, stop, acc) do
+  # `text_start` is where the current text segment starts; `<%%` stays in it.
+  defp raw_segments(src, text_start, i, stop, acc) do
     case find(src, "<%", i) do
       {:ok, at} when at < stop ->
-        {token, next} = eex_tag(src, at)
-        raw_segments(src, next, stop, [token | flush(acc, i, at)])
+        if binary_part(src, at, min(3, byte_size(src) - at)) == "<%%" do
+          raw_segments(src, text_start, at + 3, stop, acc)
+        else
+          {token, next} = eex_tag(src, at)
+          raw_segments(src, next, next, stop, [token | flush(acc, text_start, at)])
+        end
 
       _ ->
-        flush(acc, i, stop)
+        flush(acc, text_start, stop)
     end
   end
 
@@ -401,7 +420,7 @@ defmodule Soundcheck.Heex.Lexer do
 
   defp name(src, start) do
     stop = name_end(rest_at(src, start), start)
-    {binary_part(src, start, stop - start), stop}
+    {decode(binary_part(src, start, stop - start)), stop}
   end
 
   defp name_end(<<c, rest::binary>>, i) when is_name_char(c), do: name_end(rest, i + 1)
@@ -409,7 +428,12 @@ defmodule Soundcheck.Heex.Lexer do
 
   defp attr_name(src, start) do
     stop = attr_name_end(rest_at(src, start), start)
-    {binary_part(src, start, stop - start), stop}
+    {decode(binary_part(src, start, stop - start)), stop}
+  end
+
+  # Names can hold `<`, so they can hold an escaped `<%%` too.
+  defp decode(name) do
+    if :binary.match(name, "<%%") == :nomatch, do: name, else: String.replace(name, "<%%", "<%")
   end
 
   defp attr_name_end(<<c, rest::binary>>, i) when is_attr_name_char(c),

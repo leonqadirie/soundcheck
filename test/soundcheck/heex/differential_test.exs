@@ -8,7 +8,8 @@ defmodule Soundcheck.Heex.DifferentialTest do
   expressions and blocks. Text and comments are dropped, because LiveView
   folds HTML comments into text and prunes whitespace. Positions are
   compared for `.heex` files and heredoc sigils; LiveView assumes every
-  `~H` is a heredoc, so single-line sigils compare structure only.
+  `~H` is a heredoc, so single-line sigils compare structure only, as do
+  templates with `<%%`, whose LiveView columns shift.
 
   Template sources:
 
@@ -58,6 +59,9 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~S(<!-- <%= @x %> {@z} --><!-- <%= if @x do %> --><i>{@y}</i><!-- <% end %> --><b></b>),
     ~S(<%= if @x do %><% else! %><% endË = @y %><% end %><%= f ÿdo %><% @z #-> %><%= # do %>),
     ~S(<%= case @r do %><% {:ok, v} -> %>{v}<% {:error, _}#-> %>err<% end %>),
+    ~S(<a phx-click="s<%%" title={"<%%"}><%%x y<%%z></%x></a><%= "<%%" %><script><%%= x %></script>),
+    ~S(<%= if @x do %>a<%/end %><%= f do %>b<%| end %>{@y}),
+    ~S(<%= for x <ÿ @xs do %><i>{x}</i><%/end %><% y = 1 %><%= y %>),
     ~s(<div\n  class="multi"\n  phx-click="go"\n>\n  {@x}\n</div>)
   ]
 
@@ -68,7 +72,12 @@ defmodule Soundcheck.Heex.DifferentialTest do
   ]
 
   test "agrees with LiveView's parser on the curated cases" do
-    mismatches = for source <- @cases, mismatch <- compare(source, []), do: mismatch
+    # LiveView warns about the `<%/` and `<%|` markers it accepts.
+    {mismatches, _warnings} =
+      with_io(:stderr, fn ->
+        for source <- @cases, mismatch <- compare(source, []), do: mismatch
+      end)
+
     assert mismatches == []
   end
 
@@ -136,13 +145,11 @@ defmodule Soundcheck.Heex.DifferentialTest do
   defp known_mismatch_source?(source) do
     slot_names = fn regex -> regex |> Regex.scan(source) |> Enum.map(&List.last/1) end
 
-    cond do
-      # EEx turns `<%%` into `<%` and reads the `<%/` and `<%|` markers;
-      # soundcheck does neither.
-      String.contains?(source, ["<%%", "<%/", "<%|"]) -> true
-      # LiveView compiles a slot closed by another slot's name, `<:a></:b>`.
-      slot_names.(~r{</:([^\s>]*)}) -- slot_names.(~r{<:([^\s>/]*)}) != [] -> true
-      true -> false
+    # LiveView compiles a slot closed by another slot's name, `<:a></:b>`.
+    if slot_names.(~r{</:([^\s>]*)}) -- slot_names.(~r{<:([^\s>/]*)}) == [] do
+      false
+    else
+      true
     end
   end
 
@@ -260,7 +267,10 @@ defmodule Soundcheck.Heex.DifferentialTest do
     case lv_parse(body, lv_opts) do
       {:ok, %{nodes: lv_nodes}} ->
         ours = Parser.parse(body, file: file, offset_map: template.map)
-        positions? = template.positions?
+        # EEx drops one character for each `<%%` before LiveView reads the
+        # HTML, so LiveView's columns after it run short; ours keep source
+        # positions.
+        positions? = template.positions? and not String.contains?(body, "<%%")
 
         expected = normalize_lv(lv_nodes, positions?)
         actual = normalize_ours(ours.root, positions?)

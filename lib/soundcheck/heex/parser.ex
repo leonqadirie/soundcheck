@@ -60,18 +60,18 @@ defmodule Soundcheck.Heex.Parser do
   end
 
   defp step({:text, meta}, state, ctx),
-    do: append(state, %Node.Text{value: slice(ctx, meta), span: span(ctx, meta)})
+    do: append(state, %Node.Text{value: literal(ctx, meta), span: span(ctx, meta)})
 
   defp step({:comment, kind, meta}, state, ctx),
     do: append(state, %Node.Comment{value: slice(ctx, meta), kind: kind, span: span(ctx, meta)})
 
   defp step({:body_expr, meta}, state, ctx) do
-    {ast, source} = expr(ctx, meta.code_start, meta.code_stop)
+    {ast, source} = expr(ctx, literal(ctx, meta.code_start, meta.code_stop), meta.code_start)
     append(state, %Node.BodyExpr{ast: ast, source: source, span: span(ctx, meta)})
   end
 
   defp step({:eex, :expr, marker, meta}, state, ctx) do
-    {ast, source} = expr(ctx, meta.code_start, meta.code_stop)
+    {ast, source} = expr(ctx, slice(ctx, meta.code_start, meta.code_stop), meta.code_start)
     append(state, %Node.Eex{ast: ast, source: source, marker: marker, span: span(ctx, meta)})
   end
 
@@ -239,17 +239,15 @@ defmodule Soundcheck.Heex.Parser do
   defp attr_value(nil, _ctx), do: nil
 
   defp attr_value({:string, delimiter, start, stop}, ctx),
-    do: {:string, slice(ctx, start, stop), delimiter, span(ctx, start, stop)}
+    do: {:string, literal(ctx, start, stop), delimiter, span(ctx, start, stop)}
 
   defp attr_value({:expr, start, stop}, ctx) do
-    {ast, source} = expr(ctx, start, stop)
+    {ast, source} = expr(ctx, literal(ctx, start, stop), start)
     {:expr, ast, source, span(ctx, start, stop)}
   end
 
-  defp expr(ctx, start, stop) do
-    source = slice(ctx, start, stop)
-    {parse_expr(ctx, source, start), source}
-  end
+  # `source` starts at byte `start` of the template.
+  defp expr(ctx, source, start), do: {parse_expr(ctx, source, start), source}
 
   # `code` starts at byte `start` of the template.
   defp parse_expr(ctx, code, start) do
@@ -281,6 +279,12 @@ defmodule Soundcheck.Heex.Parser do
   defp kind(_name), do: :html
 
   defp slice(ctx, %{start: start, stop: stop}), do: slice(ctx, start, stop)
+
+  # EEx runs before HTML and turns `<%%` into `<%` everywhere outside its
+  # tags, including curly expressions. Spans keep covering the source, but
+  # AST columns after a `<%%` on the same line come out one short.
+  defp literal(ctx, %{start: start, stop: stop}), do: literal(ctx, start, stop)
+  defp literal(ctx, start, stop), do: ctx |> slice(start, stop) |> String.replace("<%%", "<%")
   defp slice(ctx, start, stop), do: binary_part(ctx.src, start, stop - start)
 
   defp span(ctx, %{start: start, stop: stop}), do: span(ctx, start, stop)

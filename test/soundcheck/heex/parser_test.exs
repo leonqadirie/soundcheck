@@ -184,6 +184,37 @@ defmodule Soundcheck.Heex.ParserTest do
       assert [%Node.Eex{source: " else! "}, %Node.Eex{source: " endË = @y "}] = clause.children
     end
 
+    test "decodes `<%%` outside EEx tags and keeps source spans" do
+      source =
+        ~S(<a phx-click="s<%%" title={"<%%"}><%%x y<%%z></%x></a><%= "<%%" %><script><%%= x %></script>)
+
+      %{root: [a, eex, script], errors: []} = Parser.parse(source)
+
+      assert {:string, "s<%", ?", span} = attr(a, "phx-click").value
+      assert text_at(source, span) == "s<%%"
+      assert {:expr, "<%", ~S("<%"), _} = attr(a, "title").value
+      assert [%Node.Element{tag: "%x", attrs: [%{name: "y<%z"}]} = x] = a.children
+      assert text_at(source, x.span) == "<%%x y<%%z></%x>"
+      assert %Node.Eex{source: ~S( "<%%" )} = eex
+      assert [%Node.Text{value: "<%= x %>"}] = script.children
+    end
+
+    test "closes blocks with `<%/` and `<%|` end tags and rejects other marked tags" do
+      source = ~S(<%= if @x do %>a<%/end %><%= f do %>b<%| end %>{@y}<%/ @x %><%| @x %>)
+      %{root: root, errors: errors} = Parser.parse(source)
+
+      assert [
+               %Node.EexBlock{close: :normal},
+               %Node.EexBlock{close: :normal},
+               %Node.BodyExpr{source: "@y"}
+             ] = root
+
+      assert Enum.map(errors, & &1.message) == [
+               "unsupported EEx syntax `<%/`",
+               "unsupported EEx syntax `<%|`"
+             ]
+    end
+
     test "parses comments" do
       %{root: nodes, errors: []} = Parser.parse("<!-- html --><%!-- eex --%><%# old %>")
       assert [:html, :eex, :eex] = Enum.map(nodes, & &1.kind)
