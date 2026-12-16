@@ -19,6 +19,7 @@ Narrow a run with `--only GROUP` and `--size SIZE` (both repeatable); pass the s
 |---|---|
 | `e2e` | `Soundcheck.Runner.run/1` with every check: `runner cold` clears the cache before each run, `runner warm` keeps BEAM introspection memoized |
 | `stages` | Input parsing, module indexing, graph building, HEEx parsing, and JS extraction over preloaded sources |
+| `templates` | `Parser.parse/1` over whole template sets: real templates from the directories in `BENCH_TEMPLATE_PATHS` (colon-separated), the medium corpus's templates, and three large generated templates (joined markup, EEx-heavy, comment-heavy). Ignores `--size`; divide a job's time by the printed template count for the time per template |
 | `checks` | Each check's `analyze/2` over a prebuilt graph, cache cleared before each run (default size: `medium`) |
 | `credo` | A full in-process Credo run, without `--strict`, with every soundcheck check enabled and no Credo built-in checks. Credo skips checks with a `:low` base priority outside `--strict`, so the run leaves out the Design, Readability, and Refactor checks at that priority |
 

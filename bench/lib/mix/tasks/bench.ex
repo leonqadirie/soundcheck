@@ -6,7 +6,7 @@ defmodule Mix.Tasks.Bench do
 
       mix bench [--only GROUP]... [--size SIZE]... [--save TAG] [--compare TAG]
 
-    * `--only` - a group to run: `e2e`, `stages`, `checks`, or `credo`
+    * `--only` - a group to run: `e2e`, `stages`, `templates`, `checks`, or `credo`
       (repeatable; default: all)
     * `--size` - a corpus size: `small`, `medium`, or `large` (repeatable;
       default: all sizes, and `medium` for `checks`)
