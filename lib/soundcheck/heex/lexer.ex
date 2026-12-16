@@ -11,6 +11,11 @@ defmodule Soundcheck.Heex.Lexer do
 
   @raw_text_tags ["script", "style"]
 
+  # `Phoenix.LiveView.HTMLEngine.void?/1` in LiveView 1.2.17. Its list
+  # differs from the HTML spec, so the parser's void list does not apply.
+  @void_tags ~w(area base br col hr img input link meta param command keygen source)
+  @no_scope_tags @raw_text_tags ++ @void_tags
+
   defguardp is_whitespace(c) when c in @whitespace
 
   defguardp is_name_char(c)
@@ -303,19 +308,23 @@ defmodule Soundcheck.Heex.Lexer do
     end
   end
 
-  # Match LiveView's depth counter: count void tags that end in `>`, but
-  # skip script and style bodies. Restore curly interpolation at depth zero.
-  defp track_open(nil, {:open, name, attrs, %{closing: :normal}}) do
-    if name not in @raw_text_tags and
-         Enum.any?(attrs, &match?({"phx-no-curly-interpolation", _value, _meta}, &1)),
-       do: 1
+  # Match LiveView's depth counter: only tags that end in `>` and expect a
+  # closing tag count, so void, script and style tags do not. The closing
+  # tag of a script or style body does not count either. Restore curly
+  # interpolation at depth zero.
+  defp track_open(no_curly, {:open, name, _attrs, %{closing: :normal}})
+       when name in @no_scope_tags, do: no_curly
+
+  defp track_open(nil, {:open, _name, attrs, %{closing: :normal}}) do
+    if Enum.any?(attrs, &match?({"phx-no-curly-interpolation", _value, _meta}, &1)), do: 1
   end
 
-  defp track_open(depth, {:open, name, _attrs, %{closing: :normal}})
-       when is_integer(depth) and name not in @raw_text_tags, do: depth + 1
+  defp track_open(depth, {:open, _name, _attrs, %{closing: :normal}}) when is_integer(depth),
+    do: depth + 1
 
   defp track_open(no_curly, _token), do: no_curly
 
+  defp track_close(no_curly, {:close, name, _meta}) when name in @raw_text_tags, do: no_curly
   defp track_close(1, {:close, _name, _meta}), do: nil
   defp track_close(depth, {:close, _name, _meta}) when is_integer(depth), do: depth - 1
   defp track_close(no_curly, _token), do: no_curly

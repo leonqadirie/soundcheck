@@ -41,6 +41,13 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~S|<div>{"\}"} {%{a: %{b: 1}}} {"#{x}"} {@valid?}</div>|,
     ~S(<script>const x = {a: 1};</script><style>p { color: red }</style>),
     ~S(<div phx-no-curly-interpolation><p>{x}</p></div>),
+    ~S(<div phx-no-curly-interpolation><br>{@inside}</div>{@afterward}),
+    ~S(<div phx-no-curly-interpolation><img>{@inside}</div>{@afterward}),
+    ~S(<div phx-no-curly-interpolation><input>{@inside}</div>{@afterward}),
+    ~S(<br phx-no-curly-interpolation>{@after}),
+    ~S(<div phx-no-curly-interpolation><script></script>{@inside}</div>{@afterward}),
+    ~S(<div phx-no-curly-interpolation><style></style>{@inside}</div>{@afterward}),
+    ~S(<script phx-no-curly-interpolation></script>{@after}),
     ~S(<!-- html --><%!-- eex --%><p>after</p>),
     ~s(<div\n  class="multi"\n  phx-click="go"\n>\n  {@x}\n</div>)
   ]
