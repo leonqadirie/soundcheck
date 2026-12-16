@@ -157,11 +157,11 @@ defmodule Soundcheck.Heex.Lexer do
   # into fragments around each EEx tag; `fragment` is where the current one
   # starts. Curly expressions stay inert.
   defp html_comment(src, open, fragment, from, acc) do
-    case :binary.match(src, pattern(:comment), scope: {from, byte_size(src) - from}) do
-      {at, 3} ->
+    case comment_stop(rest_at(src, from), from) do
+      {:close, at} ->
         {[{:comment, :html, %{start: fragment, stop: at + 3}} | acc], at + 3}
 
-      {at, 2} ->
+      {:eex, at} ->
         if binary_part(src, at, min(3, byte_size(src) - at)) == "<%%" do
           html_comment(src, open, fragment, at + 3, acc)
         else
@@ -170,7 +170,7 @@ defmodule Soundcheck.Heex.Lexer do
           html_comment(src, open, next, next, acc)
         end
 
-      :nomatch ->
+      :eof ->
         {[error("unclosed HTML comment `<!--`", open, byte_size(src)) | acc], byte_size(src)}
     end
   end
@@ -226,9 +226,7 @@ defmodule Soundcheck.Heex.Lexer do
     # EEx needs a `do`, `end`, `->` or clause keyword token to find a
     # boundary, so code without those substrings is a plain expression.
     # Most tags are, and tokenizing them dominates the lexer's cost.
-    if :binary.match(code, pattern(:boundary)) == :nomatch,
-      do: :expr,
-      else: eex_kind(code)
+    if boundary_word?(code), do: eex_kind(code), else: :expr
   end
 
   defp eex_kind(code) do
@@ -415,20 +413,6 @@ defmodule Soundcheck.Heex.Lexer do
   defp named_attr(name, value, start, stop, name_stop),
     do: {name, value, %{start: start, stop: stop, name_start: start, name_stop: name_stop}}
 
-  # `:binary.match/2` builds a matcher for a list of patterns on every call,
-  # which costs about as much as tokenizing the tag. Build each once.
-  @patterns [comment: ["-->", "<%"], boundary: ~w(do end -> else catch rescue after)]
-
-  defp pattern(name) do
-    key = {__MODULE__, name}
-
-    with nil <- :persistent_term.get(key, nil) do
-      compiled = :binary.compile_pattern(Keyword.fetch!(@patterns, name))
-      :persistent_term.put(key, compiled)
-      compiled
-    end
-  end
-
   defp rest_at(src, i), do: binary_part(src, i, byte_size(src) - i)
 
   defp find(src, pattern, from) do
@@ -458,6 +442,23 @@ defmodule Soundcheck.Heex.Lexer do
     do: attr_name_end(rest, i + 1)
 
   defp attr_name_end(_rest, i), do: i
+
+  # Scans for the end of an HTML comment or the next EEx tag in it. A hand
+  # scan avoids building a matcher for two patterns on every fragment.
+  defp comment_stop("-->" <> _, i), do: {:close, i}
+  defp comment_stop("<%" <> _, i), do: {:eex, i}
+  defp comment_stop(<<_, rest::binary>>, i), do: comment_stop(rest, i + 1)
+  defp comment_stop("", _i), do: :eof
+
+  defp boundary_word?("do" <> _), do: true
+  defp boundary_word?("end" <> _), do: true
+  defp boundary_word?("->" <> _), do: true
+  defp boundary_word?("else" <> _), do: true
+  defp boundary_word?("catch" <> _), do: true
+  defp boundary_word?("rescue" <> _), do: true
+  defp boundary_word?("after" <> _), do: true
+  defp boundary_word?(<<_, rest::binary>>), do: boundary_word?(rest)
+  defp boundary_word?(""), do: false
 
   defp skip_whitespace(src, i), do: whitespace_end(rest_at(src, i), i)
 
