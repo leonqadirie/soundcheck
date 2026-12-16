@@ -192,6 +192,19 @@ defmodule Soundcheck.Heex.ParserTest do
     end
   end
 
+  describe "LiveView's tokenizer rules" do
+    test "keeps a doctype as text up to `>`" do
+      source = ~S(<!DOCTYPE {><!doctype <div {@x}><button phx-click="ok" />)
+      %{root: root, errors: []} = Parser.parse(source)
+
+      assert [
+               %Node.Text{value: ~S(<!DOCTYPE {><!doctype <div {@x}>)},
+               %Node.Element{tag: "button"}
+             ] =
+               root
+    end
+  end
+
   describe "error recovery" do
     test "closes an element left open at the end of input" do
       %{root: [div], errors: errors} = Parser.parse("<div><p>text")

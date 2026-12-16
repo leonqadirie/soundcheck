@@ -35,7 +35,7 @@ Measured costs, on a 4-vCPU Linux orb:
 
 Found by fuzzing, not yet fixed. Each one is a template LiveView 1.2.17 compiles that soundcheck parses differently. The HEEx fuzz target skips them (`known_mismatch?/1`); remove a skip when its bug is fixed.
 
-- [ ] Doctype: LiveView keeps `<!DOCTYPE ...>` as text up to `>`, but soundcheck lexes inside it. `<!DOCTYPE {>` reports an unclosed `{`, `<!doctype {html}>` yields a body expression, and `<!doctype <div>` opens a tag.
+- [x] Doctype: LiveView keeps `<!DOCTYPE ...>` as text up to `>`, but soundcheck lexed inside it. `<!DOCTYPE {>` reported an unclosed `{`, `<!doctype {html}>` yielded a body expression, and `<!doctype <div>` opened a tag.
 - [ ] Attribute names: LiveView accepts `<` and `{` inside an attribute name (`<p x<y>`, `<div a{b="x">`, `<a b="x"<c="y">`); soundcheck reports "unexpected character in tag" or an unclosed `{`.
 - [ ] Tag names: LiveView takes any character but whitespace, `/` and `>` in a tag name (`<1a>`, `<_a>`, `<é>`, `<diµ>`). Soundcheck keeps `<1a>` as text and splits `<diµ>` into tag `di` with attribute `µ`, so `<1a></1a>` reports an unmatched closing tag and attributes on such tags are invisible to checks.
 - [ ] HTML comments: LiveView runs EEx inside them, so `<!-- <%= @x %> -->` reads `@x`, and `<!-- <% if @x do %> -->...<!-- <% end %> -->` wraps the markup between. Soundcheck treats the whole comment as inert.

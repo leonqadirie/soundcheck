@@ -67,6 +67,16 @@ defmodule Soundcheck.Heex.Lexer do
   defp text("<%%" <> _, i, src, text_start, acc, no_curly),
     do: text(rest_at(src, i + 3), i + 3, src, text_start, acc, no_curly)
 
+  # LiveView keeps a doctype as text through the next `>`, in either case
+  # but not mixed case.
+  defp text(<<"<!", doctype::binary-size(7), _::binary>>, i, src, text_start, acc, no_curly)
+       when doctype in ["doctype", "DOCTYPE"] do
+    case find(src, ">", i + 9) do
+      {:ok, at} -> text(rest_at(src, at + 1), at + 1, src, text_start, acc, no_curly)
+      :error -> [error("unclosed `<!#{doctype}`", i, byte_size(src)) | flush(acc, text_start, i)]
+    end
+  end
+
   # Plain text skips the `token/4` dispatch, which only `<` and `{` can start.
   defp text(<<c, rest::binary>>, i, src, text_start, acc, no_curly) when c not in [?<, ?{],
     do: text(rest, i + 1, src, text_start, acc, no_curly)

@@ -52,6 +52,7 @@ defmodule Soundcheck.Heex.DifferentialTest do
     ~S(<div phx-no-curly-interpolation><style></style>{@inside}</div>{@afterward}),
     ~S(<script phx-no-curly-interpolation></script>{@after}),
     ~S(<!-- html --><%!-- eex --%><p>after</p>),
+    ~S(<!DOCTYPE {><!doctype <div {@x}><button phx-click="ok" />),
     ~s(<div\n  class="multi"\n  phx-click="go"\n>\n  {@x}\n</div>)
   ]
 
@@ -161,9 +162,6 @@ defmodule Soundcheck.Heex.DifferentialTest do
   defp known_mismatch_node?({:self_close, _type, name, attrs, _meta}),
     do: known_mismatch_tag?(name, attrs)
 
-  # LiveView keeps `<!DOCTYPE ...>` as text; soundcheck lexes `{` and tags
-  # inside it.
-  defp known_mismatch_node?({:text, text, _meta}), do: text =~ ~r/<!doctype[^>]*[{<]/i
   # Soundcheck classifies EEx tags by their text with ASCII word boundaries,
   # so it reads `<% else! %>`, `<% endË %>` and `<% x #-> %>` as clauses
   # and `<%= f ÿdo %>` and `<%= # do %>` as blocks.
