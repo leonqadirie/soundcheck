@@ -284,7 +284,13 @@ defmodule Soundcheck.Heex.Parser do
   # tags, including curly expressions. Spans keep covering the source, but
   # AST columns after a `<%%` on the same line come out one short.
   defp literal(ctx, %{start: start, stop: stop}), do: literal(ctx, start, stop)
-  defp literal(ctx, start, stop), do: ctx |> slice(start, stop) |> String.replace("<%%", "<%")
+
+  defp literal(ctx, start, stop) do
+    text = slice(ctx, start, stop)
+    # Most text holds no `<%%`; skip the copy `String.replace/3` would make.
+    if :binary.match(text, "<%%") == :nomatch, do: text, else: String.replace(text, "<%%", "<%")
+  end
+
   defp slice(ctx, start, stop), do: binary_part(ctx.src, start, stop - start)
 
   defp span(ctx, %{start: start, stop: stop}), do: span(ctx, start, stop)

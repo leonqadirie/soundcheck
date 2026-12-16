@@ -223,6 +223,15 @@ defmodule Soundcheck.Heex.Lexer do
   # LiveView counts them. The space keeps code such as `# x` or `= x` from
   # reading as another tag. `code` holds no `%>`, so the tag always closes.
   defp classify(code) do
+    # EEx needs a `do`, `end`, `->` or clause keyword token to find a
+    # boundary, so code without those substrings is a plain expression.
+    # Most tags are, and tokenizing them dominates the lexer's cost.
+    if :binary.match(code, ["do", "end", "->", "else", "catch", "rescue", "after"]) == :nomatch,
+      do: :expr,
+      else: eex_kind(code)
+  end
+
+  defp eex_kind(code) do
     {:ok, [{kind, _marker, _code, _meta}, {:eof, _}]} = EEx.tokenize("<% " <> code <> "%>")
 
     case kind do
