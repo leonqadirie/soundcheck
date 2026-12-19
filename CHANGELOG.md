@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/leonqadirie/soundcheck/compare/v0.6.0...v0.6.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **heex:** match LiveView parsing and cover fuzz regressions ([#89](https://github.com/leonqadirie/soundcheck/issues/89)) ([@leonqadirie](https://github.com/leonqadirie)) ([227e088](https://github.com/leonqadirie/soundcheck/commit/227e088545c98f9bbb7442c40dcfcadcc3c1474a))
+
 ## [0.6.0](https://github.com/leonqadirie/soundcheck/compare/v0.5.0...v0.6.0) (2026-12-15)
 
 
