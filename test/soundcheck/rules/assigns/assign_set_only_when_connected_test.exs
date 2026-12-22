@@ -38,7 +38,11 @@ defmodule Soundcheck.Rules.Assigns.AssignSetOnlyWhenConnectedTest do
       String.replace(connected, "<p>{@stats}</p><div>{@chart}</div>", template)
     end
 
-    for template <- ["<p :if={@chart}>{@stats}</p>", "<p>{@chart && @stats}</p>"] do
+    for template <- [
+          "<p :if={@chart}>{@stats}</p>",
+          "<p>{@chart && @stats}</p>",
+          "<p>{@chart |> case do true -> @stats; false -> nil end}</p>"
+        ] do
       assert [diagnostic] = analyze(AssignSetOnlyWhenConnected, [{@fixture, source.(template)}])
       assert diagnostic.resolution == {:unverifiable, :guarded}
       assert diagnostic.message =~ "if it reaches the read"
@@ -46,6 +50,7 @@ defmodule Soundcheck.Rules.Assigns.AssignSetOnlyWhenConnectedTest do
 
     for template <- [
           "<p :if={@stats}>{@chart}</p>",
+          "<p>{@stats |> case do nil -> @chart; stats -> stats end}</p>",
           "<p :if={@chart}>{@stats}</p><i>{@stats}</i>",
           "<.live_title>{@stats}</.live_title>"
         ] do

@@ -53,13 +53,22 @@ defmodule Soundcheck.Heex.Reads do
   # These evaluate their first argument, then the rest only sometimes.
   @conditional [:if, :unless, :case, :with, :for, :&&, :||, :and, :or]
 
-  defp always_evaluated(ast) do
-    Macro.prewalk(ast, fn
-      {form, meta, [first | _]} when form in @conditional -> {:__block__, meta, [first]}
-      {form, _, _} when form in [:fn, :&, :cond] -> nil
-      node -> node
-    end)
-  end
+  defp always_evaluated(ast), do: Macro.prewalk(ast, &drop_conditional/1)
+
+  # A pipe evaluates like the call it makes: `@a |> case do ... end` reads
+  # `@a` first, then one of the branches.
+  defp drop_conditional({:|>, _, [left, {form, meta, args}]}) when is_list(args),
+    do: drop_conditional({form, meta, [left | args]})
+
+  # Operators can be piped into only as `Kernel.&&(...)`.
+  defp drop_conditional({{:., _, [{:__aliases__, _, [:Kernel]}, form]}, meta, args})
+       when form in @conditional, do: drop_conditional({form, meta, args})
+
+  defp drop_conditional({form, meta, [first | _]}) when form in @conditional,
+    do: {:__block__, meta, [first]}
+
+  defp drop_conditional({form, _, _}) when form in [:fn, :&, :cond], do: nil
+  defp drop_conditional(node), do: node
 
   defp unconditional_expressions(nodes, acc) when is_list(nodes),
     do: Enum.reduce(nodes, acc, &unconditional_expressions/2)
