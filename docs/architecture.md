@@ -1048,6 +1048,7 @@ Each pair assumes the named check runs, the graph includes the relevant callers,
 **SC0803 FormWithoutRecovery**
 - Fires: `<form phx-submit="save">` without an ID or a change event.
 - Near miss: `<form id="edit" phx-submit="save" phx-change="validate">`.
+- `phx-auto-recover="restore"` replaces neither attribute.
 
 **SC0804 UndefinedUpload**
 - Fires: `@uploads.avatar` in a module that allows only `:cover`.
