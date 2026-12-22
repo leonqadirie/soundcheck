@@ -12,7 +12,8 @@ defmodule Soundcheck.Suppression do
   alias Soundcheck.Diagnostic
   alias Soundcheck.Span
 
-  @directive ~r/soundcheck:disable-(next-line|line|file)(?:\s+([^\n]*?))?(?:\s*--\s(.*?))?\s*(?:--%>|\*\/|-->)?\s*$/
+  # A directive ends with its comment: markup or code may follow on the line.
+  @directive ~r/soundcheck:disable-(next-line|line|file)(?:\s+([^\n]*?))?(?:\s*--\s(.*?))?\s*(?=(?:--)?%>|\*\/|-->|$)/
 
   defmodule Directive do
     @moduledoc false
@@ -49,26 +50,17 @@ defmodule Soundcheck.Suppression do
     |> Enum.with_index(1)
     |> Enum.filter(fn {_text, line} -> lines == :all or MapSet.member?(lines, line) end)
     |> Enum.flat_map(fn {text, line} ->
-      case Regex.run(@directive, text, return: :index) do
-        [{start, _length} | groups] ->
-          [scope, selectors, reason] = groups |> Enum.map(&slice(text, &1)) |> pad(3)
+      for [{start, _length} = match | groups] <- Regex.scan(@directive, text, return: :index) do
+        [scope, selectors, reason] = groups |> Enum.map(&slice(text, &1)) |> pad(3)
 
-          directive_text =
-            text |> binary_part(start, byte_size(text) - start) |> String.trim_trailing()
-
-          [
-            %Directive{
-              scope: parse_scope(scope),
-              line: line,
-              column: Columns.count(binary_part(text, 0, start)) + 1,
-              length: Columns.count(directive_text),
-              selectors: split(selectors || ""),
-              reason: if(reason not in [nil, ""], do: reason)
-            }
-          ]
-
-        nil ->
-          []
+        %Directive{
+          scope: parse_scope(scope),
+          line: line,
+          column: Columns.count(binary_part(text, 0, start)) + 1,
+          length: text |> slice(match) |> String.trim_trailing() |> Columns.count(),
+          selectors: split(selectors || ""),
+          reason: if(reason not in [nil, ""], do: reason)
+        }
       end
     end)
   end

@@ -51,6 +51,27 @@ defmodule Soundcheck.ConfigTest do
     assert config.rules == %{UndefinedHook => false}
   end
 
+  test "reads a one-element entry as Credo does, with `disabled` winning" do
+    for checks <- [
+          [{Soundcheck.Check.Design.UnusedHook}],
+          %{enabled: [{Soundcheck.Check.Design.UnusedHook}]},
+          %{extra: [{Soundcheck.Check.Design.UnusedHook}]}
+        ] do
+      {:ok, config} =
+        Config.from_data(%{configs: [%{name: "default", checks: checks}]}, "default")
+
+      assert config.rules == %{UnusedHook => []}
+    end
+
+    checks = %{
+      extra: [{Soundcheck.Check.Warning.UndefinedHook}],
+      disabled: [{Soundcheck.Check.Warning.UndefinedHook}]
+    }
+
+    {:ok, config} = Config.from_data(%{configs: [%{name: "default", checks: checks}]}, "default")
+    assert config.rules == %{UndefinedHook => false}
+  end
+
   test "selected/2 adds enabled rules and removes disabled ones" do
     config = %Config{rules: %{UnusedHook => [], UndefinedHook => false}, plugin: []}
 
