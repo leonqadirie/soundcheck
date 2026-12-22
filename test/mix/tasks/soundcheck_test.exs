@@ -205,6 +205,17 @@ defmodule Mix.Tasks.SoundcheckTest do
     end
 
     @tag :tmp_dir
+    test "exits 2 when an Elixir file cannot be read, even with findings", %{tmp_dir: tmp_dir} do
+      directory = Path.join(tmp_dir, "directory.ex")
+      File.mkdir_p!(directory)
+
+      assert {2, output} = run_task(["--only", "SC0101", "--path", directory | @fixture_args])
+      assert output =~ "SC0101"
+      assert_received {:mix_shell, :error, ["soundcheck: skipped " <> warning]}
+      assert warning =~ "directory.ex: it cannot be read"
+    end
+
+    @tag :tmp_dir
     test "exits 2 on a broken colocated template and keeps the baseline",
          %{tmp_dir: tmp_dir} do
       in_project(tmp_dir, fn ->
