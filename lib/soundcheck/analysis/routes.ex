@@ -2,7 +2,7 @@ defmodule Soundcheck.Analysis.Routes do
   @moduledoc false
   # `~p` escapes slashes in interpolated values, so `~p"/posts/#{post}"`
   # matches two segments. Plain strings can interpolate a whole path or
-  # nothing at all. Ignore query strings in both cases.
+  # nothing at all. Ignore query strings and fragments in both cases.
 
   @type segment :: String.t() | :dynamic | :any
 
@@ -110,7 +110,7 @@ defmodule Soundcheck.Analysis.Routes do
 
   defp split(path) do
     path
-    |> String.split("?", parts: 2)
+    |> String.split(["?", "#"], parts: 2)
     |> hd()
     |> String.split("/", trim: true)
   end

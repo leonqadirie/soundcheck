@@ -41,6 +41,30 @@ defmodule Soundcheck.Rules.Streams.StreamsTest do
       assert [] = analyze(StreamContainerWithoutPhxUpdate, source)
     end
 
+    test "reports a wrong literal mode and skips an unknown one" do
+      parent = fn attrs ->
+        live("    <ul #{attrs}><li :for={{id, p} <- @streams.posts} id={id}>{p.title}</li></ul>")
+      end
+
+      for attrs <- [
+            ~S|phx-update="ignore"|,
+            ~S|phx-update={"replace"}|,
+            ~S|phx-update="replace" {@rest}|,
+            ~S|class={@class}|
+          ] do
+        assert [_] = analyze(StreamContainerWithoutPhxUpdate, parent.(attrs)), attrs
+      end
+
+      for attrs <- [
+            ~S|phx-update={"stream"}|,
+            ~S|phx-update={@mode}|,
+            ~S|{@rest}|,
+            ~S|{@rest} phx-update="replace"|
+          ] do
+        assert [] = analyze(StreamContainerWithoutPhxUpdate, parent.(attrs)), attrs
+      end
+    end
+
     test "skips loops under components and at the template root" do
       source = live(~S|    <.list><li :for={{id, p} <- @streams.posts} id={id}></li></.list>|)
       assert [] = analyze(StreamContainerWithoutPhxUpdate, source)
@@ -60,6 +84,31 @@ defmodule Soundcheck.Rules.Streams.StreamsTest do
       assert missing.message =~ "has no `id`"
       assert literal.message =~ "literal id `row`"
       assert constant.message =~ ~s(literal id `"pin"`)
+    end
+
+    test "a spread hides a missing id, but not a literal id before it" do
+      child = fn attrs, container ->
+        live("    <ul #{container}><li :for={{_id, p} <- @streams.posts} #{attrs}>{p}</li></ul>")
+      end
+
+      stream = ~S|phx-update="stream"|
+
+      for {attrs, container} <- [
+            {"class={@class}", stream},
+            {~S|id="row" {@rest}|, stream},
+            {"", ~S|phx-update={"stream"}|},
+            {"", ~S|{@rest} phx-update="stream"|}
+          ] do
+        assert [_] = analyze(StreamChildWithoutId, child.(attrs, container)), attrs <> container
+      end
+
+      for {attrs, container} <- [
+            {"{@rest}", stream},
+            {~S|{@rest} id="row"|, stream},
+            {"", "phx-update={@mode}"}
+          ] do
+        assert [] = analyze(StreamChildWithoutId, child.(attrs, container)), attrs <> container
+      end
     end
 
     test "near miss: id from the stream, and component children" do

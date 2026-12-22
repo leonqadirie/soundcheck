@@ -29,7 +29,9 @@ defmodule Soundcheck.Rules.Streams.StreamContainerWithoutPhxUpdate do
           </ul>
 
       Loops whose parent is a component or slot, or that sit at the
-      template root, are skipped: the container is rendered elsewhere.
+      template root, are skipped: the container is rendered elsewhere. So
+      are parents whose mode is unknown: `phx-update={@mode}`, or a spread
+      (`{@rest}`) that may set it.
       """
     ]
 
@@ -44,7 +46,7 @@ defmodule Soundcheck.Rules.Streams.StreamContainerWithoutPhxUpdate do
     for template <- graph.templates,
         %{element: element, parent: %Node.Element{kind: :html} = parent, stream: stream} <-
           Streams.loops(template),
-        not stream_container?(parent) do
+        Streams.container?(parent) == false do
       Diagnostic.new(
         __MODULE__,
         parent.open_span,
@@ -55,11 +57,4 @@ defmodule Soundcheck.Rules.Streams.StreamContainerWithoutPhxUpdate do
       )
     end
   end
-
-  defp stream_container?(%Node.Element{attrs: attrs}),
-    do:
-      Enum.any?(
-        attrs,
-        &match?(%Node.Attr{name: "phx-update", value: {:string, "stream", _, _}}, &1)
-      )
 end
