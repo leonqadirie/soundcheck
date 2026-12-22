@@ -1229,7 +1229,7 @@ For a normal report, `mix soundcheck` names skipped files and uses these exit co
 
 | Status | Condition |
 |---|---|
-| 2 | The run skipped unparsable Elixir or unreadable template or JavaScript files, even if it also found issues. |
+| 2 | The run skipped unparsable Elixir or unreadable Elixir, template or JavaScript files, even if it also found issues. |
 | 1 | At least one reported finding is not unverifiable. |
 | 0 | No findings remain, or all reported findings are unverifiable. |
 

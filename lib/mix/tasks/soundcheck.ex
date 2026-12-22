@@ -14,7 +14,7 @@ defmodule Mix.Tasks.Soundcheck do
   The task compiles the project first, because semantic checks read
   compiled modules. It exits with status 1 when it reports any finding that
   is not unverifiable, and with status 2 when it skipped files, since those
-  went unchecked: Elixir files that do not parse, and template and
+  went unchecked: Elixir files that do not parse, and Elixir, template and
   JavaScript files that cannot be read. It names each skipped file.
 
   With `--format json` or `sarif`, compiler output for the project goes to
