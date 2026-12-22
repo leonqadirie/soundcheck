@@ -761,7 +761,7 @@ For streams, the structure LiveView needs spans several elements:
 </ul>
 ```
 
-`Analysis.Streams` connects the generator to its container and child. Removing the update mode breaks the parent contract (SC1101). Removing the child ID breaks the identity contract (SC1102). Enumerating the stream in `Enum.map` instead of a comprehension raises a different concern (SC1103).
+`Analysis.Streams` connects the generator to its container and child. Removing the update mode breaks the parent contract (SC1101). A mode the source does not fix, such as `phx-update={@mode}` or a spread that may set it, is unknown rather than missing. Removing the child ID breaks the identity contract (SC1102). Enumerating the stream in `Enum.map` instead of a comprehension raises a different concern (SC1103).
 
 `Analysis.SocketNames` pairs literal definitions and uses by name. The existence of `@streams` alone says nothing about `@streams.posts`. SC1106 checks the latter against stream definitions. SC0804 applies the same distinction to uploads. Neither establishes the execution order of every definition and use.
 
