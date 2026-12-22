@@ -52,7 +52,7 @@ The six fixes leave parsing and full analysis about as fast as before, measured 
 
 ## Milestone 3: fixes from the reviews of fda7e70
 
-Two reviews of fda7e70 ([first](https://ampcode.com/threads/T-01a29ae7-a78c-7521-af65-4879317ae9a6), [second](https://ampcode.com/threads/T-01a29af5-cce7-70e3-9893-04df7454b3de)) found these. Work happens on the branch `fix/review-findings`. Each fix gets a regression test that fails without it. Numbers are the first review's; letters are the second review's additions.
+Two reviews of fda7e70 ([first](https://ampcode.com/threads/T-01a29ae7-a78c-7521-af65-4879317ae9a6), [second](https://ampcode.com/threads/T-01a29af5-cce7-70e3-9893-04df7454b3de)) found these. The fixes landed in separate pull requests to `main`. Each fix gets a regression test that fails without it. Numbers are the first review's; letters are the second review's additions.
 
 Localized fixes:
 
