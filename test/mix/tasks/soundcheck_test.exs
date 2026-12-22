@@ -428,6 +428,38 @@ defmodule Mix.Tasks.SoundcheckTest do
     end
   end
 
+  # Compiler output reaches standard output only from a real `mix` process.
+  @tag :tmp_dir
+  test "a structured report stays parseable when the build is stale", %{tmp_dir: tmp_dir} do
+    File.mkdir_p!(Path.join(tmp_dir, "lib"))
+
+    File.write!(Path.join(tmp_dir, "mix.exs"), """
+    defmodule Stale.MixProject do
+      use Mix.Project
+      def project, do: [app: :stale, version: "0.1.0", prune_code_paths: false]
+    end
+    """)
+
+    paths = Enum.flat_map(Path.wildcard("_build/test/lib/*/ebin"), &["-pa", Path.expand(&1)])
+
+    for {format, expected} <- [{"json", "[]"}, {"sarif", ~s("version": "2.1.0")}] do
+      File.write!(Path.join(tmp_dir, "lib/stale.ex"), "# #{format}\ndefmodule Stale do\nend\n")
+      stderr = Path.join(tmp_dir, "stderr")
+      command = ~s(exec elixir "$@" 2> "$STDERR")
+      args = paths ++ ["-S", "mix", "soundcheck", "--format", format]
+
+      {stdout, 0} =
+        System.cmd("sh", ["-c", command, "sh" | args],
+          cd: tmp_dir,
+          env: [{"STDERR", stderr}, {"MIX_ENV", "dev"}]
+        )
+
+      assert File.read!(stderr) =~ "Compiling 1 file"
+      assert stdout =~ expected
+      assert {:ok, _report} = JSON.decode(stdout)
+    end
+  end
+
   @tag :tmp_dir
   test "writes to --output", %{tmp_dir: tmp_dir} do
     path = Path.join(tmp_dir, "soundcheck.sarif")
