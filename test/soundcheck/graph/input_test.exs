@@ -29,7 +29,8 @@ defmodule Soundcheck.Graph.InputTest do
         {"priv/repo/seeds.ex", @module}
       ])
 
-      {inputs, unparsable} = File.cd!(tmp_dir, fn -> Input.load(Input.default_globs()) end)
+      {inputs, unparsable, unreadable} =
+        File.cd!(tmp_dir, fn -> Input.load(Input.default_globs()) end)
 
       assert Enum.map(inputs, & &1.file) == [
                "apps/shop/lib/shop.ex",
@@ -39,22 +40,26 @@ defmodule Soundcheck.Graph.InputTest do
              ]
 
       assert unparsable == []
+      assert unreadable == []
     end
   end
 
   describe "load/1" do
     @tag :tmp_dir
-    test "reports the files that do not parse and reads a file several globs match once",
+    test "reports the files it cannot use and reads a file several globs match once",
          %{tmp_dir: tmp_dir} do
       write(tmp_dir, [{"lib/a.ex", @module}, {"lib/broken.ex", "defmodule A do"}])
+      File.mkdir_p!(Path.join(tmp_dir, "lib/directory.ex"))
+      File.ln_s!("missing.ex", Path.join(tmp_dir, "lib/dangling.ex"))
 
-      {inputs, unparsable} =
+      {inputs, unparsable, unreadable} =
         File.cd!(tmp_dir, fn ->
           Input.load(["lib/**/*.ex", "lib/a.ex", Path.expand("lib/a.ex")])
         end)
 
       assert [%Input{file: "lib/a.ex", source: @module}] = inputs
       assert unparsable == ["lib/broken.ex"]
+      assert unreadable == ["lib/dangling.ex", "lib/directory.ex"]
     end
   end
 end
