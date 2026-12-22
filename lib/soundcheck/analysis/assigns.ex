@@ -5,7 +5,11 @@ defmodule Soundcheck.Analysis.Assigns do
   # alternatives otherwise. A redirect ends the path before render. An
   # unknown call that receives the socket could set any key, so it rules out
   # claims about missing assigns.
+  #
+  # Rewriting pipes into calls first makes the socket the first argument of
+  # every assigning call.
 
+  alias Soundcheck.Analysis.Calls
   alias Soundcheck.Analysis.Connected
   alias Soundcheck.Analysis.Traverse
   alias Soundcheck.Beam.DebugInfo
@@ -83,7 +87,7 @@ defmodule Soundcheck.Analysis.Assigns do
     clauses
     |> Enum.map(fn clause ->
       sockets = clause.args |> List.last() |> socket_var() |> List.wrap() |> MapSet.new()
-      eval(clause.body, %{connected?: connected?}, %{empty() | sockets: sockets})
+      eval(Calls.unpipe(clause.body), %{connected?: connected?}, %{empty() | sockets: sockets})
     end)
     |> join_all(empty())
   end
@@ -238,18 +242,19 @@ defmodule Soundcheck.Analysis.Assigns do
     end
   end
 
-  defp eval({:|>, _, [left, right]}, ctx, state) do
-    after_left = eval(left, ctx, state)
-    call(right, socket?(left, state), ctx, after_left)
-  end
-
-  defp eval({:fn, _, _clauses}, _ctx, state), do: state
+  defp eval({closure, _, _}, _ctx, state) when closure in [:fn, :&], do: state
 
   defp eval({{:., _, [_module, _name]}, _, args} = node, ctx, state) when is_list(args),
-    do: call(node, false, ctx, state)
+    do: call(node, ctx, state)
+
+  # Calling a function held in a variable: `load.(socket)`.
+  defp eval({{:., _, [_function]}, _, args}, ctx, state) when is_list(args) do
+    after_args = eval(args, ctx, state)
+    if Enum.any?(args, &socket?(&1, state)), do: %{after_args | open?: true}, else: after_args
+  end
 
   defp eval({name, _, args} = node, ctx, state) when is_atom(name) and is_list(args),
-    do: call(node, false, ctx, state)
+    do: call(node, ctx, state)
 
   defp eval({left, right}, ctx, state), do: eval(right, ctx, eval(left, ctx, state))
   defp eval(list, ctx, state) when is_list(list), do: Enum.reduce(list, state, &eval(&1, ctx, &2))
@@ -269,18 +274,30 @@ defmodule Soundcheck.Analysis.Assigns do
   defp arrow_or_body(body), do: body
 
   # Count assigning calls even when we lose track of the socket. Missing a
-  # write could produce a false report of an unset key.
-  defp call(node, piped?, ctx, state) do
+  # write could produce a false report of an unset key. Evaluate only the
+  # socket argument of an assigning call: the others compute values, and
+  # a helper that reads the socket for one adds no key.
+  defp call(node, ctx, state) do
     {name, args} = name_and_args(node)
-    receives_socket? = piped? or Enum.any?(args, &socket?(&1, state))
 
     cond do
-      name in @assigning -> assign_keys(args, state)
-      Map.has_key?(@fixed, name) -> add_keys(state, [Map.fetch!(@fixed, name)])
-      name in @halting -> %{eval(args, ctx, state) | halted?: true}
-      name in @neutral -> eval(args, ctx, state)
-      receives_socket? -> socket_call(node, name, args, ctx, state)
-      true -> eval(args, ctx, state)
+      name in @assigning ->
+        assign_keys(args, eval(Enum.take(args, 1), ctx, state))
+
+      Map.has_key?(@fixed, name) ->
+        args |> Enum.take(1) |> eval(ctx, state) |> add_keys([Map.fetch!(@fixed, name)])
+
+      name in @halting ->
+        %{eval(args, ctx, state) | halted?: true}
+
+      name in @neutral ->
+        eval(args, ctx, state)
+
+      Enum.any?(args, &socket?(&1, state)) ->
+        socket_call(node, name, args, ctx, state)
+
+      true ->
+        eval(args, ctx, state)
     end
   end
 
@@ -295,17 +312,49 @@ defmodule Soundcheck.Analysis.Assigns do
 
   # `then/2` runs its closure once. Collection functions may skip it on
   # empty input. Treat closure parameters as possible sockets only inside
-  # the closure.
+  # the closure. A callback held in a variable or built by a call could set
+  # any key.
   defp closures(args, runs, ctx, state) do
+    evaluated = eval(args, ctx, state)
+    [callback | _] = Enum.reverse(args)
+
+    opaque? =
+      is_tuple(callback) and closure_clauses(callback) == [] and not socket?(callback, state)
+
     args
-    |> Enum.filter(&match?({:fn, _, _}, &1))
-    |> Enum.reduce(eval(args, ctx, state), fn {:fn, _, clauses}, acc ->
+    |> Enum.map(&closure_clauses/1)
+    |> Enum.reject(&(&1 == []))
+    |> Enum.reduce(%{evaluated | open?: evaluated.open? or opaque?}, fn clauses, acc ->
       inner = %{acc | sockets: MapSet.union(acc.sockets, param_vars(clauses))}
       bodies = arrow_bodies(clauses)
       joined = branch_join(inner, if(runs == :once, do: bodies, else: [nil | bodies]), ctx)
       %{joined | sockets: acc.sockets}
     end)
   end
+
+  # Stands for every argument of a capture, since any could be the socket.
+  @captured {:&, [], nil}
+
+  # The clauses of a `fn`, or of the `fn` a capture stands for.
+  defp closure_clauses({:fn, _, clauses}), do: clauses
+
+  defp closure_clauses({:&, _, [{:/, _, [{callee, meta, no_args}, arity]}]})
+       when is_integer(arity) and no_args in [nil, []] do
+    args = List.duplicate(@captured, arity)
+    [{:->, [], [args, {callee, meta, args}]}]
+  end
+
+  defp closure_clauses({:&, _, [body]}) do
+    body =
+      Macro.prewalk(body, fn
+        {:&, _, [position]} when is_integer(position) -> @captured
+        node -> node
+      end)
+
+    [{:->, [], [[@captured], body]}]
+  end
+
+  defp closure_clauses(_argument), do: []
 
   defp param_vars(clauses) do
     params = for {:->, _, [params, _body]} <- clauses, do: params
@@ -338,8 +387,6 @@ defmodule Soundcheck.Analysis.Assigns do
   defp socket?({name, _, context}, state) when is_atom(name) and is_atom(context),
     do: MapSet.member?(state.sockets, name)
 
-  defp socket?({:|>, _, [left, _right]}, state), do: socket?(left, state)
-
   defp socket?({{:., _, [_module, _name]}, _, [first | _]}, state), do: socket?(first, state)
   defp socket?({name, _, [first | _]}, state) when is_atom(name), do: socket?(first, state)
   defp socket?(_expr, _state), do: false
@@ -365,15 +412,16 @@ defmodule Soundcheck.Analysis.Assigns do
   of a keyword list, or the atoms of a list (`assign_async/3`). A map or
   variable names none.
 
-  The key argument comes first in a piped call and second otherwise, after
-  the socket or assigns. Later arguments are values: the `:short` of
-  `assign(socket, :mode, :short)` names no key.
+  `args` starts with the socket or assigns, so rewrite pipes first with
+  `Soundcheck.Analysis.Calls.unpipe/1`. The arguments after the key are
+  values: the `:short` of `assign(socket, key, :short)` names no key.
   """
   @spec literal_keys([Macro.t()]) :: [atom()]
-  def literal_keys(args), do: args |> Enum.take(2) |> Enum.find_value([], &key_argument/1)
+  def literal_keys([_socket, key | _values]), do: key_argument(key)
+  def literal_keys(_args), do: []
 
   defp key_argument(key) when is_atom(key) and not is_nil(key) and not is_boolean(key), do: [key]
   defp key_argument([{key, _value} | _] = keyword) when is_atom(key), do: Keyword.keys(keyword)
   defp key_argument([key | _] = list) when is_atom(key), do: Enum.filter(list, &is_atom/1)
-  defp key_argument(_other), do: nil
+  defp key_argument(_other), do: []
 end
