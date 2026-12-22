@@ -120,10 +120,8 @@ lib/
     elixir/
       sigils.ex                          # finds ~H, computes body offset maps
       module_index.ex                    # defmodule, use, function clauses
-      names.ex                           # module names from defmodule
       scope.ex                           # lexical alias scope and expansion
       phoenix/
-        kind.ex                          # module kind suggested by use calls
         component.ex                     # attr and slot declarations
         embed_templates.ex               # literal embed_templates calls
         router.ex                        # live routes and live_session hooks
@@ -134,13 +132,11 @@ lib/
       node.ex                            # node structs
       template.ex                        # %Template{}: one .heex file or ~H sigil
       offset_map.ex                      # body offset -> file {line, col}
-      expr.ex                            # re-parses embedded expressions
       reads.ex                           # @assign reads
       walker.ex                          # element and expression traversal
       keyword_attrs.ex                   # Phoenix.HTML helper attributes
     js/
       lexer.ex                           # JS/TS lexer (strings, templates, comments, regex)
-      tokens.ex                          # matched brackets and comma-separated arguments
       extractor.ex                       # hooks, pushEvent*, handleEvent, LiveSocket
       object_names.ex                    # file-local hook names, bindings and spreads
     beam/
@@ -152,9 +148,9 @@ lib/
       templates.ex                       # embedded and colocated HEEx files and their owners
       js.ex                              # JavaScript and TypeScript discovery and extraction
       load.ex                            # ordered parallel reads and unreadable paths
-      link.ex                            # adds the links the run's checks need
+      linker.ex                          # computes the links the run's checks need
+      links.ex                           # stored links and their accessors
       current.ex                         # holds the run's graph
-      stored_link.ex                     # references before link resolution
       render_index.ex                    # stored and resolved component call sites
       route_hooks.ex                     # session mount hooks grouped by LiveView
       live_hosts.ex                      # host data and queries for routed views
@@ -182,6 +178,7 @@ lib/
       calls.ex                           # calls in function bodies and the functions they reach
       anchors.ex                         # Credo anchor for template findings
       suggest.ex                         # edit-distance suggestions
+      traverse.ex                        # graph reachability and all-or-error folds
     output/
       text.ex                            # multi-span terminal rendering
       sarif.ex
@@ -266,7 +263,7 @@ The catalog names every rule, so a rule that called the catalog would form a dep
 
 `ModuleIndex` walks modules and reads each function head once. `Elixir.Scope` follows aliases. The `Elixir.Phoenix.*` modules interpret framework declarations. For example, `Component` attaches pending `attr` and `slot` declarations to the next function whose head the index can read. A dynamic head leaves those declarations pending.
 
-Checks read the results from the flat `ModuleIndex.Entry`. The [Reach policy](../.reach.exs) restricts calls to `Component`, `Kind`, `Router` and `Hook` within the frontend. `Graph.Templates` also uses the `EmbedTemplates` struct when discovering template files.
+Checks read the results from the flat `ModuleIndex.Entry`. The [Reach policy](../.reach.exs) restricts calls to `Component`, `Router` and `Hook` within the frontend. `Graph.Templates` also uses the `EmbedTemplates` struct when discovering template files.
 
 `Scope` walks statements in lexical order. It uses `Macro.Env` to follow aliases, including `alias Base.{A, B}`, `require Module, as: Name` and nested modules. For example, `alias MyAppWeb.Core` makes `Core.Sub` refer to `MyAppWeb.Core.Sub`. Resolve a remote call in the **caller's** environment. A second module can use the same short name for something else.
 
@@ -292,7 +289,7 @@ Checks read the results from the flat `ModuleIndex.Entry`. The [Reach policy](..
 
 #### Inputs and ownership
 
-For `embed_templates`, the graph resolves the pattern relative to the caller's directory or the specified root. The basename without extensions and the optional suffix give the function name. A LiveView without `render/1` can also use a colocated file such as `album_live.html.heex`. If several modules embed the same file, the graph parses it once and keeps a template for each distinct owner. Each owner has its own assigns and handlers.
+For `embed_templates`, the graph resolves the pattern relative to the caller's directory or the specified root. The basename without extensions and the optional suffix give the function name. A LiveView or LiveComponent without `render/1` can also use a colocated file such as `album_live.html.heex`. If several modules embed the same file, the graph parses it once and keeps a template for each distinct owner. Each owner has its own assigns and handlers.
 
 The innermost enclosing module and function determine a sigil's owner when the index can name them. The graph does not scan every `.heex` under the project. A file outside the discovered embeds and colocation convention contributes no facts. In particular, passing an Elixir glob does not turn that glob into a template search path.
 
@@ -429,7 +426,7 @@ new LiveSocket("/live", Socket, {hooks: Hooks})
 
 `Chart` is a known registration. The package import can add other names. Without more information, SC1001 can only call a missing `Table` unverifiable. The `external_hooks` parameter lets a project supply the missing names; a nonempty list tells this check to treat the supplemented registry as complete when it found a socket.
 
-For colocated hooks, the `phoenix-colocated/<app>` import connects the registry with `<script :type={ColocatedHook} name=".Chart">` definitions. A template owned by `SalesLive` uses `phx-hook=".Chart"` to reference `SalesLive.Chart`. The extractor anchors positions within a colocated script at the defining script tag. A separate JS file has its own source coordinates.
+For colocated hooks, the `phoenix-colocated/<app>` import connects the registry with `<script :type={ColocatedHook} name=".Chart">` definitions. A template owned by `SalesLive` uses `phx-hook=".Chart"` to reference `SalesLive.Chart`. The extractor anchors positions within a colocated script at the defining script tag. A script with `runtime` registers itself in the page, so it needs no import; LiveView wraps its body in generated code, so the events it pushes stay unknown. A separate JS file has its own source coordinates.
 
 ### 4.4 Compiled modules (semantic tier)
 
@@ -561,14 +558,17 @@ For SC0101, `Analysis.Events` finds event attributes and `JS.push` calls. `Analy
 
 - `phx-click`, `phx-click-away`, `phx-submit` and `phx-change`;
 - focus, blur, keydown and keyup, including their window variants;
-- `phx-viewport-top` and `phx-viewport-bottom`.
+- `phx-viewport-top` and `phx-viewport-bottom`;
+- `phx-mounted`, `phx-connected` and `phx-remove` on HTML elements, for the `JS.push` calls they hold. LiveView runs these attributes as commands, so a plain string there is not an event. `phx-disconnected` is left out because a push fails without a connection;
+- `phx-auto-recover`, unless `"ignore"`, on a form with an `id` and `phx-change`. LiveView recovers no other form.
 
 The difference between a JS command and a server event matters. `JS.hide(to: "#dialog")` needs no callback. `JS.hide() |> JS.push("dismiss")` does. A push's explicit `target:` takes precedence over `phx-target` on the element. A helper known to build only client commands needs no server handler either.
 
 | Expression | Event information |
 |---|---|
-| `phx-click="save"` | `{:literal, "save"}` |
+| `phx-click="save"` or `phx-click={"save"}` | `{:literal, "save"}` |
 | `phx-click={JS.push("save", value: %{id: @id})}` | Literal name, with a map for SC0108 to inspect |
+| `phx-click={JS.push("save", @opts)}` | Literal name, with an unknown target and value |
 | `phx-click={@action}` without a target | Candidate for `{:forward, :action}` expansion |
 | `phx-click={event_name(@row)}` with no known helper | Dynamic name |
 
@@ -640,9 +640,9 @@ The hook in the example opens `:handle_event`. By itself it says nothing about `
 
 #### 6.1.4 Dead handlers
 
-SC0102 reverses the question. To show that nothing sends `"archive"`, the check must account for every possible emitter. It examines literal event heads only. One unresolved emitter **anywhere in the project** can disable this check, even if it lives outside the module under inspection.
+SC0102 reverses the question. To show that nothing sends `"archive"`, the check must account for every possible emitter. It examines literal event heads only. One unknown event name **anywhere in the project** disables this check, even if it lives outside the module under inspection. This includes a dynamic JavaScript push or a hook soundcheck cannot resolve.
 
-This includes a dynamic JavaScript push or an unresolved hook destination. The check also spares a name that appears elsewhere as an Elixir string or as a literal JavaScript push. This deliberately misses some dead code. SC0101 can still flag a known bad click in the same run because it asks about that one click.
+The two checks need different evidence. SC0101 needs an actual emitter and its receiver. SC0102 spares a handler on a possible use: `<.modal on_cancel={JS.push("close")}>` does not show where `close` goes, so SC0101 stays silent about it unless `Events.expand/3` traces the attribute, and SC0102 spares every `close` handler. `Emitter.possible_events/2` collects such names from template expressions. An event with a known name and an unknown receiver, such as a CSS selector target, spares its name too. The check also spares a name that appears elsewhere as an Elixir string or as a literal JavaScript push. This deliberately misses some dead code. SC0101 can still flag a known bad click in the same run because it asks about that one click.
 
 #### 6.1.5 Form fields and click payloads
 
@@ -700,15 +700,18 @@ For two rendering branches, `Result.join/2` unions `may` and the socket names, i
 
 `Analysis.Connected` evaluates a condition separately for HTTP and the websocket. Negation flips the result. A compound condition need not be fully known: `connected?(socket) and enabled?()` is false on HTTP even when `enabled?()` is opaque. On the websocket the interpreter must consider both outcomes.
 
+`Connected.prune/2` removes the code one run cannot reach, for SC0501 (unreachable when disconnected) and SC0502 (reachable in both runs). It follows `if`, `unless`, `case`, `cond`, `with`, comprehension filters and short-circuit operators, and variables that hold a `connected?/1` result until something rebinds them. The assign interpreter uses only the condition part: it still joins every `case`, `cond` and `with` branch.
+
 | Expression | Effect on the tracked state |
 |---|---|
 | `assign`, `assign_new`, `update`, `assign_async` | Record keys from literal arguments |
 | `stream` or `allow_upload` | Record `:streams` or `:uploads` |
+| The socket argument of any of these, as in `assign(defaults(socket), :b, 2)` | Evaluated first, with the effects in this table |
 | `put_flash`, `push_event`, `start_async` | Preserve tracked keys |
 | `redirect` or `push_navigate` | Mark this path halted |
 | `then` on the socket | Evaluate the callback once |
 | Supported collection calls receiving the socket | Allow zero iterations as well as execution of the callback |
-| Unknown call receiving the socket | Open the result |
+| Unknown call or callback receiving the socket, such as `Enum.reduce(xs, socket, &put/2)` | Open the result |
 
 A closure passed to `assign_new` may never execute. A closure passed to `assign_async` runs later. Walking every nested function as if it ran during mount would treat their writes as guarantees for the first render.
 
@@ -716,7 +719,7 @@ A closure passed to `assign_new` may never execute. A closure passed to `assign_
 
 `Heex.Reads` extracts assign uses from expression ASTs. For `@user.name`, the assign key is `:user`. The `name` access says something about the value, which the key analysis does not attempt to prove. SC0206 makes a narrower inference for known `assign_async` results: the assign holds a wrapper with fields such as `result`, not the loaded struct itself.
 
-SC0201 takes unconditional reads. A use in a slot, conditional element or EEx branch need not run on the first render. Ignoring that use does not prove the guard protects it. For example, an unrelated `@show_details` flag can still expose a missing `@details` at runtime.
+SC0201 takes unconditional reads. A use in a slot, conditional element or EEx branch need not run on the first render. Ignoring that use does not prove the guard protects it. For example, an unrelated `@show_details` flag can still expose a missing `@details` at runtime. SC0202 therefore reports a key whose every read is conditional as unverifiable (`guarded`) instead of claiming a crash.
 
 #### Findings
 
@@ -761,7 +764,7 @@ For streams, the structure LiveView needs spans several elements:
 </ul>
 ```
 
-`Analysis.Streams` connects the generator to its container and child. Removing the update mode breaks the parent contract (SC1101). Removing the child ID breaks the identity contract (SC1102). Enumerating the stream in `Enum.map` instead of a comprehension raises a different concern (SC1103).
+`Analysis.Streams` connects the generator to its container and child. Removing the update mode breaks the parent contract (SC1101). A mode the source does not fix, such as `phx-update={@mode}` or a spread that may set it, is unknown rather than missing. Removing the child ID breaks the identity contract (SC1102). Enumerating the stream in `Enum.map` instead of a comprehension raises a different concern (SC1103).
 
 `Analysis.SocketNames` pairs literal definitions and uses by name. The existence of `@streams` alone says nothing about `@streams.posts`. SC1106 checks the latter against stream definitions. SC0804 applies the same distinction to uploads. Neither establishes the execution order of every definition and use.
 
@@ -1048,6 +1051,7 @@ Each pair assumes the named check runs, the graph includes the relevant callers,
 **SC0803 FormWithoutRecovery**
 - Fires: `<form phx-submit="save">` without an ID or a change event.
 - Near miss: `<form id="edit" phx-submit="save" phx-change="validate">`.
+- `phx-auto-recover="restore"` replaces neither attribute.
 
 **SC0804 UndefinedUpload**
 - Fires: `@uploads.avatar` in a module that allows only `:cover`.
@@ -1229,7 +1233,7 @@ For a normal report, `mix soundcheck` names skipped files and uses these exit co
 
 | Status | Condition |
 |---|---|
-| 2 | The run skipped unparsable Elixir or unreadable template or JavaScript files, even if it also found issues. |
+| 2 | The run skipped unparsable Elixir or unreadable Elixir, template or JavaScript files, even if it also found issues. |
 | 1 | At least one reported finding is not unverifiable. |
 | 0 | No findings remain, or all reported findings are unverifiable. |
 

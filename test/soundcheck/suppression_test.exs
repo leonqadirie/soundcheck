@@ -34,6 +34,34 @@ defmodule Soundcheck.SuppressionTest do
              ]
     end
 
+    test "ends a directive at its comment's terminator" do
+      for {source, reason} <- [
+            {~S|<%!-- soundcheck:disable-line SC0101 --%> <button phx-click="a" />|, nil},
+            {~S|<%!-- soundcheck:disable-line SC0101 -- a widget --%><b>-- x --%></b>|,
+             "a widget"},
+            {~S|<%# soundcheck:disable-line SC0101 %><button />|, nil},
+            {~S|<!-- soundcheck:disable-line SC0101 -- a widget --><button />|, "a widget"},
+            {~S|/* soundcheck:disable-line SC0101 */ Hooks.Old = {}|, nil},
+            {~S|# soundcheck:disable-line SC0101 -- a widget|, "a widget"}
+          ] do
+        assert [%{selectors: ["SC0101"], reason: ^reason} = directive] =
+                 Suppression.directives(source)
+
+        text = String.slice(source, directive.column - 1, directive.length)
+
+        assert text ==
+                 "soundcheck:disable-line SC0101" <> if(reason, do: " -- a widget", else: "")
+      end
+    end
+
+    test "reads every comment on a line" do
+      source =
+        "<%!-- soundcheck:disable-line SC0101 --%><p /><%!-- soundcheck:disable-next-line SC0203 --%>"
+
+      assert [%{scope: :line, selectors: ["SC0101"]}, %{scope: :next_line, selectors: ["SC0203"]}] =
+               Suppression.directives(source)
+    end
+
     test "reads a directive without selectors" do
       assert [%{selectors: [], reason: "why"}] =
                Suppression.directives("# soundcheck:disable-next-line -- why")

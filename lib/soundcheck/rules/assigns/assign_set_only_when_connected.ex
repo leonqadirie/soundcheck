@@ -44,7 +44,9 @@ defmodule Soundcheck.Rules.Assigns.AssignSetOnlyWhenConnected do
       the disconnected render too. When the disconnected path passes the
       socket to a function soundcheck does not model, the check makes no
       claim. When `handle_params/3` does, or an `on_mount` hook cannot be
-      read, findings are unverifiable.
+      read, findings are unverifiable. So are findings where every read sits
+      inside a condition, loop or slot (`<p :if={@ready}>{@stats}</p>`),
+      because the disconnected render may never reach it.
       """,
       params: [
         strict: "Report unverifiable findings too."
@@ -70,18 +72,40 @@ defmodule Soundcheck.Rules.Assigns.AssignSetOnlyWhenConnected do
         MapSet.size(candidates) > 0,
         template <- Components.render_templates(graph, entry.name),
         {:ok, render_keys} <- [Assigns.render_keys(graph, template)],
-        read <- template |> Reads.assigns() |> Enum.uniq_by(& &1.key),
+        {read, certain?} <- reads(template),
         MapSet.member?(candidates, read.key),
         not MapSet.member?(render_keys, read.key) do
       Diagnostic.new(
         __MODULE__,
         read.span,
-        "`@#{read.key}` is read in `render/1`, but `mount/3` assigns `:#{read.key}` only when " <>
-          "`connected?(socket)` is true: the first, disconnected render raises KeyError.",
+        message(read.key, certain?),
         anchor: Anchors.for_template(graph, template, read.span),
-        resolution: resolution
+        resolution:
+          if(resolution == :resolved and not certain?,
+            do: {:unverifiable, :guarded},
+            else: resolution
+          )
       )
     end
+  end
+
+  # One read of each key, preferring one that every render reaches.
+  defp reads(template) do
+    certain = Reads.unconditional(template)
+
+    (Enum.map(certain, &{&1, true}) ++ Enum.map(Reads.assigns(template), &{&1, false}))
+    |> Enum.uniq_by(fn {read, _certain?} -> read.key end)
+  end
+
+  defp message(key, true) do
+    "`@#{key}` is read in `render/1`, but `mount/3` assigns `:#{key}` only when " <>
+      "`connected?(socket)` is true: the first, disconnected render raises KeyError."
+  end
+
+  defp message(key, false) do
+    "`@#{key}` is read inside a condition in `render/1`, but `mount/3` assigns `:#{key}` only " <>
+      "when `connected?(socket)` is true: the first, disconnected render raises KeyError if " <>
+      "it reaches the read."
   end
 
   # Ignore disconnected mounts that always navigate away. A mount hook or

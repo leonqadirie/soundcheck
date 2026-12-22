@@ -31,7 +31,8 @@ defmodule Soundcheck.Rules.Streams.StreamChildWithoutId do
       A static child with a literal id, such as the empty-state element
       LiveView's docs show (`<li id="posts-empty" class="only:block hidden">`),
       renders once and is fine. Component children are skipped: the element
-      they render is not visible in the template.
+      they render is not visible in the template. So are children without
+      an `id` that spread attributes (`{@rest}`), which may carry it.
       """
     ]
 
@@ -59,14 +60,21 @@ defmodule Soundcheck.Rules.Streams.StreamChildWithoutId do
   end
 
   defp id_problem(%Node.Element{attrs: attrs}) do
+    # The browser keeps the first of two ids, so a spread before `id`, or
+    # without one, may supply it.
+    spread? = match?(%{name: :root}, Enum.find(attrs, &(&1.name in ["id", :root])))
     attrs = Map.new(attrs, &{&1.name, &1})
+    loop? = Map.has_key?(attrs, ":for")
 
     case attrs["id"] do
+      _any when spread? ->
+        nil
+
       %Node.Attr{value: {:expr, ast, source, _span}} ->
-        if constant?(ast) and Map.has_key?(attrs, ":for"), do: repeated(source)
+        if constant?(ast) and loop?, do: repeated(source)
 
       %Node.Attr{value: {:string, value, _, _}} ->
-        if Map.has_key?(attrs, ":for"), do: repeated(value)
+        if loop?, do: repeated(value)
 
       _missing ->
         "has no `id`; stream items need `id={id}` from the stream"
