@@ -716,7 +716,7 @@ A closure passed to `assign_new` may never execute. A closure passed to `assign_
 
 `Heex.Reads` extracts assign uses from expression ASTs. For `@user.name`, the assign key is `:user`. The `name` access says something about the value, which the key analysis does not attempt to prove. SC0206 makes a narrower inference for known `assign_async` results: the assign holds a wrapper with fields such as `result`, not the loaded struct itself.
 
-SC0201 takes unconditional reads. A use in a slot, conditional element or EEx branch need not run on the first render. Ignoring that use does not prove the guard protects it. For example, an unrelated `@show_details` flag can still expose a missing `@details` at runtime.
+SC0201 takes unconditional reads. A use in a slot, conditional element or EEx branch need not run on the first render. Ignoring that use does not prove the guard protects it. For example, an unrelated `@show_details` flag can still expose a missing `@details` at runtime. SC0202 therefore reports a key whose every read is conditional as unverifiable (`guarded`) instead of claiming a crash.
 
 #### Findings
 

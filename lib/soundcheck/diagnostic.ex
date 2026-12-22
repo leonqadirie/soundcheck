@@ -39,7 +39,9 @@ defmodule Soundcheck.Diagnostic do
       debug info, so its handlers cannot be listed.
     * `:guarded` - the event reaches a receiver that lacks it only from
       inside conditions soundcheck cannot evaluate, such as
-      `:if={@user.role == :admin}`, while another receiver handles it.
+      `:if={@user.role == :admin}`, while another receiver handles it. Or
+      the disconnected render may not reach the reads of an assign, which
+      all sit inside conditions.
     * `:open_handlers`, `:attach_hook` - an `attach_hook/4` call in the
       receiver, its `on_mount` hooks, or a project function they call may
       add handlers soundcheck cannot list.

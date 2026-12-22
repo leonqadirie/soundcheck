@@ -39,7 +39,8 @@ defmodule Soundcheck.Rules.Assigns.PossiblyUnsetAssign do
       `mount/3` sets it on every path, when `handle_params/3` or an
       `on_mount` hook may set it, or when it is listed in `assume_set`. Only
       reads that run on every render count: reads inside `:if` and
-      `:for` elements, EEx `if`/`case`/`for` blocks, and slots are skipped. Keys set only
+      `:for` elements, `if`/`case`/`for` and their branches, the right side
+      of `&&` and `||`, and slots are skipped. Keys set only
       when connected are left to `AssignSetOnlyWhenConnected` (SC0202).
 
       When `mount/3` passes the socket to a function soundcheck does not

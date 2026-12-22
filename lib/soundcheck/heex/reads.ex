@@ -37,14 +37,28 @@ defmodule Soundcheck.Heex.Reads do
   with `:if` (other than the condition itself) or `:for` (other than its
   generator), inside an EEx block's clauses, or inside a slot are left out,
   because they run only on some renders. With both `:for` and `:if`, the
-  condition runs for each item.
+  condition runs for each item. Within an expression, the branches of `if`
+  and its like, the right side of `&&` and `||`, and closures are left out
+  too.
   """
   @spec unconditional(Template.t()) :: [read()]
   def unconditional(%Template{root: root, file: file}) do
     root
     |> unconditional_expressions([])
     |> Enum.reverse()
+    |> Enum.map(&always_evaluated/1)
     |> Enum.flat_map(&reads_in(&1, file))
+  end
+
+  # These evaluate their first argument, then the rest only sometimes.
+  @conditional [:if, :unless, :case, :with, :for, :&&, :||, :and, :or]
+
+  defp always_evaluated(ast) do
+    Macro.prewalk(ast, fn
+      {form, meta, [first | _]} when form in @conditional -> {:__block__, meta, [first]}
+      {form, _, _} when form in [:fn, :&, :cond] -> nil
+      node -> node
+    end)
   end
 
   defp unconditional_expressions(nodes, acc) when is_list(nodes),
