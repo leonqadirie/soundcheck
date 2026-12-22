@@ -135,8 +135,16 @@ defmodule Soundcheck.Heex.DifferentialTest do
     assert mismatches == []
   end
 
-  # Open mismatches tracked in ROADMAP.md, read from LiveView's tree. The fuzz
-  # target ignores them so fuzzing finds new differences.
+  # Templates LiveView compiles but soundcheck still parses differently. The
+  # fuzz target ignores them so fuzzing finds new differences. Remove a skip
+  # when its mismatch is fixed.
+  #
+  #   * Void tags: soundcheck treats `embed`, `track` and `wbr` as void and
+  #     `command` as a normal element; LiveView does the opposite. For
+  #     `<div><wbr>x</wbr></div>`, soundcheck reports an unmatched `</wbr>`.
+  #   * Slots: LiveView lets another slot's name close a slot, as in
+  #     `<.t><:a>x</:b></.t>`; soundcheck reports unmatched and unclosed tags.
+  #     This is likely a LiveView bug.
   defp known_mismatch?(source) do
     {:ok, %{nodes: nodes}} = lv_parse(source, [file: "nofile"] ++ @lv_parse_opts)
     Enum.any?(flatten_lv(nodes), &known_mismatch_node?/1) or known_mismatch_source?(source)
