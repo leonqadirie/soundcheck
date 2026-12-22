@@ -561,7 +561,9 @@ For SC0101, `Analysis.Events` finds event attributes and `JS.push` calls. `Analy
 
 - `phx-click`, `phx-click-away`, `phx-submit` and `phx-change`;
 - focus, blur, keydown and keyup, including their window variants;
-- `phx-viewport-top` and `phx-viewport-bottom`.
+- `phx-viewport-top` and `phx-viewport-bottom`;
+- `phx-mounted`, `phx-connected` and `phx-remove` on HTML elements, for the `JS.push` calls they hold. LiveView runs these attributes as commands, so a plain string there is not an event. `phx-disconnected` is left out because a push fails without a connection;
+- `phx-auto-recover`, unless `"ignore"`, on a form with an `id` and `phx-change`. LiveView recovers no other form.
 
 The difference between a JS command and a server event matters. `JS.hide(to: "#dialog")` needs no callback. `JS.hide() |> JS.push("dismiss")` does. A push's explicit `target:` takes precedence over `phx-target` on the element. A helper known to build only client commands needs no server handler either.
 

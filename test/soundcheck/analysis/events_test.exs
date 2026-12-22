@@ -206,6 +206,18 @@ defmodule Soundcheck.Analysis.EventsTest do
                expand(index(@event_button, site, ".event_button"))
     end
 
+    test "a forwarded recovery event may be \"ignore\", which sends nothing" do
+      source = ~S|<form id="f" phx-change="v" phx-auto-recover={@event}></form>|
+      template = template(source, {EventComponents, :event_button})
+      emitter = Enum.find(Emitter.from_template(template), &(&1.via == "phx-auto-recover"))
+
+      for {attr, count} <- [{~S|"ignore"|, 0}, {~S|{"ignore"}|, 0}, {~S|"restore"|, 1}] do
+        site = template("<.event_button event=#{attr} />", {EventsLive, :render})
+        index = index(@event_button, site, ".event_button")
+        assert length(Events.expand(template, emitter, index)) == count, attr
+      end
+    end
+
     test "a JS.push at the call site contributes its events" do
       site =
         template(

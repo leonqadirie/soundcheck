@@ -147,6 +147,10 @@ defmodule Soundcheck.Analysis.Events do
     end
   end
 
+  # `phx-auto-recover={@recover}` with `recover="ignore"` opts out.
+  defp forwarded_value(_caller, {_kind, "ignore", _, _}, "phx-auto-recover", _call_sites, _depth),
+    do: []
+
   defp forwarded_value(caller, {:string, event, _delimiter, span}, via, _call_sites, _depth),
     do: [{:ok, caller, %Emitter{event: {:literal, event}, target: :none, via: via, span: span}}]
 

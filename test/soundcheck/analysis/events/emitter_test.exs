@@ -35,6 +35,47 @@ defmodule Soundcheck.Analysis.Events.EmitterTest do
       assert emitter(~S|<button phx-click={"save-#{@id}"}>x</button>|).event == :dynamic
     end
 
+    test "lifecycle attributes emit only what they push, on HTML elements" do
+      for name <- ~w(phx-mounted phx-connected phx-remove) do
+        assert %Emitter{event: {:literal, "seen"}, target: :myself} =
+                 emitter(~s|<p #{name}={JS.push("seen")} phx-target={@myself} />|)
+
+        for value <- [~S|"seen"|, "{@command}", ~S|{JS.show(to: "#a")}|, "{show()}"] do
+          assert emitters("<p #{name}=#{value} />") == [], value
+        end
+
+        assert emitters(~s|<.panel #{name}={JS.push("seen")} />|) == []
+      end
+
+      assert emitters(~S|<p phx-disconnected={JS.push("lost")} />|) == []
+    end
+
+    test "phx-auto-recover emits on a form LiveView recovers" do
+      events = fn source ->
+        for %{via: via, event: event} <- emitters(source), via != "phx-change", do: event
+      end
+
+      for tag <- ~w(form .form),
+          {value, event} <- [
+            {~S|"restore"|, "restore"},
+            {~S|{"restore"}|, "restore"},
+            {~S|{JS.push("restore")}|, "restore"}
+          ] do
+        source = "<#{tag} id=\"f\" phx-change=\"v\" phx-auto-recover=#{value}></#{tag}>"
+        assert events.(source) == [{:literal, event}], source
+      end
+
+      for source <- [
+            ~S|<form id="f" phx-change="v" phx-auto-recover="ignore"></form>|,
+            ~S|<form id="f" phx-change="v" phx-auto-recover={"ignore"}></form>|,
+            ~S|<form id="f" phx-auto-recover="restore"></form>|,
+            ~S|<form phx-change="v" phx-auto-recover="restore"></form>|,
+            ~S|<div id="f" phx-change="v" phx-auto-recover="restore"></div>|
+          ] do
+        assert events.(source) == [], source
+      end
+    end
+
     test "an expression that does not parse is dynamic" do
       assert emitter(~S|<button phx-click={broken(}>x</button>|).event == :dynamic
     end

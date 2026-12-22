@@ -12,6 +12,13 @@ defmodule Soundcheck.Analysis.Events.Emitter do
                   phx-keydown phx-keyup phx-window-blur phx-window-focus
                   phx-window-keydown phx-window-keyup phx-viewport-top phx-viewport-bottom)
 
+  # LiveView runs these as JS commands, so only a `JS.push` in them sends an
+  # event. `phx-disconnected` is absent: a push fails without a connection.
+  @lifecycle_attrs ~w(phx-mounted phx-connected phx-remove)
+
+  # Tags that render a `<form>` with the attributes they are given.
+  @form_tags ~w(form .form .simple_form Phoenix.Component.form)
+
   @type target :: :none | explicit_target()
   @type explicit_target() ::
           :myself | {:assign, atom()} | :self_el | {:selector, String.t()} | :dynamic
@@ -72,15 +79,30 @@ defmodule Soundcheck.Analysis.Events.Emitter do
   the push-free JS helpers from `js_helpers/1`.
   """
   @spec from_element(Node.Element.t(), MapSet.t({atom(), arity()})) :: [t()]
-  def from_element(%Node.Element{attrs: attrs}, js_helpers) do
+  def from_element(%Node.Element{attrs: attrs} = element, js_helpers) do
     target = attrs |> Enum.find(&(&1.name == "phx-target")) |> element_target()
 
-    for %Node.Attr{name: name} = attr <- attrs,
-        name in @event_attrs,
-        emitter <- attr_emitters(attr, target, js_helpers) do
-      emitter
-    end
+    for attr <- attrs,
+        emitter <- attr_emitters(attr, target, js_helpers),
+        emits?(element, attr.name, emitter),
+        do: emitter
   end
+
+  defp emits?(_element, name, _emitter) when name in @event_attrs, do: true
+
+  # A component may render its attributes on an element with a target.
+  defp emits?(%Node.Element{kind: kind}, name, emitter) when name in @lifecycle_attrs,
+    do: kind == :html and emitter.via == "JS.push"
+
+  # LiveView recovers only forms with an `id` and `phx-change`.
+  defp emits?(%Node.Element{tag: tag, attrs: attrs}, "phx-auto-recover", emitter) do
+    names = Enum.map(attrs, & &1.name)
+
+    tag in @form_tags and "id" in names and "phx-change" in names and
+      emitter.event != {:literal, "ignore"}
+  end
+
+  defp emits?(_element, _name, _emitter), do: false
 
   defp attr_emitters(
          %Node.Attr{name: name, value: {:string, event, _delimiter, span}},
