@@ -429,7 +429,7 @@ new LiveSocket("/live", Socket, {hooks: Hooks})
 
 `Chart` is a known registration. The package import can add other names. Without more information, SC1001 can only call a missing `Table` unverifiable. The `external_hooks` parameter lets a project supply the missing names; a nonempty list tells this check to treat the supplemented registry as complete when it found a socket.
 
-For colocated hooks, the `phoenix-colocated/<app>` import connects the registry with `<script :type={ColocatedHook} name=".Chart">` definitions. A template owned by `SalesLive` uses `phx-hook=".Chart"` to reference `SalesLive.Chart`. The extractor anchors positions within a colocated script at the defining script tag. A separate JS file has its own source coordinates.
+For colocated hooks, the `phoenix-colocated/<app>` import connects the registry with `<script :type={ColocatedHook} name=".Chart">` definitions. A template owned by `SalesLive` uses `phx-hook=".Chart"` to reference `SalesLive.Chart`. The extractor anchors positions within a colocated script at the defining script tag. A script with `runtime` registers itself in the page, so it needs no import; LiveView wraps its body in generated code, so the events it pushes stay unknown. A separate JS file has its own source coordinates.
 
 ### 4.4 Compiled modules (semantic tier)
 
