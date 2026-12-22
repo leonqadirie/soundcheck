@@ -30,6 +30,11 @@ defmodule Soundcheck.Analysis.Events.EmitterTest do
       assert emitter(~S|<button phx-click={event_name(@row)}>x</button>|).event == :dynamic
     end
 
+    test "a literal in braces is a literal event" do
+      assert emitter(~S|<button phx-click={"save"}>x</button>|).event == {:literal, "save"}
+      assert emitter(~S|<button phx-click={"save-#{@id}"}>x</button>|).event == :dynamic
+    end
+
     test "an expression that does not parse is dynamic" do
       assert emitter(~S|<button phx-click={broken(}>x</button>|).event == :dynamic
     end

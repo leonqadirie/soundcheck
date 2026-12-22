@@ -199,6 +199,11 @@ defmodule Soundcheck.Analysis.EventsTest do
 
       assert [{:ok, ^site, %Emitter{event: {:literal, "save"}, target: :none, via: "phx-click"}}] =
                expand(index(@event_button, site, ".event_button"))
+
+      site = template(~S|<.event_button event={"save"} />|, {EventsLive, :render})
+
+      assert [{:ok, ^site, %Emitter{event: {:literal, "save"}, target: :none}}] =
+               expand(index(@event_button, site, ".event_button"))
     end
 
     test "a JS.push at the call site contributes its events" do

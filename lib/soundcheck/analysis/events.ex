@@ -160,6 +160,9 @@ defmodule Soundcheck.Analysis.Events do
           depth - 1
         )
 
+      {{:literal, event}, _pushes} ->
+        [{:ok, caller, %Emitter{event: {:literal, event}, target: :none, via: via, span: span}}]
+
       {_dynamic, []} ->
         [{:unverifiable, :dynamic_event}]
 

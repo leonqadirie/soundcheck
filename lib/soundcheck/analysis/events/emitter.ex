@@ -111,8 +111,10 @@ defmodule Soundcheck.Analysis.Events.Emitter do
 
   defp attr_emitters(%Node.Attr{}, _target, _helpers), do: []
 
-  @doc "Identifies a forwarded event attr such as `phx-click={@event}`."
-  @spec expr_event(Macro.t()) :: {:forward, atom()} | :dynamic
+  @doc "Reads an event expression: a literal string, or a forwarded attr such as `@event`."
+  @spec expr_event(Macro.t()) :: {:literal, String.t()} | {:forward, atom()} | :dynamic
+  def expr_event(event) when is_binary(event), do: {:literal, event}
+
   def expr_event({:@, _, [{key, _, context}]}) when is_atom(key) and is_atom(context),
     do: {:forward, key}
 
