@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.6.1](https://github.com/leonqadirie/soundcheck/compare/v0.6.0...v0.6.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **assigns:** distinguish conditional reads from reads on every render ([#103](https://github.com/leonqadirie/soundcheck/issues/103)) ([@leonqadirie](https://github.com/leonqadirie)) ([d1ee43f](https://github.com/leonqadirie/soundcheck/commit/d1ee43f45675cf0ccd6b9daa821bee7313a23534))
+* **assigns:** track nested socket writes, callbacks and dynamic keys ([#107](https://github.com/leonqadirie/soundcheck/issues/107)) ([@leonqadirie](https://github.com/leonqadirie)) ([c17bf58](https://github.com/leonqadirie/soundcheck/commit/c17bf58849f61e65c5b6277fdb997b7513531fb5))
+* **config:** honor one-element Credo check entries ([#96](https://github.com/leonqadirie/soundcheck/issues/96)) ([@leonqadirie](https://github.com/leonqadirie)) ([366509b](https://github.com/leonqadirie/soundcheck/commit/366509b1f5ce97811f50042c15d44f31e6d274fd))
+* **events:** check braced literals, lifecycle pushes and recovery events while respecting dynamic options ([#109](https://github.com/leonqadirie/soundcheck/issues/109)) ([@leonqadirie](https://github.com/leonqadirie)) ([307b62a](https://github.com/leonqadirie/soundcheck/commit/307b62a29f33ef7b8186ea26b7a8b7c80d1610f8))
+* **events:** spare possibly used handlers without hiding unrelated unused events ([#110](https://github.com/leonqadirie/soundcheck/issues/110)) ([@leonqadirie](https://github.com/leonqadirie)) ([cc8955b](https://github.com/leonqadirie/soundcheck/commit/cc8955b2716722ed7e2314971ae12d5b9accbd5f))
+* **forms:** require id and phx-change for custom form recovery ([#108](https://github.com/leonqadirie/soundcheck/issues/108)) ([@leonqadirie](https://github.com/leonqadirie)) ([64f5a77](https://github.com/leonqadirie/soundcheck/commit/64f5a77ebb32b8b7e38e439085d1df2d52f90762))
+* **graph:** analyze colocated LiveComponent templates ([#97](https://github.com/leonqadirie/soundcheck/issues/97)) ([@leonqadirie](https://github.com/leonqadirie)) ([ad7b025](https://github.com/leonqadirie/soundcheck/commit/ad7b025d9eaa1e45eaa717b270a90ee49a6f2de1))
+* **heex:** don't count reads in piped conditionals as certain ([#114](https://github.com/leonqadirie/soundcheck/issues/114)) ([@leonqadirie](https://github.com/leonqadirie)) ([1b3e335](https://github.com/leonqadirie/soundcheck/commit/1b3e335abda907077ebdf4879efbb15af3b972f4))
+* **heex:** match LiveView parsing and cover fuzz regressions ([#89](https://github.com/leonqadirie/soundcheck/issues/89)) ([@leonqadirie](https://github.com/leonqadirie)) ([227e088](https://github.com/leonqadirie/soundcheck/commit/227e088545c98f9bbb7442c40dcfcadcc3c1474a))
+* **hooks:** locate and report unused hooks re-exported by index files ([#105](https://github.com/leonqadirie/soundcheck/issues/105)) ([@leonqadirie](https://github.com/leonqadirie)) ([79ab8fc](https://github.com/leonqadirie/soundcheck/commit/79ab8fc918f68de52c77c8dc55d8cf7c4723db86))
+* **hooks:** recognize runtime colocated hooks without an import ([#104](https://github.com/leonqadirie/soundcheck/issues/104)) ([@leonqadirie](https://github.com/leonqadirie)) ([8ef1f31](https://github.com/leonqadirie/soundcheck/commit/8ef1f318e29c5d0d90acf76000fb1ffae7bf29a1))
+* **mount:** follow connected? guards and report work reachable in both mounts ([#106](https://github.com/leonqadirie/soundcheck/issues/106)) ([@leonqadirie](https://github.com/leonqadirie)) ([e9517dc](https://github.com/leonqadirie/soundcheck/commit/e9517dc45746d5aa0ee62ba01dd090e074e19aa4))
+* **navigation:** ignore URL fragments when matching routes ([#94](https://github.com/leonqadirie/soundcheck/issues/94)) ([@leonqadirie](https://github.com/leonqadirie)) ([c6e752e](https://github.com/leonqadirie/soundcheck/commit/c6e752e6c26f8da43cbb043abc2164528a5ea01b))
+* **streams:** distinguish unknown stream attributes from missing ones ([#100](https://github.com/leonqadirie/soundcheck/issues/100)) ([@leonqadirie](https://github.com/leonqadirie)) ([9fcea44](https://github.com/leonqadirie/soundcheck/commit/9fcea4477844bc821b6d2482767bb476a8263b79))
+* **suppression:** end each directive at its comment terminator ([#101](https://github.com/leonqadirie/soundcheck/issues/101)) ([@leonqadirie](https://github.com/leonqadirie)) ([f8285d3](https://github.com/leonqadirie/soundcheck/commit/f8285d3148e8e4781a588fa47009b4686758a87c))
+* **task:** keep project compiler output out of JSON and SARIF reports ([#98](https://github.com/leonqadirie/soundcheck/issues/98)) ([@leonqadirie](https://github.com/leonqadirie)) ([a07ea9c](https://github.com/leonqadirie/soundcheck/commit/a07ea9c8fb687c47608ffd36747b9e56f9de5c01))
+* **task:** skip unreadable Elixir files instead of crashing ([#99](https://github.com/leonqadirie/soundcheck/issues/99)) ([@leonqadirie](https://github.com/leonqadirie)) ([4df67ac](https://github.com/leonqadirie/soundcheck/commit/4df67acef104e68fc585d794b8c8c1acbcd95129))
+
+
+### Performance Improvements
+
+* **suppression:** skip comment parsing in files without directives ([#102](https://github.com/leonqadirie/soundcheck/issues/102)) ([@leonqadirie](https://github.com/leonqadirie)) ([def1791](https://github.com/leonqadirie/soundcheck/commit/def1791dcc29250e5500d46a5442b8e5efc18008))
+
 ## [0.6.0](https://github.com/leonqadirie/soundcheck/compare/v0.5.0...v0.6.0) (2026-12-15)
 
 
