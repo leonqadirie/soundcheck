@@ -74,7 +74,9 @@ defmodule Soundcheck.Graph.TemplatesTest do
     assert Templates.load(Enum.reverse(entries)) == {[second, first], []}
   end
 
-  test "only a LiveView without render/1 picks up its colocated template", %{tmp_dir: tmp_dir} do
+  test "a LiveView or LiveComponent without render/1 picks up its colocated template", %{
+    tmp_dir: tmp_dir
+  } do
     source = """
     defmodule Demo.PostLive do
       use Phoenix.LiveView
@@ -88,12 +90,19 @@ defmodule Soundcheck.Graph.TemplatesTest do
     defmodule Demo.Widget.PostLive do
       use Phoenix.LiveComponent
     end
+
+    defmodule Demo.Pages.PostLive do
+      use Phoenix.Component
+    end
     """
 
     template = Path.join(tmp_dir, "post_live.html.heex")
     File.write!(template, "<h1>Post</h1>")
 
-    assert {[%{file: ^template, owner: {Demo.PostLive, :render}}], []} =
+    assert {[
+              %{file: ^template, owner: {Demo.PostLive, :render}},
+              %{file: ^template, owner: {Demo.Widget.PostLive, :render}}
+            ], []} =
              Templates.load(modules(Path.join(tmp_dir, "views.ex"), source))
   end
 
