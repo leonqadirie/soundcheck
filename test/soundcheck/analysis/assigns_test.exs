@@ -43,6 +43,7 @@ defmodule Soundcheck.Analysis.AssignsTest do
 
     test "a variable in place of the key opens the result" do
       assert mount("{:ok, assign(socket, key, :value)}").open?
+      assert mount("{:ok, socket |> assign(key, :value)}").open?
       assert mount("{:ok, assign(socket, extra)}").open?
     end
   end
@@ -53,9 +54,11 @@ defmodule Soundcheck.Analysis.AssignsTest do
       assert Assigns.literal_keys(args) == [:mode]
     end
 
-    test "reads the key argument of a piped call" do
-      assert Assigns.literal_keys([:mode, :short]) == [:mode]
-      assert Assigns.literal_keys([[mode: :short, tone: :neutral]]) == [:mode, :tone]
+    test "reads a keyword list, and not the value after a dynamic key" do
+      socket = quote(do: socket)
+
+      assert Assigns.literal_keys([socket, [mode: :short, tone: :neutral]]) == [:mode, :tone]
+      assert Assigns.literal_keys([socket, quote(do: key), :short]) == []
     end
 
     test "nil, booleans, maps, and variables name no key" do
@@ -65,6 +68,51 @@ defmodule Soundcheck.Analysis.AssignsTest do
       assert Assigns.literal_keys([socket, true]) == []
       assert Assigns.literal_keys([socket, quote(do: %{mode: :short})]) == []
       assert Assigns.literal_keys([socket, quote(do: key), :value]) == []
+    end
+  end
+
+  describe "mount/2 through nested calls" do
+    test "counts the keys the socket argument assigns" do
+      result =
+        mount("{:ok, stream(assign(assign(socket, :a, 1), :b, 2), :posts, [])}")
+
+      assert must(result) == [:a, :b, :streams]
+      refute result.open?
+    end
+
+    test "a helper in the socket argument opens the result; one computing a value does not" do
+      assert mount("{:ok, assign(defaults(socket), :b, 2)}").open?
+      assert mount("{:ok, allow_upload(defaults(socket), :avatar, accept: :any)}").open?
+
+      result =
+        mount("{:ok, assign(socket, a: count(socket), b: Enum.map(params, &normalize/1))}")
+
+      assert must(result) == [:a, :b]
+      refute result.open?
+    end
+  end
+
+  describe "mount/2 through callbacks" do
+    test "a callback soundcheck cannot read opens the result" do
+      for body <- [
+            "{:ok, Enum.reduce(params, socket, &put/2)}",
+            "{:ok, Enum.reduce(params, socket, &Demo.put(&2, &1))}",
+            "{:ok, Enum.reduce(params, socket, reducer)}",
+            "{:ok, then(socket, &load/1)}",
+            "{:ok, load.(socket)}"
+          ] do
+        assert mount(body).open?, body
+      end
+    end
+
+    test "reads the keys a capture assigns" do
+      once = mount("{:ok, then(socket, &assign(&1, :a, 1))}")
+      assert must(once) == [:a]
+      refute once.open?
+
+      maybe = mount("{:ok, Enum.reduce(params, socket, &assign(&2, :a, &1))}")
+      assert {must(maybe), may(maybe)} == {[], [:a]}
+      refute maybe.open?
     end
   end
 
