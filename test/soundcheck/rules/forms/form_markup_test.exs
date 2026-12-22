@@ -80,12 +80,26 @@ defmodule Soundcheck.Rules.Forms.FormMarkupTest do
       assert id.suggestion == "Give it a stable `id`."
     end
 
+    test "phx-auto-recover replaces neither the id nor phx-change" do
+      source =
+        live(~S'''
+            <.form for={@form} id="a" phx-auto-recover="recover" phx-submit="save"></.form>
+            <.form for={@form} phx-change="validate" phx-auto-recover="recover" phx-submit="save"></.form>
+        ''')
+
+      assert [change, id] = analyze(FormWithoutRecovery, source)
+      assert change.message =~ "no `phx-change`,"
+      assert id.message =~ "no `id`,"
+    end
+
     test "near miss: recoverable, opted out, dynamic attrs, or no phx-submit" do
       source =
         live(~S'''
             <.form for={@form} id="a" phx-change="validate" phx-submit="save"></.form>
-            <.form for={@form} id="b" phx-auto-recover="recover" phx-submit="save"></.form>
+            <.form for={@form} id="b" phx-change="validate" phx-auto-recover="recover" phx-submit="save"></.form>
             <.form for={@form} phx-auto-recover="ignore" phx-submit="save"></.form>
+            <.form for={@form} phx-auto-recover={"ignore"} phx-submit="save"></.form>
+            <.form for={@form} phx-auto-recover={@recover} phx-submit="save"></.form>
             <.form for={@form} {@rest} phx-submit="save"></.form>
             <.form for={@form} phx-change="filter"></.form>
         ''')

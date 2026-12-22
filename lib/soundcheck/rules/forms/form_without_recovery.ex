@@ -31,9 +31,11 @@ defmodule Soundcheck.Rules.Forms.FormWithoutRecovery do
             <.input field={@form[:title]} />
           </.form>
 
-      `phx-auto-recover` names another event for recovery and counts in
-      place of `phx-change`; `phx-auto-recover="ignore"` opts a form out of
-      recovery and silences the check. Forms with a dynamic attribute list
+      `phx-auto-recover` names another event for recovery, but LiveView
+      still recovers only forms with an `id` and `phx-change`.
+      `phx-auto-recover="ignore"` opts a form out of recovery and silences
+      the check, as does an assign (`phx-auto-recover={@recover}`), which may
+      hold `"ignore"`. Forms with a dynamic attribute list
       (`<.form {@rest}>`) are skipped, because the list may carry both.
 
       The check skips custom form components unless you list them in `form_tags`.
@@ -75,15 +77,16 @@ defmodule Soundcheck.Rules.Forms.FormWithoutRecovery do
 
   defp opted_out?(%{"phx-auto-recover" => %Node.Attr{value: {:string, "ignore", _, _}}}), do: true
 
+  defp opted_out?(%{"phx-auto-recover" => %Node.Attr{value: {:expr, ast, _, _}}}),
+    do: ast == "ignore" or match?({:@, _, _}, ast)
+
   defp opted_out?(_attrs), do: false
 
   defp missing(attrs) do
     id = if Map.has_key?(attrs, "id"), do: [], else: ["`id`"]
 
     recover =
-      if Map.has_key?(attrs, "phx-change") or Map.has_key?(attrs, "phx-auto-recover"),
-        do: [],
-        else: ["`phx-change`"]
+      if Map.has_key?(attrs, "phx-change"), do: [], else: ["`phx-change`"]
 
     id ++ recover
   end
