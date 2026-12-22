@@ -706,11 +706,12 @@ For two rendering branches, `Result.join/2` unions `may` and the socket names, i
 |---|---|
 | `assign`, `assign_new`, `update`, `assign_async` | Record keys from literal arguments |
 | `stream` or `allow_upload` | Record `:streams` or `:uploads` |
+| The socket argument of any of these, as in `assign(defaults(socket), :b, 2)` | Evaluated first, with the effects in this table |
 | `put_flash`, `push_event`, `start_async` | Preserve tracked keys |
 | `redirect` or `push_navigate` | Mark this path halted |
 | `then` on the socket | Evaluate the callback once |
 | Supported collection calls receiving the socket | Allow zero iterations as well as execution of the callback |
-| Unknown call receiving the socket | Open the result |
+| Unknown call or callback receiving the socket, such as `Enum.reduce(xs, socket, &put/2)` | Open the result |
 
 A closure passed to `assign_new` may never execute. A closure passed to `assign_async` runs later. Walking every nested function as if it ran during mount would treat their writes as guarantees for the first render.
 
