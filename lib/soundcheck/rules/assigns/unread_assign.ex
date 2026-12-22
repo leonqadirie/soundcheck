@@ -30,6 +30,9 @@ defmodule Soundcheck.Rules.Assigns.UnreadAssign do
             {:ok, assign(socket, posts: list_posts())}
           end
 
+      Keep `:page_size` if `handle_event/3` reads `socket.assigns.page_size`.
+      That read counts even if no template uses `@page_size`.
+
       Only literal keys count. When code passes the assigns map along whole
       (`helper(socket.assigns)`, `<.panel {assigns} />`), any key could be
       read there, and the check skips the module. The check reports keys

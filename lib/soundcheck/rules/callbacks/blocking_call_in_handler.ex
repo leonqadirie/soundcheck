@@ -42,6 +42,10 @@ defmodule Soundcheck.Rules.Callbacks.BlockingCallInHandler do
              start_async(socket, :prices, fn -> Req.get!("https://api.example.com/prices").body end)}
           end
 
+      To delay a retry, use `Process.send_after(self(), :retry, 500)`
+      instead of `Process.sleep(500)` in `handle_event/3`. The handler can
+      return immediately and `handle_info/2` can handle `:retry` later.
+
       Calls inside closures (`start_async/3`, `Task.async/1`) do not count.
       `blocking_functions` lists `{Module, :function}` pairs and
       `blocking_modules` lists modules (atoms or regexes on the

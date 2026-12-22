@@ -36,8 +36,10 @@ defmodule Soundcheck.Rules.Events.FormFieldMismatch do
       `user[...]`). Its fields are the keys it reads as `@form[:key]` (or
       through `:let`) and literal `name="user[key]"` attributes. The check
       stays silent when it cannot resolve the form's name, or when the
-      form is passed whole to a component that could add fields. Keys
-      starting with `_` are ignored.
+      form is passed whole to a component that could add fields. The check
+      compares only nested field names and ignores keys starting with `_`.
+      A `phx-change` handler can match the top-level `"_target"` without
+      a corresponding input.
 
       The check skips custom form components unless you list them in `form_tags`.
       """,
