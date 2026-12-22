@@ -413,7 +413,7 @@ Credo reports each finding at one location:
 | Finding location | Where Credo reports it |
 |---|---|
 | Inside a `~H` sigil | The exact attribute in the Elixir file |
-| In a `.heex` file | The owning module's `embed_templates` call, or `defmodule` for a colocated LiveView template; the message includes the template location |
+| In a `.heex` file | The owning module's `embed_templates` call, or `defmodule` for a colocated LiveView or LiveComponent template; the message includes the template location |
 | A hook used by a template | The `phx-hook` attribute; the message includes the JavaScript location |
 | Only in JavaScript, such as an unused hook (SC1002) | The JavaScript file, without a line number; the message starts with `file:line:column` |
 

@@ -17,6 +17,11 @@ defmodule Mix.Tasks.Soundcheck do
   went unchecked: Elixir files that do not parse, and Elixir, template and
   JavaScript files that cannot be read. It names each skipped file.
 
+  With `--format json` or `sarif`, compiler output for the project goes to
+  standard error, so that standard output holds only the report. Mix builds
+  changed dependencies before the task starts and reports that on standard
+  output; use `--output` when a run may follow a dependency change.
+
   A typo must not pass as a clean run, so the task stops with an error when
   the config's `paths` is empty, a `--path` glob (or a `paths` entry in the
   config) matches no file, a `--js-path` directory (or a `js_paths` entry
@@ -104,9 +109,7 @@ defmodule Mix.Tasks.Soundcheck do
   def run(argv) do
     opts = parse!(argv)
 
-    # Even `--no-compile` needs Mix to put the project and its dependencies
-    # on the code path.
-    Mix.Task.run("compile", if(Keyword.get(opts, :compile, true), do: [], else: ["--no-compile"]))
+    compile(opts)
 
     {:ok, _started} = Application.ensure_all_started(:soundcheck)
     Cache.clear()
@@ -140,6 +143,25 @@ defmodule Mix.Tasks.Soundcheck do
         0 -> :ok
         status -> exit({:shutdown, status})
       end
+    end
+  end
+
+  # Even `--no-compile` needs Mix to put the project and its dependencies
+  # on the code path.
+  #
+  # Compiler processes inherit the group leader, so replacing it sends every
+  # line they print to standard error and leaves the report on its own.
+  defp compile(opts) do
+    args = if Keyword.get(opts, :compile, true), do: [], else: ["--no-compile"]
+    leader = Process.group_leader()
+
+    if opts[:format] in ["json", "sarif"] and is_nil(opts[:output]),
+      do: Process.group_leader(self(), Process.whereis(:standard_error))
+
+    try do
+      Mix.Task.run("compile", args)
+    after
+      Process.group_leader(self(), leader)
     end
   end
 
