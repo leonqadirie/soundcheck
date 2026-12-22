@@ -31,7 +31,8 @@ defmodule Soundcheck.Rules.Hooks.UndefinedHook do
       and extended by assignment or `Object.assign`, relative imports, and
       colocated hooks (`<script :type={ColocatedHook} name=".Name">`, which
       `phx-hook=".Name"` refers to) when `app.js` imports
-      `phoenix-colocated/<app>`.
+      `phoenix-colocated/<app>`. A colocated hook with `runtime` needs no
+      import.
 
       When the registry includes something soundcheck cannot follow (an npm
       package, a computed key), findings are unverifiable and appear only in

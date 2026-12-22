@@ -5,7 +5,9 @@ defmodule Soundcheck.Analysis.Hooks do
   # Unknown exports leave the registry open.
   #
   # The `phoenix-colocated/<app>` import registers colocated hooks. Qualify
-  # `.Chart` with the template owner's module, just as LiveView does.
+  # `.Chart` with the template owner's module, just as LiveView does. A
+  # `runtime` hook registers itself from the page and needs no import. Its
+  # script holds a bare expression, so its events stay unknown.
 
   alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Graph
@@ -92,9 +94,10 @@ defmodule Soundcheck.Analysis.Hooks do
   def registry(%Graph{js: js} = graph) do
     sockets = Enum.filter(js, &(&1.live_sockets != []))
     by_path = Map.new(js, &{Path.expand(&1.file), &1})
-    colocated = colocated(graph)
+    {runtime, colocated} = colocated(graph)
+    registry = %Registry{socket?: sockets != [], files: by_path, names: runtime}
 
-    Enum.reduce(sockets, %Registry{socket?: sockets != [], files: by_path}, fn facts, acc ->
+    Enum.reduce(sockets, registry, fn facts, acc ->
       %ObjectNames{names: names, open: open} = ObjectNames.registry(facts)
       acc = add_names(acc, facts, names)
       Enum.reduce(open, acc, &resolve_open(&1, facts, &2, by_path, colocated))
@@ -238,14 +241,20 @@ defmodule Soundcheck.Analysis.Hooks do
     end)
   end
 
+  # The `runtime` hooks and the ones the JavaScript bundle imports.
   defp colocated(%Graph{templates: templates}) do
-    for %Template{owner: {module, _fun}} = template <- templates,
-        %Node.Element{tag: "script"} = script <- Walker.elements(template.root),
-        colocated_hook?(script),
-        {:ok, name} <- [colocated_name(script)],
-        into: %{} do
-      {"#{inspect(module)}.#{name}", {:colocated, template, script_facts(template, script)}}
-    end
+    hooks =
+      for %Template{owner: {module, _fun}} = template <- templates,
+          %Node.Element{tag: "script"} = script <- Walker.elements(template.root),
+          colocated_hook?(script),
+          {:ok, name} <- [colocated_name(script)] do
+        definition = {:colocated, template, script_facts(template, script)}
+
+        {Enum.any?(script.attrs, &(&1.name == "runtime")),
+         {"#{inspect(module)}.#{name}", definition}}
+      end
+
+    {Map.new(for {true, hook} <- hooks, do: hook), Map.new(for {false, hook} <- hooks, do: hook)}
   end
 
   defp colocated_hook?(%Node.Element{attrs: attrs}) do
