@@ -700,6 +700,8 @@ For two rendering branches, `Result.join/2` unions `may` and the socket names, i
 
 `Analysis.Connected` evaluates a condition separately for HTTP and the websocket. Negation flips the result. A compound condition need not be fully known: `connected?(socket) and enabled?()` is false on HTTP even when `enabled?()` is opaque. On the websocket the interpreter must consider both outcomes.
 
+`Connected.prune/2` removes the code one run cannot reach, for SC0501 (unreachable when disconnected) and SC0502 (reachable in both runs). It follows `if`, `unless`, `case`, `cond`, `with`, comprehension filters and short-circuit operators, and variables that hold a `connected?/1` result until something rebinds them. The assign interpreter uses only the condition part: it still joins every `case`, `cond` and `with` branch.
+
 | Expression | Effect on the tracked state |
 |---|---|
 | `assign`, `assign_new`, `update`, `assign_async` | Record keys from literal arguments |
