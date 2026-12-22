@@ -17,7 +17,8 @@ defmodule Soundcheck.Analysis.Events.Emitter do
           :myself | {:assign, atom()} | :self_el | {:selector, String.t()} | :dynamic
 
   # One event emitter: an event attribute or a `JS.push` call. `value` is
-  # the AST of a push's `:value` option, or `nil`.
+  # the AST of a push's `:value` option, `:dynamic` when the options are not
+  # written in place, or `nil`.
   @enforce_keys [:event, :target, :via, :span]
   defstruct [:event, :target, :via, :span, :value]
 
@@ -181,15 +182,25 @@ defmodule Soundcheck.Analysis.Events.Emitter do
     }
   end
 
-  defp push_target(opts) when is_list(opts) do
-    case Keyword.fetch(opts, :target) do
+  defp push_target(nil), do: nil
+
+  defp push_target(opts) do
+    case push_option(opts, :target) do
       {:ok, target} -> expr_target(target)
       :error -> nil
     end
   end
 
-  defp push_target(_opts), do: nil
+  defp push_value(nil), do: nil
 
-  defp push_value(opts) when is_list(opts), do: Keyword.get(opts, :value)
-  defp push_value(_opts), do: nil
+  defp push_value(opts) do
+    case push_option(opts, :value) do
+      {:ok, value} -> value
+      :error -> nil
+    end
+  end
+
+  # `JS.push("save", @opts)` and `[{:loading, "x"} | @opts]` may set any option.
+  defp push_option(opts, key),
+    do: if(Keyword.keyword?(opts), do: Keyword.fetch(opts, key), else: {:ok, :dynamic})
 end

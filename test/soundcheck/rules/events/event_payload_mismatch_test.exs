@@ -29,7 +29,7 @@ defmodule Soundcheck.Rules.Events.EventPayloadMismatchTest do
 
   test "near miss: phx-value and push keys, value properties, spreads, and catch-all clauses" do
     lines = analyze(EventPayloadMismatch, fixture()) |> Enum.map(&elem(&1.primary.start, 0))
-    assert lines == [9, 10, 11, 17]
+    assert lines == [9, 10, 11, 18]
   end
 
   test "metadata_keys count as sent by every click" do

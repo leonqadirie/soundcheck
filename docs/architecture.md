@@ -569,6 +569,7 @@ The difference between a JS command and a server event matters. `JS.hide(to: "#d
 |---|---|
 | `phx-click="save"` or `phx-click={"save"}` | `{:literal, "save"}` |
 | `phx-click={JS.push("save", value: %{id: @id})}` | Literal name, with a map for SC0108 to inspect |
+| `phx-click={JS.push("save", @opts)}` | Literal name, with an unknown target and value |
 | `phx-click={@action}` without a target | Candidate for `{:forward, :action}` expansion |
 | `phx-click={event_name(@row)}` with no known helper | Dynamic name |
 

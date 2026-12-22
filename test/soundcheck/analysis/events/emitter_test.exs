@@ -66,6 +66,13 @@ defmodule Soundcheck.Analysis.Events.EmitterTest do
       assert emitter(source).target == :myself
     end
 
+    test "options not written in place leave the target and value unknown" do
+      for opts <- ["@opts", "[{:loading, \"x\"} | @opts]", "[target: @myself] ++ @opts"] do
+        source = "<button phx-target={@myself} phx-click={JS.push(\"go\", #{opts})}>x</button>"
+        assert %Emitter{target: :dynamic, value: :dynamic} = emitter(source), opts
+      end
+    end
+
     test "a JS.push without a target option takes the element's phx-target" do
       source =
         ~S|<button phx-target={@myself} phx-click={JS.push("go", value: %{id: 1})}>x</button>|
