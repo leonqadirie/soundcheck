@@ -14,8 +14,8 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
     ],
     explanations: [
       check: """
-      Flags database, HTTP, and context calls in `mount/3` outside a
-      `connected?(socket)` branch. `mount/3` runs twice per page load, once
+      Flags database, HTTP, and context calls that both runs of `mount/3`
+      can reach. `mount/3` runs twice per page load, once
       for the disconnected HTTP render and once when the socket connects, so
       the work runs twice.
 
@@ -35,9 +35,9 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
       If you load the data only when connected, assign a placeholder such
       as `[]` for the disconnected render so the template can read `@posts`.
 
-      Calls inside closures (`assign_async/3`, `start_async/3`) and inside
-      `if connected?(socket)` (or a compound such as
-      `if connected?(socket) and enabled?()`) do not count. Modules match
+      Calls inside closures (`assign_async/3`, `start_async/3`) do not count,
+      nor do calls that `connected?(socket)` limits to one of the two runs,
+      in either branch (see `UnguardedSubscribe`, SC0501). Modules match
       `expensive_modules` (atoms or regexes on the alias-expanded name).
       `context_functions` matches calls into the project's own modules.
       By default, `Blog.list_posts()` counts even when `mount/3` never
@@ -67,7 +67,7 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWork do
 
     for %{kind: :live_view} = entry <- graph.modules,
         clause <- Helpers.clauses(entry, :mount, 3),
-        %{module: module} = call <- Calls.remote(clause.body, entry.aliases, guard: :connected),
+        %{module: module} = call <- Calls.remote(clause.body, entry.aliases, [false, true]),
         module != nil,
         expensive?(call, contexts, params) do
       span = Span.covering(entry.file, call.start, call.written)

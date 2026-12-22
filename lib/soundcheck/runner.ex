@@ -37,8 +37,7 @@ defmodule Soundcheck.Runner do
   def run(opts) when is_list(opts), do: opts |> Plan.new() |> run()
 
   def run(%Plan{} = plan) do
-    {inputs, unparsable} = Input.load(plan.paths || Input.default_globs())
-    graph = Graph.build(inputs, graph_opts(plan))
+    {graph, unparsable, unreadable} = load(plan)
     links = Linker.link(graph, plan.needs)
 
     diagnostics =
@@ -60,8 +59,17 @@ defmodule Soundcheck.Runner do
       diagnostics: Enum.sort_by(reported, &{&1.primary.file, &1.primary.start, &1.id}),
       graph: Graph.summary(graph),
       unparsable: unparsable,
-      unreadable: graph.unreadable
+      unreadable: unreadable
     }
+  end
+
+  # A function of its own, so that the parsed sources can be collected before
+  # the rules run. In `run/1`, a late read of `unreadable` keeps the whole
+  # `Input.load/1` result alive and can double garbage collection time.
+  defp load(plan) do
+    {inputs, unparsable, unreadable} = Input.load(plan.paths || Input.default_globs())
+    graph = Graph.build(inputs, graph_opts(plan))
+    {graph, unparsable, unreadable ++ graph.unreadable}
   end
 
   @doc """

@@ -34,6 +34,12 @@ defmodule Soundcheck.Rules.Events.UnhandledEvent do
       to the LiveComponent that renders the element. `JS.push` events and
       their `target:` option follow the same rules.
 
+      `phx-mounted`, `phx-connected`, and `phx-remove` on HTML elements count
+      when they hold a `JS.push`. So does `phx-auto-recover` on a form with
+      an `id` and `phx-change`, the only forms LiveView recovers. A `JS.push`
+      in another component attribute counts once soundcheck can follow it to
+      an event attribute.
+
       A finding is unverifiable, and appears only in strict mode, when the
       event name or target is dynamic, the target is a CSS selector, the
       template has no known render path, or the receiver attaches handlers

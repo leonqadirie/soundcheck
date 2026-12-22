@@ -44,25 +44,17 @@ defmodule Soundcheck.Rules.Hooks.UnusedHook do
     else
       used = MapSet.new(usages, & &1.name)
 
-      for {name, {:socket, facts, ref}} <- Hooks.registry(graph).names,
-          not MapSet.member?(used, name),
-          span = definition_span(facts, ref) do
+      registry = Hooks.registry(graph)
+
+      for {name, {:socket, _facts, _ref} = definition} <- registry.names,
+          not MapSet.member?(used, name) do
         Diagnostic.new(
           __MODULE__,
-          span,
+          Hooks.definition_span(registry, name, definition),
           "Hook `#{name}` is registered with `LiveSocket`, but no template uses `phx-hook=\"#{name}\"`.",
           anchor: nil
         )
       end
-    end
-  end
-
-  defp definition_span(facts, {:object, id}), do: facts.objects[id].span
-
-  defp definition_span(facts, _ref) do
-    case facts.live_sockets do
-      [socket | _] -> socket.span
-      [] -> nil
     end
   end
 end

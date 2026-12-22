@@ -33,12 +33,13 @@ defmodule Soundcheck.Rules.Mount.UnguardedSubscribe do
 
       A call counts as a subscription when its alias-expanded name
       (`Phoenix.PubSub.subscribe`, `MyApp.Endpoint.subscribe`) matches
-      `subscribe_functions`. Calls inside `if connected?(socket)` (or
-      `unless !connected?(socket)`) are guarded, and so are calls behind a
-      compound condition that is false when disconnected, such as
-      `if connected?(socket) and enabled?()`. `connected?(socket) or ...`
-      guards nothing. Subscriptions in helpers that `mount/3` calls are not
-      followed.
+      `subscribe_functions`. It is guarded when the disconnected mount
+      cannot reach it. The check follows `connected?(socket)`, its negations
+      and compounds such as `connected?(socket) and enabled?()`, and
+      variables that hold their result, through `if`, `unless`, `case`,
+      `cond`, `with`, comprehension filters, and `connected?(socket) && ...`.
+      `connected?(socket) or ...` guards nothing. Subscriptions in helpers
+      that `mount/3` calls are not followed.
       """,
       params: [
         subscribe_functions:
@@ -58,7 +59,7 @@ defmodule Soundcheck.Rules.Mount.UnguardedSubscribe do
     for %{kind: :live_view} = entry <- graph.modules,
         clause <- Helpers.clauses(entry, :mount, 3),
         %{qualified: qualified} = call <-
-          Calls.remote(clause.body, entry.aliases, guard: :connected),
+          Calls.remote(clause.body, entry.aliases, [false]),
         qualified != nil,
         NameFilter.matches_any?(qualified, Keyword.fetch!(params, :subscribe_functions)) do
       span = Span.covering(entry.file, call.start, call.written)
