@@ -292,7 +292,7 @@ Checks read the results from the flat `ModuleIndex.Entry`. The [Reach policy](..
 
 #### Inputs and ownership
 
-For `embed_templates`, the graph resolves the pattern relative to the caller's directory or the specified root. The basename without extensions and the optional suffix give the function name. A LiveView without `render/1` can also use a colocated file such as `album_live.html.heex`. If several modules embed the same file, the graph parses it once and keeps a template for each distinct owner. Each owner has its own assigns and handlers.
+For `embed_templates`, the graph resolves the pattern relative to the caller's directory or the specified root. The basename without extensions and the optional suffix give the function name. A LiveView or LiveComponent without `render/1` can also use a colocated file such as `album_live.html.heex`. If several modules embed the same file, the graph parses it once and keeps a template for each distinct owner. Each owner has its own assigns and handlers.
 
 The innermost enclosing module and function determine a sigil's owner when the index can name them. The graph does not scan every `.heex` under the project. A file outside the discovered embeds and colocation convention contributes no facts. In particular, passing an Elixir glob does not turn that glob into a template search path.
 
