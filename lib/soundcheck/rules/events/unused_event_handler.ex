@@ -26,12 +26,15 @@ defmodule Soundcheck.Rules.Events.UnusedEventHandler do
       After: remove the `"archive"` clause, or wire up its emitter.
 
       The check needs a closed world to be right, so it reports nothing
-      unless every event emitter in the project resolves: one dynamic event
-      name (`phx-click={@action}`), selector target, unresolvable hook
-      push, or `pushEvent` with a dynamic name anywhere in the project's
-      JavaScript turns it off. A handler whose event name appears as a
-      string elsewhere in the Elixir code Soundcheck reads, or as a literal
-      `pushEvent` name in its JavaScript, is never reported. By default,
+      unless every event name in the project is known: one dynamic name
+      (`phx-click={@action}`, `JS.push(@event)`), unresolvable hook push, or
+      `pushEvent` with a dynamic name anywhere in the project's JavaScript
+      turns it off. When the name is known but its receiver is not, as with
+      a selector target, no handler of that name is reported. Neither is a
+      handler whose event name appears as a string elsewhere in the Elixir
+      code or template expressions Soundcheck reads
+      (`on_cancel={JS.push("close")}`), or as a literal `pushEvent` name in
+      its JavaScript. So an unrelated string can hide a dead handler. By default,
       `graph_excluded_paths` leaves tests out of the analysis, so a matching
       string in a test does not count.
       """,
@@ -41,6 +44,7 @@ defmodule Soundcheck.Rules.Events.UnusedEventHandler do
     ]
 
   alias Soundcheck.Analysis.Events
+  alias Soundcheck.Analysis.Events.Emitter
   alias Soundcheck.Analysis.Handlers
   alias Soundcheck.Analysis.Hooks
   alias Soundcheck.Diagnostic
@@ -52,14 +56,31 @@ defmodule Soundcheck.Rules.Events.UnusedEventHandler do
 
   @impl Soundcheck.Rule
   def analyze(%Graph{} = graph, links, params) do
-    case reached_events(graph, links) do
-      {:ok, reached} -> unused(graph, links, reached, Keyword.fetch!(params, :ignore_events))
+    with {:ok, possible} <- possible_events(graph, Links.js_helpers(links)),
+         {:ok, reached} <- reached_events(graph, links) do
+      unused(
+        graph,
+        links,
+        MapSet.union(reached, possible),
+        Keyword.fetch!(params, :ignore_events)
+      )
+    else
       :open_world -> []
     end
   end
 
-  # Every `{module, event}` some emitter reaches, or `:open_world` when any
-  # emitter in the project does not resolve.
+  # Event names in template expressions that no emitter accounts for.
+  defp possible_events(graph, js_helpers) do
+    Enum.reduce_while(graph.templates, {:ok, MapSet.new()}, fn template, {:ok, acc} ->
+      case Emitter.possible_events(template, js_helpers) do
+        :dynamic -> {:halt, :open_world}
+        events -> {:cont, {:ok, Enum.into(events, acc, &{:any, &1})}}
+      end
+    end)
+  end
+
+  # Every `{module, event}` some emitter reaches, with `:any` for an unknown
+  # receiver, or `:open_world` when an event name in the project is unknown.
   defp reached_events(graph, links) do
     render_index = Links.render_index(links)
     # Helper classes can push outside any hook object.
@@ -77,7 +98,7 @@ defmodule Soundcheck.Rules.Events.UnusedEventHandler do
       {:ok, source, %{event: {:literal, event}} = emitter}, {:ok, acc} ->
         case Events.receivers(template(source), emitter, render_index) do
           {:ok, modules} -> {:cont, {:ok, Enum.into(modules, acc, &{&1, event})}}
-          {:unverifiable, _reason} -> {:halt, :open_world}
+          {:unverifiable, _reason} -> {:cont, {:ok, MapSet.put(acc, {:any, event})}}
         end
 
       _unresolved, _acc ->
@@ -97,6 +118,7 @@ defmodule Soundcheck.Rules.Events.UnusedEventHandler do
         set.closed?,
         {:literal, event} <- set.patterns,
         not MapSet.member?(reached, {entry.name, event}),
+        not MapSet.member?(reached, {:any, event}),
         not MapSet.member?(literals, event),
         not NameFilter.matches_any?(event, ignore),
         clause <- clause_for(entry, event) do

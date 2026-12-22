@@ -643,9 +643,9 @@ The hook in the example opens `:handle_event`. By itself it says nothing about `
 
 #### 6.1.4 Dead handlers
 
-SC0102 reverses the question. To show that nothing sends `"archive"`, the check must account for every possible emitter. It examines literal event heads only. One unresolved emitter **anywhere in the project** can disable this check, even if it lives outside the module under inspection.
+SC0102 reverses the question. To show that nothing sends `"archive"`, the check must account for every possible emitter. It examines literal event heads only. One unknown event name **anywhere in the project** disables this check, even if it lives outside the module under inspection. This includes a dynamic JavaScript push or a hook soundcheck cannot resolve.
 
-This includes a dynamic JavaScript push or an unresolved hook destination. The check also spares a name that appears elsewhere as an Elixir string or as a literal JavaScript push. This deliberately misses some dead code. SC0101 can still flag a known bad click in the same run because it asks about that one click.
+The two checks need different evidence. SC0101 needs an actual emitter and its receiver. SC0102 spares a handler on a possible use: `<.modal on_cancel={JS.push("close")}>` does not show where `close` goes, so SC0101 stays silent about it unless `Events.expand/3` traces the attribute, and SC0102 spares every `close` handler. `Emitter.possible_events/2` collects such names from template expressions. An event with a known name and an unknown receiver, such as a CSS selector target, spares its name too. The check also spares a name that appears elsewhere as an Elixir string or as a literal JavaScript push. This deliberately misses some dead code. SC0101 can still flag a known bad click in the same run because it asks about that one click.
 
 #### 6.1.5 Form fields and click payloads
 

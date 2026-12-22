@@ -4,6 +4,7 @@ defmodule Soundcheck.Analysis.Events.Emitter do
   alias Soundcheck.Graph
   alias Soundcheck.Heex.KeywordAttrs
   alias Soundcheck.Heex.Node
+  alias Soundcheck.Heex.Reads
   alias Soundcheck.Heex.Template
   alias Soundcheck.Heex.Walker
   alias Soundcheck.Span
@@ -48,6 +49,38 @@ defmodule Soundcheck.Analysis.Events.Emitter do
     (Walker.elements(root) ++ KeywordAttrs.elements(root))
     |> Enum.flat_map(&from_element(&1, js_helpers))
     |> Enum.reject(&match?(%__MODULE__{event: {:literal, "lv:" <> _}}, &1))
+  end
+
+  @doc """
+  Returns the strings in `template`'s expressions that may name an event no
+  emitter from `from_template/2` accounts for, such as the `JS.push` of
+  `<.modal on_cancel={JS.push("close")}>`. Returns `:dynamic` when some push
+  computes its event name. The strings prove a possible use, not a receiver.
+  """
+  @spec possible_events(Template.t(), MapSet.t({atom(), arity()})) :: [String.t()] | :dynamic
+  def possible_events(%Template{root: root, file: file} = template, js_helpers) do
+    expressions = Reads.expressions(template)
+
+    if Enum.any?(expressions, fn ast ->
+         Enum.any?(js_pushes(ast, file), &(&1.event == :dynamic))
+       end) do
+      :dynamic
+    else
+      strings =
+        for ast <- expressions, text when is_binary(text) <- Macro.prewalker(ast), do: text
+
+      routed =
+        for %__MODULE__{via: "JS.push", event: {:literal, event}} <-
+              from_template(template, js_helpers),
+            do: event
+
+      recovery =
+        for %Node.Element{attrs: attrs} <- Walker.elements(root),
+            %Node.Attr{name: "phx-auto-recover", value: {:string, event, _, _}} <- attrs,
+            do: event
+
+      (strings -- routed) ++ recovery
+    end
   end
 
   @doc """
