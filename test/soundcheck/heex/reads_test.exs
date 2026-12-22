@@ -19,12 +19,26 @@ defmodule Soundcheck.Heex.ReadsTest do
           {"for x <- @a, do: x + @b", [:a]},
           {"Enum.map(@a, fn x -> x + @b end)", [:a]},
           {"Enum.map(@a, &(&1 + @b))", [:a]},
-          {"f(@a, @b)", [:a, :b]}
+          {"f(@a, @b)", [:a, :b]},
+          {"@a |> case do nil -> @b; _ -> @c end", [:a]},
+          {"@a |> f(@b) |> case do nil -> @c; _ -> @d end |> g(@e)", [:a, :b, :e]},
+          {"@a |> if(do: @b, else: @c)", [:a]},
+          {"@a |> unless(do: @b)", [:a]},
+          {"@a |> Kernel.if(do: @b)", [:a]},
+          {"@a |> Kernel.&&(@b)", [:a]},
+          {"@a |> Kernel.||(@b) |> f(@c)", [:a, :c]},
+          {"@a |> Kernel.and(@b)", [:a]},
+          {"@a |> Kernel.or(@b)", [:a]},
+          {"Kernel.&&(@a, @b)", [:a]},
+          {"@a |> then(fn x -> x + @b end)", [:a]},
+          {"@a |> Kernel.==(@b)", [:a, :b]},
+          {"@a |> Other.if(@b)", [:a, :b]}
         ] do
       assert unconditional("<p>{#{expression}}</p>") == keys, expression
     end
 
     assert unconditional("<%= if @a do %>{@b}<% end %>") == [:a]
+    assert unconditional("<%= @a |> case do %><% nil -> %>{@b}<% end %>") == [:a]
   end
 
   test "a :for element reads its generator on every render, and nothing else" do
