@@ -120,10 +120,8 @@ lib/
     elixir/
       sigils.ex                          # finds ~H, computes body offset maps
       module_index.ex                    # defmodule, use, function clauses
-      names.ex                           # module names from defmodule
       scope.ex                           # lexical alias scope and expansion
       phoenix/
-        kind.ex                          # module kind suggested by use calls
         component.ex                     # attr and slot declarations
         embed_templates.ex               # literal embed_templates calls
         router.ex                        # live routes and live_session hooks
@@ -134,13 +132,11 @@ lib/
       node.ex                            # node structs
       template.ex                        # %Template{}: one .heex file or ~H sigil
       offset_map.ex                      # body offset -> file {line, col}
-      expr.ex                            # re-parses embedded expressions
       reads.ex                           # @assign reads
       walker.ex                          # element and expression traversal
       keyword_attrs.ex                   # Phoenix.HTML helper attributes
     js/
       lexer.ex                           # JS/TS lexer (strings, templates, comments, regex)
-      tokens.ex                          # matched brackets and comma-separated arguments
       extractor.ex                       # hooks, pushEvent*, handleEvent, LiveSocket
       object_names.ex                    # file-local hook names, bindings and spreads
     beam/
@@ -152,9 +148,9 @@ lib/
       templates.ex                       # embedded and colocated HEEx files and their owners
       js.ex                              # JavaScript and TypeScript discovery and extraction
       load.ex                            # ordered parallel reads and unreadable paths
-      link.ex                            # adds the links the run's checks need
+      linker.ex                          # computes the links the run's checks need
+      links.ex                           # stored links and their accessors
       current.ex                         # holds the run's graph
-      stored_link.ex                     # references before link resolution
       render_index.ex                    # stored and resolved component call sites
       route_hooks.ex                     # session mount hooks grouped by LiveView
       live_hosts.ex                      # host data and queries for routed views
@@ -182,6 +178,7 @@ lib/
       calls.ex                           # calls in function bodies and the functions they reach
       anchors.ex                         # Credo anchor for template findings
       suggest.ex                         # edit-distance suggestions
+      traverse.ex                        # graph reachability and all-or-error folds
     output/
       text.ex                            # multi-span terminal rendering
       sarif.ex
@@ -266,7 +263,7 @@ The catalog names every rule, so a rule that called the catalog would form a dep
 
 `ModuleIndex` walks modules and reads each function head once. `Elixir.Scope` follows aliases. The `Elixir.Phoenix.*` modules interpret framework declarations. For example, `Component` attaches pending `attr` and `slot` declarations to the next function whose head the index can read. A dynamic head leaves those declarations pending.
 
-Checks read the results from the flat `ModuleIndex.Entry`. The [Reach policy](../.reach.exs) restricts calls to `Component`, `Kind`, `Router` and `Hook` within the frontend. `Graph.Templates` also uses the `EmbedTemplates` struct when discovering template files.
+Checks read the results from the flat `ModuleIndex.Entry`. The [Reach policy](../.reach.exs) restricts calls to `Component`, `Router` and `Hook` within the frontend. `Graph.Templates` also uses the `EmbedTemplates` struct when discovering template files.
 
 `Scope` walks statements in lexical order. It uses `Macro.Env` to follow aliases, including `alias Base.{A, B}`, `require Module, as: Name` and nested modules. For example, `alias MyAppWeb.Core` makes `Core.Sub` refer to `MyAppWeb.Core.Sub`. Resolve a remote call in the **caller's** environment. A second module can use the same short name for something else.
 
