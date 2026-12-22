@@ -12,12 +12,20 @@ defmodule Soundcheck.Analysis.Events.Emitter do
                   phx-keydown phx-keyup phx-window-blur phx-window-focus
                   phx-window-keydown phx-window-keyup phx-viewport-top phx-viewport-bottom)
 
+  # LiveView runs these as JS commands, so only a `JS.push` in them sends an
+  # event. `phx-disconnected` is absent: a push fails without a connection.
+  @lifecycle_attrs ~w(phx-mounted phx-connected phx-remove)
+
+  # Tags that render a `<form>` with the attributes they are given.
+  @form_tags ~w(form .form .simple_form Phoenix.Component.form)
+
   @type target :: :none | explicit_target()
   @type explicit_target() ::
           :myself | {:assign, atom()} | :self_el | {:selector, String.t()} | :dynamic
 
   # One event emitter: an event attribute or a `JS.push` call. `value` is
-  # the AST of a push's `:value` option, or `nil`.
+  # the AST of a push's `:value` option, `:dynamic` when the options are not
+  # written in place, or `nil`.
   @enforce_keys [:event, :target, :via, :span]
   defstruct [:event, :target, :via, :span, :value]
 
@@ -71,15 +79,30 @@ defmodule Soundcheck.Analysis.Events.Emitter do
   the push-free JS helpers from `js_helpers/1`.
   """
   @spec from_element(Node.Element.t(), MapSet.t({atom(), arity()})) :: [t()]
-  def from_element(%Node.Element{attrs: attrs}, js_helpers) do
+  def from_element(%Node.Element{attrs: attrs} = element, js_helpers) do
     target = attrs |> Enum.find(&(&1.name == "phx-target")) |> element_target()
 
-    for %Node.Attr{name: name} = attr <- attrs,
-        name in @event_attrs,
-        emitter <- attr_emitters(attr, target, js_helpers) do
-      emitter
-    end
+    for attr <- attrs,
+        emitter <- attr_emitters(attr, target, js_helpers),
+        emits?(element, attr.name, emitter),
+        do: emitter
   end
+
+  defp emits?(_element, name, _emitter) when name in @event_attrs, do: true
+
+  # A component may render its attributes on an element with a target.
+  defp emits?(%Node.Element{kind: kind}, name, emitter) when name in @lifecycle_attrs,
+    do: kind == :html and emitter.via == "JS.push"
+
+  # LiveView recovers only forms with an `id` and `phx-change`.
+  defp emits?(%Node.Element{tag: tag, attrs: attrs}, "phx-auto-recover", emitter) do
+    names = Enum.map(attrs, & &1.name)
+
+    tag in @form_tags and "id" in names and "phx-change" in names and
+      emitter.event != {:literal, "ignore"}
+  end
+
+  defp emits?(_element, _name, _emitter), do: false
 
   defp attr_emitters(
          %Node.Attr{name: name, value: {:string, event, _delimiter, span}},
@@ -111,8 +134,10 @@ defmodule Soundcheck.Analysis.Events.Emitter do
 
   defp attr_emitters(%Node.Attr{}, _target, _helpers), do: []
 
-  @doc "Identifies a forwarded event attr such as `phx-click={@event}`."
-  @spec expr_event(Macro.t()) :: {:forward, atom()} | :dynamic
+  @doc "Reads an event expression: a literal string, or a forwarded attr such as `@event`."
+  @spec expr_event(Macro.t()) :: {:literal, String.t()} | {:forward, atom()} | :dynamic
+  def expr_event(event) when is_binary(event), do: {:literal, event}
+
   def expr_event({:@, _, [{key, _, context}]}) when is_atom(key) and is_atom(context),
     do: {:forward, key}
 
@@ -179,15 +204,25 @@ defmodule Soundcheck.Analysis.Events.Emitter do
     }
   end
 
-  defp push_target(opts) when is_list(opts) do
-    case Keyword.fetch(opts, :target) do
+  defp push_target(nil), do: nil
+
+  defp push_target(opts) do
+    case push_option(opts, :target) do
       {:ok, target} -> expr_target(target)
       :error -> nil
     end
   end
 
-  defp push_target(_opts), do: nil
+  defp push_value(nil), do: nil
 
-  defp push_value(opts) when is_list(opts), do: Keyword.get(opts, :value)
-  defp push_value(_opts), do: nil
+  defp push_value(opts) do
+    case push_option(opts, :value) do
+      {:ok, value} -> value
+      :error -> nil
+    end
+  end
+
+  # `JS.push("save", @opts)` and `[{:loading, "x"} | @opts]` may set any option.
+  defp push_option(opts, key),
+    do: if(Keyword.keyword?(opts), do: Keyword.fetch(opts, key), else: {:ok, :dynamic})
 end

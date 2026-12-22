@@ -39,6 +39,23 @@ defmodule Soundcheck.Rules.Events.UnhandledEventTest do
     assert text_at(File.read!(@events), push.primary) == "JS.push"
   end
 
+  test "checks lifecycle pushes and form recovery, and leaves unknown receivers open" do
+    file = "test/support/fixtures/lifecycle_events.ex"
+    diagnostics = analyze(UnhandledEvent, [{file, File.read!(file)}])
+
+    events =
+      for %{message: message} <- resolved(diagnostics),
+          do: Regex.run(~r/^`(.+?)`/, message, capture: :all_but_first)
+
+    assert List.flatten(events) == [
+             ~s(JS.push="sen"),
+             ~s(phx-click="seem"),
+             ~s(phx-auto-recover="recover")
+           ]
+
+    assert unverifiable(diagnostics) == [{"JS.push", :dynamic_target}]
+  end
+
   test "suggests the closest handled event", %{diagnostics: diagnostics} do
     [incr | _] = resolved(diagnostics)
     assert incr.suggestion == ~S|Did you mean "inc"?|

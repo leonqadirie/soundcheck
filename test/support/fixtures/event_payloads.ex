@@ -12,6 +12,7 @@ defmodule SoundcheckFixtures.EventPayloadsLive do
     <button phx-click="delete" phx-value-id={@id}>ok</button>
     <a phx-click={JS.push("delete", value: %{"id" => @id})}>ok through the push</a>
     <a phx-click={JS.push("delete", value: @value)}>dynamic value</a>
+    <a phx-click={JS.push("delete", @opts)}>dynamic options</a>
     <div {@attrs} phx-click="delete">spread attributes</div>
     <select phx-click="pick">value property</select>
     <span phx-click="pick">no value</span>
