@@ -56,6 +56,25 @@ defmodule Soundcheck.Rules.Mount.ExpensiveMountWorkTest do
       assert text_at(source, diagnostic.primary) == "Repo.exists?"
     end
 
+    test "a call must be reachable in both mounts" do
+      for body <- [
+            "    unless connected?(socket), do: Repo.all(Post)\n    {:ok, socket}",
+            "    connected?(socket) || Repo.all(Post)\n    {:ok, socket}",
+            "    if connected?(socket), do: Repo.all(Post), else: Repo.one(Post)\n    {:ok, socket}",
+            "    case connected?(socket) do\n true -> Repo.all(Post)\n false -> nil\n end"
+          ] do
+        assert [] = analyze(ExpensiveMountWork, mount(body)), "expected no finding for: #{body}"
+      end
+
+      for body <- [
+            "    if enabled?(), do: Repo.all(Post)\n    {:ok, socket}",
+            "    connected?(socket) == Repo.exists?(Post)\n    {:ok, socket}",
+            "    if not connected?(socket) or enabled?(), do: Repo.all(Post)\n    {:ok, socket}"
+          ] do
+        assert [_] = analyze(ExpensiveMountWork, mount(body)), "expected a finding for: #{body}"
+      end
+    end
+
     test "fires on context calls into the project's own modules" do
       context = {"lib/my_app/blog.ex", "defmodule MyApp.Blog do\n  def list_posts, do: []\nend\n"}
       source = mount("    {:ok, assign(socket, :posts, MyApp.Blog.list_posts())}")

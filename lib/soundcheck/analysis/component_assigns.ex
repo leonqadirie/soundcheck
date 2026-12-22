@@ -5,6 +5,7 @@ defmodule Soundcheck.Analysis.ComponentAssigns do
   # that a read lacks a value.
 
   alias Soundcheck.Analysis.Assigns
+  alias Soundcheck.Analysis.Calls
   alias Soundcheck.Elixir.ModuleIndex.Clause
   alias Soundcheck.Heex.Template
 
@@ -65,6 +66,7 @@ defmodule Soundcheck.Analysis.ComponentAssigns do
 
   defp body_keys(body) do
     body
+    |> Calls.unpipe()
     |> Macro.prewalker()
     |> Enum.reduce_while({:ok, MapSet.new()}, fn node, {:ok, keys} = acc ->
       case node_keys(node) do
@@ -92,10 +94,15 @@ defmodule Soundcheck.Analysis.ComponentAssigns do
   defp node_keys(_node), do: nil
 
   defp assigning?({:assigns, _, context}) when is_atom(context), do: true
-  defp assigning?({:|>, _, [left, right]}), do: assigning?(left) and assigning?(right)
-  defp assigning?({name, _, args}) when name in @assign_calls and is_list(args), do: true
-  defp assigning?({{:., _, [_module, name]}, _, _args}) when name in @assign_calls, do: true
-  defp assigning?({{:., _, [{:__aliases__, _, [:Map]}, :put]}, _, _args}), do: true
+
+  defp assigning?({name, _, [assigns | _]}) when name in @assign_calls, do: assigning?(assigns)
+
+  defp assigning?({{:., _, [_module, name]}, _, [assigns | _]}) when name in @assign_calls,
+    do: assigning?(assigns)
+
+  defp assigning?({{:., _, [{:__aliases__, _, [:Map]}, :put]}, _, [assigns | _]}),
+    do: assigning?(assigns)
+
   defp assigning?(_expression), do: false
 
   # A map or variable argument could name any key.

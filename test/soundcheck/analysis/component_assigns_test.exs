@@ -60,12 +60,14 @@ defmodule Soundcheck.Analysis.ComponentAssignsTest do
     test "a map or variable in place of the key opens the result" do
       assert keys("assigns = assign(assigns, extra)") == :open
       assert keys("assigns = assign(assigns, key, :value)") == :open
+      assert keys("assigns = assigns |> assign(key, :value)") == :open
     end
 
     test "Map.merge and rebinding assigns through another function open the result" do
       assert keys("assigns = Map.merge(assigns, %{title: 1})") == :open
       assert keys("assigns = normalize(assigns)") == :open
       assert keys("assigns = assigns |> assign(:title, 1) |> normalize()") == :open
+      assert keys("assigns = assign(normalize(assigns), :title, 1)") == :open
     end
 
     test "near miss: binding another variable keeps the result closed" do

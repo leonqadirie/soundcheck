@@ -43,15 +43,34 @@ defmodule Soundcheck.Analysis.Streams do
         do: %Loop{element: element, parent: parent, stream: name}
   end
 
-  @doc "Every element with `phx-update=\"stream\"`."
+  @doc """
+  Whether `element` is a stream container. `:unknown` when `phx-update` is
+  an expression, or when a spread (`{@rest}`) may set it.
+  """
+  @spec container?(Node.Element.t()) :: boolean() | :unknown
+  def container?(%Node.Element{attrs: attrs}) do
+    modes =
+      for %Node.Attr{name: name} = attr <- attrs, name in ["phx-update", :root], do: mode(attr)
+
+    cond do
+      "stream" in modes -> true
+      List.first(modes) == :unknown -> :unknown
+      true -> false
+    end
+  end
+
+  # The browser keeps the first of two attributes, so only a spread before
+  # `phx-update` can replace a wrong mode.
+  defp mode(%Node.Attr{name: :root}), do: :unknown
+  defp mode(%Node.Attr{value: {:string, mode, _delimiter, _span}}), do: mode
+  defp mode(%Node.Attr{value: {:expr, mode, _source, _span}}) when is_binary(mode), do: mode
+  defp mode(%Node.Attr{value: {:expr, _ast, _source, _span}}), do: :unknown
+  defp mode(%Node.Attr{value: nil}), do: nil
+
+  @doc "Every element whose `phx-update` is known to be `stream`."
   @spec containers(Template.t()) :: [Node.Element.t()]
   def containers(%Template{root: root}) do
-    for element <- Walker.elements(root),
-        Enum.any?(
-          element.attrs,
-          &match?(%Node.Attr{name: "phx-update", value: {:string, "stream", _, _}}, &1)
-        ),
-        do: element
+    for element <- Walker.elements(root), container?(element) == true, do: element
   end
 
   @doc """
