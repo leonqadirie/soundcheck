@@ -185,7 +185,7 @@ SC0101 warning: `phx-click="add-trak"` has no matching `handle_event/3` clause i
 
 On a terminal, the text output is coloured and each check id links to the check's documentation. Output written with `--output` or piped to another program is plain, as is any run with `NO_COLOR` set. `--color` and `--no-color` override all of these, for example to colour a CI log.
 
-The task reads check parameters, enabled and disabled checks, and the plugin's `paths` and `js_paths` from `.credo.exs` (see [Sources mix soundcheck analyzes](#sources-mix-soundcheck-analyzes)). It reads Elixir sources from `--path` or `paths`, not from Credo's `files` setting. `--all` and `--only` override check selection while retaining configured parameters. It exits with status 1 if it reports any finding that is not unverifiable, and with status 2 if it skipped a file: an Elixir file that does not parse, or a template or JavaScript file it cannot read. It names each skipped file.
+The task reads check parameters, enabled and disabled checks, and the plugin's `paths` and `js_paths` from `.credo.exs` (see [Sources mix soundcheck analyzes](#sources-mix-soundcheck-analyzes)). It reads Elixir sources from `--path` or `paths`, not from Credo's `files` setting. `--all` and `--only` override check selection while retaining configured parameters. It exits with status 1 if it reports any finding that is not unverifiable, and with status 2 if it skipped a file: an Elixir file that does not parse, or an Elixir, template or JavaScript file it cannot read. It names each skipped file.
 
 So that a typo cannot pass as a clean run, the task stops with an error when the configured `paths` is empty, a `--path` glob or configured `paths` entry matches no file, a `--js-path` directory or configured `js_paths` entry holds no readable `.js`, `.ts`, or `.mjs` file, `--only` names no check, an argument is left over (quote `--path` globs so the shell does not expand them), or a `--config-file` or `--config-name` given on the command line does not exist.
 
@@ -413,7 +413,7 @@ Credo reports each finding at one location:
 | Finding location | Where Credo reports it |
 |---|---|
 | Inside a `~H` sigil | The exact attribute in the Elixir file |
-| In a `.heex` file | The owning module's `embed_templates` call, or `defmodule` for a colocated LiveView template; the message includes the template location |
+| In a `.heex` file | The owning module's `embed_templates` call, or `defmodule` for a colocated LiveView or LiveComponent template; the message includes the template location |
 | A hook used by a template | The `phx-hook` attribute; the message includes the JavaScript location |
 | Only in JavaScript, such as an unused hook (SC1002) | The JavaScript file, without a line number; the message starts with `file:line:column` |
 

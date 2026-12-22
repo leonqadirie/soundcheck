@@ -104,6 +104,7 @@ defmodule Soundcheck.JS.Extractor do
       object_assigns: [],
       imports: %{},
       exports: %{},
+      export_spans: %{},
       exports_open: false,
       live_sockets: [],
       pushes: [],
@@ -127,6 +128,7 @@ defmodule Soundcheck.JS.Extractor do
             object_assigns: [{target :: String.t(), [ref()]}],
             imports: %{String.t() => {source :: String.t(), String.t() | :default | :namespace}},
             exports: %{(String.t() | :default) => ref()},
+            export_spans: %{String.t() => Soundcheck.Span.t()},
             exports_open: boolean(),
             live_sockets: [Soundcheck.JS.Extractor.LiveSocket.t()],
             pushes: [Soundcheck.JS.Extractor.Push.t()],
@@ -230,7 +232,10 @@ defmodule Soundcheck.JS.Extractor do
   defp recognize([_, id("export"), id("default") | value], facts, ctx),
     do: register_objects(put_in(facts.exports[:default], value_ref(value)), value, ctx)
 
-  defp recognize([_, id("export") | rest], facts, _ctx), do: export_decl(facts, rest)
+  defp recognize([_, id("export") | rest], facts, ctx) do
+    facts = export_decl(facts, rest)
+    %{facts | export_spans: Enum.into(export_spans(rest, ctx), facts.export_spans)}
+  end
 
   defp recognize([_, id("new") | [id(_) | _] = rest], facts, ctx) do
     with {:ok, call, start} <- live_socket_constructor(rest),
@@ -438,6 +443,25 @@ defmodule Soundcheck.JS.Extractor do
        when kw in @declarators and bracket in ["{", "["], do: %{facts | exports_open: true}
 
   defp export_decl(facts, _tokens), do: facts
+
+  # Where the file names each export. `export {a as b}` also maps `a`, which
+  # no export lookup asks for.
+  defp export_spans([p("{") | _] = tokens, ctx) do
+    case Lexer.enclosed(tokens) do
+      {:ok, inner, _close, _rest} ->
+        for {:ident, name, start, stop} <- inner, do: {name, span(ctx, start, stop)}
+
+      :error ->
+        []
+    end
+  end
+
+  defp export_spans([id("async") | rest], ctx), do: export_spans(rest, ctx)
+
+  defp export_spans([id(kw), {:ident, name, start, stop} | _], ctx)
+       when kw in ["function", "class" | @declarators], do: [{name, span(ctx, start, stop)}]
+
+  defp export_spans(_tokens, _ctx), do: []
 
   # The ref for the value that starts `tokens`: an object literal, or an
   # identifier that is the whole value.

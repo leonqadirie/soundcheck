@@ -1,6 +1,8 @@
 defmodule Soundcheck.Graph.Input do
   @moduledoc false
 
+  alias Soundcheck.Graph.Load
+
   @enforce_keys [:file, :source, :ast]
   defstruct [:file, :source, :ast]
 
@@ -18,22 +20,23 @@ defmodule Soundcheck.Graph.Input do
 
   @doc """
   Reads and parses, in parallel, every file the `globs` match. Returns the
-  inputs in path order and the paths of the files that do not parse. A
-  file that several globs match, such as a relative and an absolute one,
-  is read once, under the first path that names it.
+  inputs in path order, the paths of the files that do not parse, and the
+  paths that cannot be read. A file that several globs match, such as a
+  relative and an absolute one, is read once, under the first path that
+  names it.
   """
-  @spec load([String.t()]) :: {[t()], unparsable :: [Path.t()]}
+  @spec load([String.t()]) :: {[t()], unparsable :: [Path.t()], unreadable :: [Path.t()]}
   def load(globs) do
     globs
     |> Enum.flat_map(&Path.wildcard/1)
     |> Enum.uniq_by(&Path.expand/1)
     |> Enum.sort()
-    |> Task.async_stream(&{&1, parse(&1, File.read!(&1))}, ordered: true, timeout: :infinity)
-    |> Enum.reduce({[], []}, fn
-      {:ok, {_file, {:ok, input}}}, {inputs, unparsable} -> {[input | inputs], unparsable}
-      {:ok, {file, :error}}, {inputs, unparsable} -> {inputs, [file | unparsable]}
+    |> Load.files(&[{&1, parse(&1, &2)}])
+    |> then(fn {parsed, unreadable} ->
+      inputs = for {_file, {:ok, input}} <- parsed, do: input
+      unparsable = for {file, :error} <- parsed, do: file
+      {inputs, unparsable, unreadable}
     end)
-    |> then(fn {inputs, unparsable} -> {Enum.reverse(inputs), Enum.reverse(unparsable)} end)
   end
 
   @doc """
