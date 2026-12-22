@@ -36,7 +36,8 @@ defmodule Soundcheck.Rules.Streams.StreamCandidate do
       A write counts as growing the list when `update/3` gets a function
       that appends or prepends to its argument (`&(&1 ++ [x])`,
       `&[x | &1]`), or `assign/3` gets an append or prepend to
-      `socket.assigns.key`.
+      `socket.assigns.key`. Replacing the whole list with
+      `assign(socket, :messages, list_messages())` does not count.
       """
     ]
 

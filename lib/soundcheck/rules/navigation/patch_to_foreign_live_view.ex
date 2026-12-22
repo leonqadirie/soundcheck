@@ -39,11 +39,12 @@ defmodule Soundcheck.Rules.Navigation.PatchToForeignLiveView do
       the calling LiveView in its code counts as its host: it may delegate
       its callbacks to it or nest it with `live_render`.
 
-      When a matching route renders a host, the check stays silent for a
-      calling LiveView without a route of its own. For one that has a
-      route the finding is unverifiable and appears only under `strict`:
-      the patch is valid under the host and raises when the calling
-      LiveView is the root view.
+      Suppose `/contacts` renders `ContactsPageLive`, which delegates to
+      `ContactsLive`. If `ContactsLive` has no route of its own, the check
+      accepts `push_patch(socket, to: ~p"/contacts")` in `ContactsLive`.
+      If it also has its own route, the finding appears only under `strict`:
+      the patch works under the host but raises when `ContactsLive` is the
+      root view.
 
       The finding is also unverifiable when no live route that soundcheck
       read renders the calling LiveView, because a host that picks it from

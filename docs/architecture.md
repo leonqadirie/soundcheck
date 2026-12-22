@@ -550,7 +550,7 @@ The application must control the lifetime of shared results. Starting a cache on
 
 ### 6.1 Event contracts
 
-For SC0101, `Analysis.Events` finds event attributes and `JS.push` calls. `Analysis.Components` uses expanded calls to identify imported function components. An untargeted click goes to the rendering LiveView, even inside a LiveComponent. `@myself` in a LiveComponent targets that component. Inside a function component, the caller supplies the attr, so the analysis follows forwarded names and targets through call sites. A CSS selector, even a literal ID, does not establish a receiver.
+`Analysis.Events` traces template events to their possible receivers. An untargeted click goes to the rendering LiveView, even inside a LiveComponent. `@myself` in a LiveComponent targets that component. Inside a function component, the caller supplies the attr, so the analysis follows forwarded names and targets through call sites. `Analysis.Components` uses expanded calls to identify imported function components. A CSS selector, even a literal ID, does not establish a receiver.
 
 #### 6.1.1 Emitter extraction
 
@@ -567,14 +567,14 @@ The difference between a JS command and a server event matters. `JS.hide(to: "#d
 | Expression | Event information |
 |---|---|
 | `phx-click="save"` or `phx-click={"save"}` | `{:literal, "save"}` |
-| `phx-click={JS.push("save", value: %{id: @id})}` | Literal name, with a map for SC0108 to inspect |
+| `phx-click={JS.push("save", value: %{id: @id})}` | Literal name and a known payload key (`id`), even though its value is dynamic |
 | `phx-click={JS.push("save", @opts)}` | Literal name, with an unknown target and value |
 | `phx-click={@action}` without a target | Candidate for `{:forward, :action}` expansion |
 | `phx-click={event_name(@row)}` with no known helper | Dynamic name |
 
 `Events.expand/3` follows an untargeted event attr through up to three levels of function component calls. It can replace a read with a literal from the caller. Target forwarding has its own limit of four levels. The two limits bound different walks. A known event name does not imply a known receiver.
 
-`Events.sites/1` streams expanded template events for SC0101 and SC0102. `Hooks.push_emitters/1` pairs JavaScript pushes with their hook usages and flags unresolved usages. Each check decides how to handle uncertainty. For example, SC0102 stops looking for unused handlers when an unresolved usage could hide a push.
+`Events.sites/2` streams expanded template events in source order. When it cannot trace a forwarded event, it keeps the original template and emitter alongside the reason so a diagnostic can still point to the source. `Hooks.push_emitters/1` pairs JavaScript pushes with their hook usages and flags unresolved usages. Each check decides how to handle uncertainty. For example, SC0102 stops looking for unused handlers when an unresolved usage could hide a push.
 
 #### 6.1.2 Target resolution
 
@@ -608,7 +608,7 @@ Consider a LiveComponent `Row` with a function component `remove_button`:
 
 #### 6.1.3 Handler matching
 
-`Analysis.Handlers` compares the message with callback patterns, including literal event names, prefixes and catchalls. A missing clause alone does not prove a crash: a lifecycle hook can intercept the message. `Analysis.AttachHooks` scans the module and its live-session mount hooks and follows calls and captures into project helpers. SC0703 uses the same scan for `:handle_params`.
+`Analysis.Handlers` compares the message with callback patterns, including literal event names, prefixes and catchalls. A missing clause alone does not prove a crash: a lifecycle hook can intercept the message. `Analysis.AttachHooks` looks for hooks at the requested stage, such as `:handle_event` or `:handle_params`. It scans the module and the mount hooks declared by the module or its live session, following calls and captures into project helpers.
 
 - `AttachHooks.Summary` records a function's direct hook stages and callees. A nonliteral stage counts as `:any`.
 - `AttachHooks.Reach` combines stages across reachable functions and records whether the walk reached an unreadable project module. Mutually recursive functions share the result for their cycle.
@@ -700,7 +700,9 @@ For two rendering branches, `Result.join/2` unions `may` and the socket names, i
 
 `Analysis.Connected` evaluates a condition separately for HTTP and the websocket. Negation flips the result. A compound condition need not be fully known: `connected?(socket) and enabled?()` is false on HTTP even when `enabled?()` is opaque. On the websocket the interpreter must consider both outcomes.
 
-`Connected.prune/2` removes the code one run cannot reach, for SC0501 (unreachable when disconnected) and SC0502 (reachable in both runs). It follows `if`, `unless`, `case`, `cond`, `with`, comprehension filters and short-circuit operators, and variables that hold a `connected?/1` result until something rebinds them. The assign interpreter uses only the condition part: it still joins every `case`, `cond` and `with` branch.
+`Connected.prune/2` removes code the selected run cannot reach. A subscription that survives pruning for the disconnected mount may run during the HTTP render. To find work that can run twice, look for calls that survive pruning in both runs.
+
+Pruning follows `if`, `unless`, `case`, `cond`, `with`, comprehension filters and short-circuit operators, and variables that hold a `connected?/1` result until something rebinds them. The assign interpreter uses only the condition part: it still joins every `case`, `cond` and `with` branch.
 
 | Expression | Effect on the tracked state |
 |---|---|
@@ -766,7 +768,7 @@ For streams, the structure LiveView needs spans several elements:
 
 `Analysis.Streams` connects the generator to its container and child. Removing the update mode breaks the parent contract (SC1101). A mode the source does not fix, such as `phx-update={@mode}` or a spread that may set it, is unknown rather than missing. Removing the child ID breaks the identity contract (SC1102). Enumerating the stream in `Enum.map` instead of a comprehension raises a different concern (SC1103).
 
-`Analysis.SocketNames` pairs literal definitions and uses by name. The existence of `@streams` alone says nothing about `@streams.posts`. SC1106 checks the latter against stream definitions. SC0804 applies the same distinction to uploads. Neither establishes the execution order of every definition and use.
+`Analysis.SocketNames` compares literal stream and upload names with definitions in the module and the project helpers it calls. For example, `stream(socket, :comments, comments)` defines `@streams.comments`, leaving `@streams.posts` unaccounted for. The analysis skips a module if it finds no definitions, encounters a dynamic definition or sees the socket pass to an unknown external function. A matching definition does not prove it runs before the use.
 
 SC1104 and SC1105 make lower-confidence recommendations. Growing a list one item at a time suggests a stream. Replacing the entire list and only rendering it once suggests a temporary assign. A later callback that reads the list changes the tradeoff: resetting it after render would remove state that the application uses.
 
@@ -846,234 +848,29 @@ Hook checks answer three independent questions:
 
 ### 7.1 Reading the catalog
 
-The [generated table](../README.md#checks) lists each rule's Credo check, category, default, tier, confidence and summary. The [catalog](../lib/soundcheck/rules.ex) determines membership. The following groups describe which parts of the architecture the rules exercise; they match the domain directories under [rules/](../lib/soundcheck/rules).
+The [catalog](../lib/soundcheck/rules.ex) determines membership. The [generated table](../README.md#checks) lists each rule's Credo check, category, default, tier, confidence and summary. For examples, see the rule's explanation in `mix credo explain <file>:<line>` or the check's HexDocs page.
 
-| IDs | Contract | Main inputs |
+Each family corresponds to a domain directory under [rules/](../lib/soundcheck/rules). Each `x` matches one digit.
+
+| Family | Contract | Main inputs |
 |---|---|---|
-| SC0000–SC0001 | Analysis prerequisites and suppressions | Compiled modules, source comments, known rule IDs |
-| SC0101–SC0108 | Events and messages | Emitters, call sites, handler sets, hooks, payload keys |
-| SC0201–SC0206 | Assigns | Callback paths, template reads, component declarations |
-| SC0301–SC0304 | Templates | Assign reads, variable bindings and calls in expressions |
-| SC0401–SC0402 | Scope and authentication | Callback clauses, live routes and mount hooks |
-| SC0501–SC0503 | Mount lifecycle | Connection state, calls and hook arguments |
-| SC0601–SC0605 | Process and component callbacks | Subscriptions, sends, matches and module kinds |
-| SC0701–SC0703 | Navigation | Paths, live sessions, possible hosts and exports |
-| SC0801–SC0804 | Forms and uploads | Form ancestry, fields and socket names |
-| SC0901 | Keyboard access | Interactive tags and attributes |
-| SC1001–SC1003 | Hook wiring | JS registry, hook uses and element IDs |
-| SC1101–SC1106 | Streams | Stream names, list updates, comprehensions and DOM IDs |
-| SC1201–SC1203 | Components | Module kinds, render calls, loops and IDs |
+| `SC00xx` | Analysis prerequisites and suppressions | Compiled modules, source comments, known rule IDs |
+| `SC01xx` | Events and messages | Emitters, call sites, handler sets, hooks, payload keys |
+| `SC02xx` | Assigns | Callback paths, template reads, component declarations |
+| `SC03xx` | Templates | Assign reads, variable bindings and calls in expressions |
+| `SC04xx` | Scope and authentication | Callback clauses, live routes and mount hooks |
+| `SC05xx` | Mount lifecycle | Connection state, calls and hook arguments |
+| `SC06xx` | Process and component callbacks | Subscriptions, sends, matches and module kinds |
+| `SC07xx` | Navigation | Paths, live sessions, possible hosts and exports |
+| `SC08xx` | Forms and uploads | Form ancestry, fields and socket names |
+| `SC09xx` | Keyboard access | Interactive tags and attributes |
+| `SC10xx` | Hook wiring | JS registry, hook uses and element IDs |
+| `SC11xx` | Streams | Stream names, list updates, comprehensions and DOM IDs |
+| `SC12xx` | Components | Module kinds, render calls, loops and IDs |
 
 Tier describes the evidence a check needs. Confidence describes how often its inference should hold. Resolution describes a particular finding. A high-confidence semantic check can produce an unverifiable result, and a low-confidence syntactic suggestion can count toward a nonzero exit status.
 
-### 7.2 Must-fire and near-miss examples
-
-Each pair assumes the named check runs, the graph includes the relevant callers, and no suppression or baseline hides the result. A near miss concerns only that check. For example, a catchall prevents an unhandled-event finding even when it ignores every event.
-
-**SC0000 Configuration**
-- Fires: a LiveView module in the graph loads without readable debug info.
-- Near miss: LiveView and the indexed live modules load with debug info.
-
-**SC0001 InvalidSuppression**
-- Fires: `# soundcheck:disable-next-line SC999`.
-- Near miss: `# soundcheck:disable-next-line SC0101 -- external widget`.
-
-**SC0101 UnhandledEvent**
-- Fires: `<button phx-click="sav">` in `PostLive.Index`, which defines `handle_event("save", _, s)`. Message suggests `"save"`.
-- Near miss: the same button with `phx-target={@myself}` inside `PostLive.FormComponent`, which handles `"sav"`.
-
-**SC0102 UnusedEventHandler**
-- Fires: a literal `"archive"` handler with no other reference to the name in a project where every emitter resolves.
-- Near miss: any template in the project has an unresolved `phx-click={@action}`.
-
-**SC0103 UnhandledHookEvent**
-- Fires: hook `Chart` calls `this.pushEvent("zoom", {})`; `<div id="c" phx-hook="Chart">` is rendered only by `StatsLive`, which has no `"zoom"` clause.
-- Near miss: `this.pushEventTo(this.el, "zoom")` with the element inside a LiveComponent that handles `"zoom"`.
-
-**SC0104 UnhandledAsyncResult**
-- Fires: `start_async(socket, :load_stats, fn -> ... end)` with only `handle_async(:load_users, ...)` defined.
-- Near miss: `handle_async(name, result, socket)` with a variable name, a catch-all.
-
-**SC0105 FormFieldMismatch**
-- Fires: `handle_event("save", %{"user" => %{"email" => e, "name" => n}}, s)` on a form whose resolved fields are `user[email]` only.
-- Near miss: a pattern that requires `"_target"` on a `phx-change` handler.
-
-**SC0106 UnhandledServerPushEvent**
-- Fires: `push_event(socket, "highlite", %{})` while hooks handle only `"highlight"` and no `phx:highlite` listener exists.
-- Near miss: `window.addEventListener("phx:highlite", ...)` in `app.js`.
-
-**SC0107 UnhandledInfoMessage**
-- Fires: `Process.send_after(self(), :tick, 1000)` and no `handle_info(:tick, s)` clause.
-- Near miss: `handle_info(msg, s)` catch-all present.
-
-**SC0108 EventPayloadMismatch**
-- Fires: `<button phx-click="delete">` when every `"delete"` clause requires `"id"`.
-- Near miss: add `phx-value-id={post.id}`.
-
-**SC0201 PossiblyUnsetAssign**
-- Fires: the template reads `@stats` unguarded; `@stats` is assigned only in `handle_event("refresh", ...)`.
-- Near miss: `mount/3` sets `:stats` on every rendering path.
-
-**SC0202 AssignSetOnlyWhenConnected**
-- Fires: `if connected?(socket), do: assign(socket, :user, load()), else: socket`, while the template reads `@user`.
-- Near miss: the else branch assigns `user: nil`.
-
-**SC0203 UndeclaredComponentAttr**
-- Fires: a component with `attr :title, :string` whose template reads `@subtitle`.
-- Near miss: the body calls `assigns = assign(assigns, :subtitle, "x")` before `~H`.
-
-**SC0204 OptionalAttrWithoutDefault**
-- Fires: `attr :icon, :string` (not required, no default) and the template reads `@icon`.
-- Near miss: the template reads `:if={assigns[:icon]}`, or the attr declares `default: nil`.
-
-**SC0205 UnreadAssign**
-- Fires: `assign(socket, :page_size, 20)`, never read anywhere.
-- Near miss: read via `socket.assigns.page_size` in `handle_event`.
-
-**SC0206 AsyncAssignFieldRead**
-- Fires: `@org.name` after `assign_async(socket, :org, fun)`.
-- Near miss: `@org.result` reads the wrapper's result field.
-
-**SC0301 BareAssignsInTemplate**
-- Fires: `{format_title(assigns)}` in a template.
-- Near miss: `{format_title(@title)}`.
-
-**SC0302 AssignsDotAccess**
-- Fires: `{assigns.title}` in a template.
-- Near miss: `assigns.title` in a function body outside `~H`.
-
-**SC0303 TemplateBoundVariable**
-- Fires: `<% total = Enum.sum(@items) %>` followed by `{total}`.
-- Near miss: `:for={item <- @items}` binding `item`.
-
-**SC1101 StreamContainerWithoutPhxUpdate**
-- Fires: `<ul id="posts"><li :for={{id, p} <- @streams.posts} id={id}>`.
-- Near miss: the `<ul>` has `phx-update="stream"`.
-
-**SC1102 StreamChildWithoutId**
-- Fires: `<li :for={{_id, p} <- @streams.posts}>` inside a `phx-update="stream"` container.
-- Near miss: `<li :for={{id, p} <- @streams.posts} id={id}>`.
-
-**SC1103 StreamConsumedOutsideFor**
-- Fires: `{length(@streams.posts)}`.
-- Near miss: `:for={{id, p} <- @streams.posts}`.
-
-**SC1104 StreamCandidate**
-- Fires: `update(socket, :messages, &(&1 ++ [msg]))` in `handle_info`, with `:for={m <- @messages}`.
-- Near miss: `assign(socket, :messages, list_messages())`, a full replacement.
-
-**SC1105 TemporaryAssignCandidate**
-- Fires: `assign(s, :log_lines, fetch())` in every writer, rendered once in a `:for`, never read elsewhere.
-- Near miss: `handle_event/3` also reads `socket.assigns.log_lines`.
-
-**SC0304 ExpensiveCallInTemplate**
-- Fires: `{MyApp.Repo.aggregate(Post, :count)}` in a template.
-- Near miss: `{@post_count}`.
-
-**SC1106 UndefinedStream**
-- Fires: `@streams.posts` in a module that only initializes `:comments`.
-- Near miss: the module also calls `stream(socket, :posts, posts)`.
-
-**SC1201 InvalidLiveComponent**
-- Fires: `<.live_component module={Row} />` without an ID.
-- Near miss: `<.live_component module={Row} id={@row.id} />` with `Row` a LiveComponent.
-
-**SC1202 InvalidLiveRender**
-- Fires: `live_render(@socket, ChildLive)` without an ID.
-- Near miss: `live_render(@socket, ChildLive, id: "child")` with a LiveView module.
-
-**SC1203 LiteralLiveComponentIdInLoop**
-- Fires: `<.live_component :for={row <- @rows} module={Row} id="row" />`.
-- Near miss: `id={row.id}`.
-
-**SC0401 UnscopedLookupByClientParam**
-- Fires: `MyApp.Repo.get!(Post, id)` using an event parameter in a clause that never checks scope.
-- Near miss: `Blog.get_post!(socket.assigns.current_scope, id)`.
-
-**SC0402 LiveRouteWithoutAuthHook**
-- Fires: with `auth_hooks: [MyAppWeb.UserAuth]`, neither the settings view nor its session runs an auth hook.
-- Near miss: the session runs `MyAppWeb.UserAuth` with an argument whose clause can halt the mount.
-
-**SC0501 UnguardedSubscribe**
-- Fires: `Phoenix.PubSub.subscribe(MyApp.PubSub, "posts")` directly in `mount/3`.
-- Near miss: the call inside `if connected?(socket) do ... end`.
-
-**SC0502 ExpensiveMountWork**
-- Fires: `MyApp.Repo.all(Post)` directly in `mount/3` on both paths.
-- Near miss: the query runs inside the function given to `assign_async`.
-
-**SC0503 UndefinedMountHook**
-- Fires: `on_mount {Auth, :admin}` when `Auth.on_mount/4` only accepts `:user`.
-- Near miss: the module also accepts `:admin`.
-
-**SC0601 SubscribedWithoutHandleInfo**
-- Fires: a LiveView subscribes in `mount` and defines no `handle_info/2`.
-- Near miss: it defines any `handle_info/2`.
-
-**SC0602 BlockingCallInHandler**
-- Fires: `Process.sleep(500)` in `handle_event`.
-- Near miss: `Process.send_after(self(), :retry, 500)`.
-
-**SC0603 CrashingMatchInCallback**
-- Fires: `{:ok, post} = Blog.update_post(post, params)` inside `handle_event/3`.
-- Near miss: a `case` handles both success and error.
-
-**SC0604 LiveViewCallbackInComponent**
-- Fires: `handle_info/2` in a LiveComponent.
-- Near miss: the parent LiveView implements the callback.
-
-**SC0605 InvalidSendUpdate**
-- Fires: `send_update(Row, status: :ready)` without an ID.
-- Near miss: `send_update(Row, id: row.id, status: :ready)` with `Row` a LiveComponent.
-
-**SC0701 PatchToForeignLiveView**
-- Fires: `push_patch(socket, to: ~p"/users/#{id}")` from `PostLive.Index`, where `/users/:id` routes to `UserLive.Show`.
-- Near miss: `push_patch(socket, to: ~p"/posts/#{id}/edit")`, which routes to `PostLive.Index :edit`.
-- Near miss: `push_patch(socket, to: ~p"/contacts")` from `ContactsLive`, where `/contacts` routes to `ContactsPageLive` and that LiveView names `ContactsLive` and runs its callbacks.
-- Unverifiable: `push_patch(socket, to: ~p"/users")` from `ContactsLive`, which no live route renders, where `/users` routes to `UserLive.Index`.
-
-**SC0702 NavigateAcrossLiveSession**
-- Fires: `<.link navigate={~p"/admin"}>` from `:default` to `:admin` session.
-- Near miss: `navigate` within the same session.
-
-**SC0703 PatchWithoutHandleParams**
-- Fires: a patch back to the current routed view with no `handle_params/3`.
-- Near miss: that view exports `handle_params/3`.
-
-**SC0801 FormForChangeset**
-- Fires: `<.form for={@changeset}>`.
-- Near miss: `<.form for={@form}>` with `assign(s, :form, to_form(cs))`.
-
-**SC0802 ChangeWithoutDebounce**
-- Fires: `<.input field={@form[:q]} type="search">` in a `phx-change` form with no debounce.
-- Near miss: `phx-debounce="300"` on the input.
-
-**SC0803 FormWithoutRecovery**
-- Fires: `<form phx-submit="save">` without an ID or a change event.
-- Near miss: `<form id="edit" phx-submit="save" phx-change="validate">`.
-- `phx-auto-recover="restore"` replaces neither attribute.
-
-**SC0804 UndefinedUpload**
-- Fires: `@uploads.avatar` in a module that allows only `:cover`.
-- Near miss: it also calls `allow_upload(socket, :avatar, accept: ~w(.png))`.
-
-**SC0901 ClickOnNonInteractiveElement**
-- Fires: `<div phx-click="open">`.
-- Near miss: `<div phx-click="open" role="button" tabindex="0" phx-keydown="open" phx-key="Enter">`.
-
-**SC1001 UndefinedHook**
-- Fires: `phx-hook="InfiniteScrol"` while the LiveSocket registers `{InfiniteScroll}`, a closed set. The message suggests `"InfiniteScroll"`.
-- Near miss: the registration spreads an unresolved `...ExternalHooks`, so the set is open and the finding is unverifiable.
-
-**SC1002 UnusedHook**
-- Fires: `Hooks.Legacy = {...}` registered, never referenced.
-- Near miss: a template contains `phx-hook={@hook_name}`.
-
-**SC1003 HookWithoutId**
-- Fires: `<div phx-hook="Chart"></div>`.
-- Near miss: `<div id="chart" phx-hook="Chart"></div>`.
-
-### 7.3 Where framework checks stop
+### 7.2 Where framework checks stop
 
 Phoenix can warn about missing required attrs and unknown attrs or slots at a literal call site. SC0203 and SC0204 look in the other direction: does the function body read something the declaration does not guarantee? An optional attr without a default can pass call-site validation and still raise inside the component.
 
