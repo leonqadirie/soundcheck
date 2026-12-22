@@ -121,6 +121,32 @@ defmodule Soundcheck.Analysis.Hooks do
     end
   end
 
+  @doc """
+  Locates the registered hook `name` in JavaScript: its own object literal,
+  else the `LiveSocket` call of the file that registers it. A hook from an
+  imported file points at the object literal it resolves to, else at its
+  export, else at the first `LiveSocket` call.
+  """
+  @spec definition_span(registry(), String.t(), {:socket, Facts.t(), Extractor.ref()}) :: Span.t()
+  def definition_span(%Registry{}, _name, {:socket, facts, {:object, id}}),
+    do: facts.objects[id].span
+
+  def definition_span(%Registry{}, _name, {:socket, %{live_sockets: [socket | _]}, _ref}),
+    do: socket.span
+
+  def definition_span(%Registry{files: by_path}, name, {:socket, facts, ref}) do
+    case {object_of(facts, ref, by_path, 4), facts.export_spans} do
+      {{:ok, owner, id}, _exports} -> owner.objects[id].span
+      {:error, %{^name => span}} -> span
+      {:error, _exports} -> first_socket_span(by_path)
+    end
+  end
+
+  defp first_socket_span(by_path) do
+    sockets = for {_path, facts} <- Enum.sort(by_path), socket <- facts.live_sockets, do: socket
+    hd(sockets).span
+  end
+
   # Follows a ref through bindings and relative imports to an object literal,
   # at most `depth` hops.
   defp object_of(facts, {:object, id}, _by_path, _depth), do: {:ok, facts, id}
