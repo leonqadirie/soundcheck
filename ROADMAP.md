@@ -49,3 +49,45 @@ The six fixes leave parsing and full analysis about as fast as before, measured 
 - Corpus templates (222): 0.115 ms to 0.118 ms per template, within noise; memory unchanged.
 - Large templates: joined markup (533 KB) 8% faster, EEx-heavy (224 KB) 19% faster with 12% more memory, comment-heavy (99 KB) 18% slower with 29% more memory, because the EEx inside its comments is now parsed.
 - Full analysis (`Runner.run/1`): memory and reductions unchanged; time differences stayed inside the 15 to 30% spread between two runs of the same commit.
+
+## Milestone 3: fixes from the reviews of fda7e70
+
+Two reviews of fda7e70 ([first](https://ampcode.com/threads/T-01a29ae7-a78c-7521-af65-4879317ae9a6), [second](https://ampcode.com/threads/T-01a29af5-cce7-70e3-9893-04df7454b3de)) found these. The fixes landed in separate pull requests to `main`. Each fix gets a regression test that fails without it. Numbers are the first review's; letters are the second review's additions.
+
+Localized fixes:
+
+- [x] 1: colocated templates of LiveComponents are analyzed
+- [x] 4: `--format json` and `sarif` keep compiler output off stdout
+- [x] 5: an unreadable Elixir file is skipped with status 2 instead of crashing
+- [x] 9: route matching strips URL fragments
+- [x] 10: `{Check}` entries in `.credo.exs` count
+- [x] 6: `runtime` colocated hooks are registered without the JavaScript import; their events stay unknown
+- [x] 8: SC1101 and SC1102 tell known, wrong and unknown `phx-update` and `id` values apart, including `phx-update={"stream"}`
+- [x] 11a: SC1002 reports hooks re-exported from an index file
+- [x] 11b: a suppression comment ends at its comment terminator
+- [x] 11c: a `:for` body is not read on every render; its generator is
+
+Analysis changes:
+
+- [x] 2: SC0501 follows `&&`, `and`, `case`, `cond`, `with` and stored `connected?` results; SC0502 needs a call both mounts can reach
+- [x] 7: nested socket arguments are evaluated; a capture that transforms the socket opens the result
+- [x] D: a piped assign with a dynamic key does not take an atom value as the key
+- [x] E: SC0202 does not claim a crash for a guarded read
+
+Events:
+
+- [x] A: `phx-click={"typo"}` is a literal event and does not turn off SC0102
+- [x] B: dynamic `JS.push` options leave the target and value unknown
+- [x] 3: SC0102 counts every literal `JS.push` as a use; SC0101 checks lifecycle attributes and form recovery events
+- [x] C: SC0803 requires an `id` and `phx-change` even with `phx-auto-recover`
+
+Performance, measured on six real apps after the fixes:
+
+- [x] parsed sources are released before the rules run; the fix for 5 had kept them alive
+- [x] a file without a suppression comment is not parsed again to look for one
+
+Docs:
+
+- [x] 12: the file tree in `docs/architecture.md` matches the repository
+
+Left out on purpose: merging the duplicated helpers from finding 12. They cause no wrong result, and the expression walkers differ in whether they visit EEx clause heads.
