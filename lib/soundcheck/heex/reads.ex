@@ -34,9 +34,10 @@ defmodule Soundcheck.Heex.Reads do
 
   @doc """
   The `@assign` reads that run on every render: reads inside an element
-  with `:if` (other than the condition itself), inside an EEx block's
-  clauses, or inside a slot are left out, because they run only on some
-  renders.
+  with `:if` (other than the condition itself) or `:for` (other than its
+  generator), inside an EEx block's clauses, or inside a slot are left out,
+  because they run only on some renders. With both `:for` and `:if`, the
+  condition runs for each item.
   """
   @spec unconditional(Template.t()) :: [read()]
   def unconditional(%Template{root: root, file: file}) do
@@ -52,9 +53,11 @@ defmodule Soundcheck.Heex.Reads do
   defp unconditional_expressions(%Node.Element{kind: :slot}, acc), do: acc
 
   defp unconditional_expressions(%Node.Element{attrs: attrs, children: children}, acc) do
-    case Enum.find(attrs, &(&1.name == ":if")) do
-      %Node.Attr{value: {:expr, condition, _source, _span}} ->
-        [condition | acc]
+    loop = Enum.find(attrs, &(&1.name == ":for"))
+
+    case loop || Enum.find(attrs, &(&1.name == ":if")) do
+      %Node.Attr{value: {:expr, generator_or_condition, _source, _span}} ->
+        [generator_or_condition | acc]
 
       _unconditional ->
         exprs = for {ast, _span} <- Walker.attr_expressions(attrs), do: ast

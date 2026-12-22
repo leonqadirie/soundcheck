@@ -38,8 +38,8 @@ defmodule Soundcheck.Rules.Assigns.PossiblyUnsetAssign do
       connected context. A key counts as set before the first render when
       `mount/3` sets it on every path, when `handle_params/3` or an
       `on_mount` hook may set it, or when it is listed in `assume_set`. Only
-      reads that run on every render count: reads inside `:if` elements,
-      EEx `if`/`case`/`for` blocks, and slots are skipped. Keys set only
+      reads that run on every render count: reads inside `:if` and
+      `:for` elements, EEx `if`/`case`/`for` blocks, and slots are skipped. Keys set only
       when connected are left to `AssignSetOnlyWhenConnected` (SC0202).
 
       When `mount/3` passes the socket to a function soundcheck does not
