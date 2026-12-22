@@ -1,8 +1,8 @@
 defmodule Soundcheck.Graph.Templates do
   @moduledoc false
   # Phoenix resolves `embed_templates` roots relative to the caller. A
-  # LiveView without `render/1` can instead use a colocated template named
-  # after the last segment of its module.
+  # LiveView or LiveComponent without `render/1` can instead use a colocated
+  # template named after the last segment of its module.
 
   alias Soundcheck.Elixir.ModuleIndex
   alias Soundcheck.Elixir.Phoenix.EmbedTemplates
@@ -53,7 +53,8 @@ defmodule Soundcheck.Graph.Templates do
     if Path.type(dir) == :absolute, do: expanded, else: Path.relative_to_cwd(expanded)
   end
 
-  defp colocated(%ModuleIndex.Entry{kind: :live_view} = module, dir) do
+  defp colocated(%ModuleIndex.Entry{kind: kind} = module, dir)
+       when kind in [:live_view, :live_component] do
     name = colocated_filename(module.name)
 
     # Listing the directory keeps a broken symlink, which `File.regular?/1`

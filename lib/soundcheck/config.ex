@@ -67,14 +67,16 @@ defmodule Soundcheck.Config do
   defp rules(list) when is_list(list), do: rule_entries(list)
 
   defp rules(%{} = map) do
-    disabled = for {check, _params} <- Map.get(map, :disabled, []), do: {check, false}
+    disabled = for entry <- Map.get(map, :disabled, []), do: {elem(entry, 0), false}
     rule_entries(Map.get(map, :enabled, []) ++ Map.get(map, :extra, []) ++ disabled)
   end
 
   defp rules(_none), do: %{}
 
+  # Credo reads `{Check}` as `{Check, []}`.
   defp rule_entries(entries) do
-    for {check, params} <- entries,
+    for entry <- entries,
+        {check, params} = if(tuple_size(entry) == 1, do: {elem(entry, 0), []}, else: entry),
         rule = Rules.from_credo_check(check),
         into: %{},
         do: {rule, params}

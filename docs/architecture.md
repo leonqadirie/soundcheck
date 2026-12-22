@@ -292,7 +292,7 @@ Checks read the results from the flat `ModuleIndex.Entry`. The [Reach policy](..
 
 #### Inputs and ownership
 
-For `embed_templates`, the graph resolves the pattern relative to the caller's directory or the specified root. The basename without extensions and the optional suffix give the function name. A LiveView without `render/1` can also use a colocated file such as `album_live.html.heex`. If several modules embed the same file, the graph parses it once and keeps a template for each distinct owner. Each owner has its own assigns and handlers.
+For `embed_templates`, the graph resolves the pattern relative to the caller's directory or the specified root. The basename without extensions and the optional suffix give the function name. A LiveView or LiveComponent without `render/1` can also use a colocated file such as `album_live.html.heex`. If several modules embed the same file, the graph parses it once and keeps a template for each distinct owner. Each owner has its own assigns and handlers.
 
 The innermost enclosing module and function determine a sigil's owner when the index can name them. The graph does not scan every `.heex` under the project. A file outside the discovered embeds and colocation convention contributes no facts. In particular, passing an Elixir glob does not turn that glob into a template search path.
 
@@ -716,7 +716,7 @@ A closure passed to `assign_new` may never execute. A closure passed to `assign_
 
 `Heex.Reads` extracts assign uses from expression ASTs. For `@user.name`, the assign key is `:user`. The `name` access says something about the value, which the key analysis does not attempt to prove. SC0206 makes a narrower inference for known `assign_async` results: the assign holds a wrapper with fields such as `result`, not the loaded struct itself.
 
-SC0201 takes unconditional reads. A use in a slot, conditional element or EEx branch need not run on the first render. Ignoring that use does not prove the guard protects it. For example, an unrelated `@show_details` flag can still expose a missing `@details` at runtime.
+SC0201 takes unconditional reads. A use in a slot, conditional element or EEx branch need not run on the first render. Ignoring that use does not prove the guard protects it. For example, an unrelated `@show_details` flag can still expose a missing `@details` at runtime. SC0202 therefore reports a key whose every read is conditional as unverifiable (`guarded`) instead of claiming a crash.
 
 #### Findings
 
@@ -761,7 +761,7 @@ For streams, the structure LiveView needs spans several elements:
 </ul>
 ```
 
-`Analysis.Streams` connects the generator to its container and child. Removing the update mode breaks the parent contract (SC1101). Removing the child ID breaks the identity contract (SC1102). Enumerating the stream in `Enum.map` instead of a comprehension raises a different concern (SC1103).
+`Analysis.Streams` connects the generator to its container and child. Removing the update mode breaks the parent contract (SC1101). A mode the source does not fix, such as `phx-update={@mode}` or a spread that may set it, is unknown rather than missing. Removing the child ID breaks the identity contract (SC1102). Enumerating the stream in `Enum.map` instead of a comprehension raises a different concern (SC1103).
 
 `Analysis.SocketNames` pairs literal definitions and uses by name. The existence of `@streams` alone says nothing about `@streams.posts`. SC1106 checks the latter against stream definitions. SC0804 applies the same distinction to uploads. Neither establishes the execution order of every definition and use.
 
@@ -1229,7 +1229,7 @@ For a normal report, `mix soundcheck` names skipped files and uses these exit co
 
 | Status | Condition |
 |---|---|
-| 2 | The run skipped unparsable Elixir or unreadable template or JavaScript files, even if it also found issues. |
+| 2 | The run skipped unparsable Elixir or unreadable Elixir, template or JavaScript files, even if it also found issues. |
 | 1 | At least one reported finding is not unverifiable. |
 | 0 | No findings remain, or all reported findings are unverifiable. |
 

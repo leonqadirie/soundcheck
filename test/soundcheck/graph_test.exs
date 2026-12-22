@@ -55,7 +55,7 @@ defmodule Soundcheck.GraphTest do
   end
 
   test "the routes link also indexes live session hooks" do
-    {inputs, []} = Graph.Input.load(["test/support/fixtures/session_hooks.ex"])
+    {inputs, [], []} = Graph.Input.load(["test/support/fixtures/session_hooks.ex"])
     links = inputs |> Graph.build(js_paths: []) |> Graph.Linker.link([:routes])
 
     assert [%Route{live_view: view}] = Graph.Links.routes(links)
@@ -66,7 +66,7 @@ defmodule Soundcheck.GraphTest do
   end
 
   test "the render index resolves stored positions to the caller and element" do
-    {inputs, []} = Graph.Input.load(["test/support/fixtures/events.ex"])
+    {inputs, [], []} = Graph.Input.load(["test/support/fixtures/events.ex"])
     graph = Graph.build(inputs, js_paths: [])
     callee = {:function, SoundcheckFixtures.EventComponents, :save_button}
     stored = Graph.Linker.compute(:render_index, graph)
