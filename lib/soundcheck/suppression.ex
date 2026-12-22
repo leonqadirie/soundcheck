@@ -38,6 +38,11 @@ defmodule Soundcheck.Suppression do
   """
   @spec directives(String.t(), Path.t() | nil) :: [directive()]
   def directives(source, file \\ nil) do
+    # Few files hold a directive, and finding their comments parses them.
+    if String.contains?(source, "soundcheck:disable-"), do: scan(source, file), else: []
+  end
+
+  defp scan(source, file) do
     lines = directive_lines(source, file)
 
     source
