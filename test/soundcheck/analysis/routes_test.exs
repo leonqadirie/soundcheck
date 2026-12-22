@@ -42,8 +42,15 @@ defmodule Soundcheck.Analysis.RoutesTest do
       assert paths("/") == ["/", "/*rest"]
     end
 
-    test "the query string does not count" do
-      assert paths("/posts?page=2") == ["/posts", "/*rest"]
+    test "the query string and the fragment do not count" do
+      for path <- ["/posts?page=2", "/posts#comments", "/posts#a/b?c", "/posts?a=1#b"] do
+        assert paths(path) == ["/posts", "/*rest"], path
+      end
+
+      assert paths(sigil_p(["/posts/", interpolation(), "#comment-", interpolation()])) ==
+               ["/:locale/posts", "/posts/:id", "/*rest"]
+
+      assert paths("/posts%23comments") == ["/*rest"]
     end
 
     test "a path that starts with a ~p interpolation matches every first segment" do

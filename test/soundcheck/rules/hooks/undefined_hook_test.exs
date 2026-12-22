@@ -57,6 +57,38 @@ defmodule Soundcheck.Rules.Hooks.UndefinedHookTest do
              Hooks.events(registry, registry.names["Assigned"])
   end
 
+  @tag :tmp_dir
+  test "a runtime colocated hook needs no import, unlike a bundled one", %{tmp_dir: tmp_dir} do
+    source = ~S'''
+    defmodule MyAppWeb.FeedLive do
+      use MyAppWeb, :live_view
+
+      def render(assigns) do
+        ~H"""
+        <div id="a" phx-hook=".Runtime"></div>
+        <div id="b" phx-hook=".Bundled"></div>
+        <script :type={Phoenix.LiveView.ColocatedHook} name=".Runtime" runtime>
+          { mounted() { this.pushEvent("ready") } }
+        </script>
+        <script :type={Phoenix.LiveView.ColocatedHook} name=".Bundled">
+          export default { mounted() {} }
+        </script>
+        """
+      end
+    end
+    '''
+
+    File.write!(Path.join(tmp_dir, "app.js"), "new LiveSocket('/live', Socket, {hooks: {}})")
+    js = [js_paths: [tmp_dir]]
+
+    assert [%{resolution: :resolved} = bundled] = analyze(UndefinedHook, source, [], js)
+    assert text_at(source, bundled.primary) == ".Bundled"
+
+    # LiveView wraps the bare expression, so its pushes are not read.
+    registry = source |> inputs() |> Graph.build(js) |> Hooks.registry()
+    assert Hooks.events(registry, registry.names["MyAppWeb.FeedLive.Runtime"]) == :unknown
+  end
+
   test "fires on unregistered hooks, including colocated names" do
     diagnostics = analyze(UndefinedHook, @source, [], @js)
 

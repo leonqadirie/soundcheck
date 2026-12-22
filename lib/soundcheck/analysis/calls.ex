@@ -2,8 +2,7 @@ defmodule Soundcheck.Analysis.Calls do
   @moduledoc false
   # `remote/3` skips closures that may run later, such as the function in
   # `assign_async/3`. Count inline callbacks in `then`, `tap` and collection
-  # operations. With `guard: :connected`, keep only calls the disconnected
-  # mount could reach.
+  # operations.
 
   alias Soundcheck.Analysis.Connected
   alias Soundcheck.Elixir.ModuleIndex.Entry
@@ -42,17 +41,25 @@ defmodule Soundcheck.Analysis.Calls do
 
   @doc """
   The remote calls in `body`, in source order. `aliases` expands module
-  aliases. Options: `guard: :connected` skips connected-only branches.
+  aliases. For a `mount/3` body, `runs` keeps the calls that each listed run
+  can reach: `[false]` for the disconnected one, `[false, true]` for calls
+  that run in both.
   """
-  @spec remote(Macro.t(), %{atom() => module()}, keyword()) :: [call()]
-  def remote(body, aliases, opts \\ []) do
-    guard? = Keyword.get(opts, :guard) == :connected
+  @spec remote(Macro.t(), %{atom() => module()}, [boolean()]) :: [call()]
+  def remote(body, aliases, runs \\ []) do
+    reached =
+      for connected? <- runs do
+        for call <- body |> Connected.prune(connected?) |> collect([]),
+            into: MapSet.new(),
+            do: position(call)
+      end
 
-    body
-    |> collect(false, guard?, [])
-    |> Enum.reverse()
-    |> Enum.map(&describe(&1, aliases))
+    for call <- body |> collect([]) |> Enum.reverse(),
+        Enum.all?(reached, &(position(call) in &1)),
+        do: describe(call, aliases)
   end
+
+  defp position({_callee, meta, _args}), do: {meta[:line], meta[:column]}
 
   @doc """
   Calls to a function in `names`, in source order, as `{name, meta, args}`.
@@ -225,46 +232,19 @@ defmodule Soundcheck.Analysis.Calls do
 
   defp start(_module, meta), do: {meta[:line], meta[:column]}
 
-  defp collect({kind, _, [condition, branches]}, skipping?, guard?, acc)
-       when guard? and kind in [:if, :unless] and is_list(branches) do
-    {taken, other} = Connected.branches(kind, Keyword.new(branches))
+  defp collect({:fn, _, _clauses}, acc), do: acc
 
-    # `guard: :connected` keeps what the disconnected run can reach: the
-    # operands it evaluates and the branch its outcome selects.
-    outcome = Connected.outcome(condition, false)
+  defp collect({{:., _, [module, fun]}, _meta, args} = call, acc)
+       when is_atom(fun) and is_list(args),
+       do: collect(if(eager_module?(module), do: inline_closures(args), else: args), [call | acc])
 
-    acc =
-      condition
-      |> Connected.reachable(false)
-      |> Enum.reduce(acc, &collect(&1, skipping?, guard?, &2))
+  defp collect({name, _, args}, acc) when name in [:then, :tap] and is_list(args),
+    do: collect(inline_closures(args), acc)
 
-    acc = collect(taken, skipping? or outcome == false, guard?, acc)
-    collect(other, skipping? or outcome == true, guard?, acc)
-  end
-
-  defp collect({:fn, _, _clauses}, _skipping?, _guard?, acc), do: acc
-
-  defp collect({{:., _, [module, fun]}, _meta, args} = call, skipping?, guard?, acc)
-       when is_atom(fun) and is_list(args) do
-    acc = if skipping?, do: acc, else: [call | acc]
-    args = if eager_module?(module), do: inline_closures(args), else: args
-    collect(args, skipping?, guard?, acc)
-  end
-
-  defp collect({name, _, args}, skipping?, guard?, acc)
-       when name in [:then, :tap] and is_list(args),
-       do: collect(inline_closures(args), skipping?, guard?, acc)
-
-  defp collect({form, _, args}, skipping?, guard?, acc) when is_list(args),
-    do: collect(args, skipping?, guard?, collect(form, skipping?, guard?, acc))
-
-  defp collect({left, right}, skipping?, guard?, acc),
-    do: collect(right, skipping?, guard?, collect(left, skipping?, guard?, acc))
-
-  defp collect(list, skipping?, guard?, acc) when is_list(list),
-    do: Enum.reduce(list, acc, &collect(&1, skipping?, guard?, &2))
-
-  defp collect(_leaf, _skipping?, _guard?, acc), do: acc
+  defp collect({form, _, args}, acc) when is_list(args), do: collect(args, collect(form, acc))
+  defp collect({left, right}, acc), do: collect(right, collect(left, acc))
+  defp collect(list, acc) when is_list(list), do: Enum.reduce(list, acc, &collect/2)
+  defp collect(_leaf, acc), do: acc
 
   # Modules whose functions call a closure argument before they return.
   defp eager_module?({:__aliases__, _, [module]}), do: module in [:Enum, :Map, :Keyword, :List]
