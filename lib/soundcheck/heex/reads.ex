@@ -34,16 +34,31 @@ defmodule Soundcheck.Heex.Reads do
 
   @doc """
   The `@assign` reads that run on every render: reads inside an element
-  with `:if` (other than the condition itself), inside an EEx block's
-  clauses, or inside a slot are left out, because they run only on some
-  renders.
+  with `:if` (other than the condition itself) or `:for` (other than its
+  generator), inside an EEx block's clauses, or inside a slot are left out,
+  because they run only on some renders. With both `:for` and `:if`, the
+  condition runs for each item. Within an expression, the branches of `if`
+  and its like, the right side of `&&` and `||`, and closures are left out
+  too.
   """
   @spec unconditional(Template.t()) :: [read()]
   def unconditional(%Template{root: root, file: file}) do
     root
     |> unconditional_expressions([])
     |> Enum.reverse()
+    |> Enum.map(&always_evaluated/1)
     |> Enum.flat_map(&reads_in(&1, file))
+  end
+
+  # These evaluate their first argument, then the rest only sometimes.
+  @conditional [:if, :unless, :case, :with, :for, :&&, :||, :and, :or]
+
+  defp always_evaluated(ast) do
+    Macro.prewalk(ast, fn
+      {form, meta, [first | _]} when form in @conditional -> {:__block__, meta, [first]}
+      {form, _, _} when form in [:fn, :&, :cond] -> nil
+      node -> node
+    end)
   end
 
   defp unconditional_expressions(nodes, acc) when is_list(nodes),
@@ -52,9 +67,11 @@ defmodule Soundcheck.Heex.Reads do
   defp unconditional_expressions(%Node.Element{kind: :slot}, acc), do: acc
 
   defp unconditional_expressions(%Node.Element{attrs: attrs, children: children}, acc) do
-    case Enum.find(attrs, &(&1.name == ":if")) do
-      %Node.Attr{value: {:expr, condition, _source, _span}} ->
-        [condition | acc]
+    loop = Enum.find(attrs, &(&1.name == ":for"))
+
+    case loop || Enum.find(attrs, &(&1.name == ":if")) do
+      %Node.Attr{value: {:expr, generator_or_condition, _source, _span}} ->
+        [generator_or_condition | acc]
 
       _unconditional ->
         exprs = for {ast, _span} <- Walker.attr_expressions(attrs), do: ast
